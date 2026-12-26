@@ -10,9 +10,13 @@ Private MrRedhood/OriginAI, main only. OriginFall remains separate. No version t
 - Extended validation covered 16 full horizons, 4,096 randomized orders and 384 checkpoint reloads plus a one-year reference and a drought fixture.
 - NDK r28c cross-compilation at API 24 for ARM64 and ARMv7, ELF and symbol checks, and local Linux/Android candidate packaging with checksum verification.
 
+## Verified on GitHub Actions
+
+[CI run 51948528713](https://github.com/MrRedhood/OriginAI/actions/runs/51948528713) passed on engine commit 97bebae1e3f84868a372ba1c43c3fb623b871e01. Logs confirmed 15 Rust tests, CTest, the linked C consumer, CLI scenarios, the native address, leak and undefined behavior checks, and report upload. The Android push check was added after that run.
+
 ## Implemented but not verified
 
-The three Actions definitions are present. Check GitHub for the actual conclusion of the current main push. Scheduled and tag-triggered execution have not been exercised by the initial local run. Android runtime, cross-device replay and resource use are unverified.
+For later pushes, check the CI conclusion for that exact commit. The scheduled nightly trigger and tag-triggered release workflow have not been exercised. Android runtime, cross-device replay and resource use are unverified.
 
 ## Partially implemented
 

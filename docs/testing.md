@@ -20,7 +20,7 @@ The extended suite uses generator seed 4486 and 16 full 32-year runs with 256 di
 
 ## GitHub Actions
 
-- CI runs on every main push and supports manual dispatch.
+- CI runs on every main push and supports manual dispatch. It also builds both Android targets with the same NDK setup used by the release job.
 - Nightly runs at 02:37 UTC and supports manual dispatch. It extends the current founder simulation through the available horizon. No civilization-scale population model is present.
 - Verify release candidate runs on version tags matching the Cargo version. It repeats mandatory checks and packages a private Actions artifact. No publication step exists.
 
