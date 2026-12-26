@@ -12,7 +12,7 @@ pub enum StructureKind {
     BasicStorage,
 }
 impl StructureKind {
-    fn recipe(self) -> [u32; 6] {
+    pub(super) fn recipe(self) -> [u32; 6] {
         // Game balancing only, not engineering materials.
         match self {
             Self::BasicShelter => [0, 0, 10, 4, 2, 0],
@@ -235,6 +235,7 @@ impl WorldV3 {
 
     // Call at every non-Alive lifecycle transition, even in a partial day.
     pub(super) fn remove_membership(&mut self, actor: u64) {
+        self.release_processing_worker_v6(actor);
         self.release_worker_v4(actor);
         if let Some(id) = self.memberships.remove(&actor) {
             if let Some(s) = self.settlements.get_mut(&id) {
@@ -283,7 +284,12 @@ impl WorldV3 {
         if a.inventory[i] < amount {
             return Err(V3Error::Insufficient);
         }
-        if amount > s.capacity() - s.used() {
+        if amount
+            > self
+                .deposit_capacity_v6(settlement)
+                .saturating_sub(s.used())
+                .saturating_sub(self.economy_storage_mass_v6(settlement))
+        {
             return Err(V3Error::Capacity);
         }
         self.entities
@@ -310,12 +316,11 @@ impl WorldV3 {
             return Err(V3Error::Invalid);
         }
         let i = resource.index();
-        let a = &self.entities[&actor];
         let s = &self.settlements[&settlement];
         if s.stock[i] < amount {
             return Err(V3Error::Insufficient);
         }
-        if amount > INVENTORY_CAPACITY - a.total() {
+        if amount > self.inventory_space_v6(actor) {
             return Err(V3Error::Capacity);
         }
         self.settlements
@@ -329,6 +334,44 @@ impl WorldV3 {
         Ok(())
     }
 
+    pub(super) fn raw_storage_used_v6(&self, id: u64) -> u32 {
+        self.settlements.get(&id).map_or(0, Settlement::used)
+    }
+    pub(super) fn reserve_raw_v6(&mut self, id: u64, raw: [u32; 6]) -> Result<(), V3Error> {
+        let s = self.settlements.get_mut(&id).ok_or(V3Error::Invalid)?;
+        if (0..6).any(|i| s.stock[i] < raw[i]) {
+            return Err(V3Error::Insufficient);
+        }
+        for (i, v) in raw.into_iter().enumerate() {
+            s.stock[i] -= v;
+        }
+        Ok(())
+    }
+    pub(super) fn return_raw_v6(&mut self, id: u64, raw: [u32; 6]) -> Result<(), V3Error> {
+        let s = self.settlements.get_mut(&id).ok_or(V3Error::Invalid)?;
+        for (i, v) in raw.into_iter().enumerate() {
+            s.stock[i] = s.stock[i].checked_add(v).ok_or(V3Error::Overflow)?;
+        }
+        Ok(())
+    }
+    pub(super) fn spoil_raw_v6(
+        &mut self,
+        id: u64,
+        r: Resource,
+        amount: u32,
+    ) -> Result<(), V3Error> {
+        let s = self.settlements.get_mut(&id).ok_or(V3Error::Invalid)?;
+        let i = r.index();
+        if s.stock[i] < amount {
+            return Err(V3Error::Insufficient);
+        }
+        let total = self.consumed[i]
+            .checked_add(u64::from(amount))
+            .ok_or(V3Error::Overflow)?;
+        s.stock[i] -= amount;
+        self.consumed[i] = total;
+        Ok(())
+    }
     /// Reserve the full material recipe before offering construction to workers.
     /// Nothing is constructed by issuing this directive.
     pub fn propose_structure(
@@ -395,7 +438,7 @@ impl WorldV3 {
     pub(super) fn sheltered(&self, actor: u64) -> bool {
         self.memberships
             .get(&actor)
-            .is_some_and(|&id| self.member_at(actor, id) && self.settlements[&id].shelter)
+            .is_some_and(|&id| self.member_at(actor, id) && self.usable_shelter_v6(id))
     }
 
     /// Offer one labor action during a normal actor step. Ill, hungry, thirsty,
@@ -465,6 +508,7 @@ impl WorldV3 {
                 StructureKind::BasicStorage => s.storage = true,
             }
             self.consumed = consumed;
+            self.record_built_v6(id, finished.kind, finished.reserved, day);
         } else {
             let p = s.project.as_mut().expect("checked project");
             p.completed_work = completed;
@@ -473,6 +517,19 @@ impl WorldV3 {
         Ok(true)
     }
 
+    pub(super) fn remove_structure_v6(
+        &mut self,
+        id: u64,
+        kind: StructureKind,
+    ) -> Result<(), V3Error> {
+        let s = self.settlements.get_mut(&id).ok_or(V3Error::Invalid)?;
+        match kind {
+            StructureKind::BasicShelter if s.shelter => s.shelter = false,
+            StructureKind::BasicStorage if s.storage => s.storage = false,
+            _ => return Err(V3Error::Invalid),
+        }
+        Ok(())
+    }
     /// Add settlement stock/reservations to world conservation and verify every live
     /// membership mapping, bounded storage, project recipe, and monotonic settlement ID.
     pub(super) fn validate_settlements(&self, inventories: &mut [u64; 6]) -> bool {

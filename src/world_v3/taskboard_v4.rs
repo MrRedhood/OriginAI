@@ -219,6 +219,16 @@ impl TaskBoardV4 {
     }
 }
 impl WorldV3 {
+    pub(super) fn highest_task_priority_v6(&self, settlement: u64) -> u8 {
+        self.tasks_v4
+            .as_ref()
+            .and_then(|b| {
+                b.local
+                    .get(&settlement)
+                    .map(|ids| ids.iter().map(|id| b.tasks[id].priority).max().unwrap_or(0))
+            })
+            .unwrap_or(0)
+    }
     pub fn tasks_v4(&self) -> impl Iterator<Item = &TaskV4> {
         self.tasks_v4.iter().flat_map(|b| b.tasks.values())
     }

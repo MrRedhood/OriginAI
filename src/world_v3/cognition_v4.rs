@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.humans_v5.is_some() {
+        if self.economy_v6.is_some() {
+            6
+        } else if self.humans_v5.is_some() {
             5
         } else if self.cognition_v4 {
             4
@@ -424,9 +426,12 @@ impl WorldV3 {
             .memberships
             .get(&actor)
             .and_then(|id| self.settlements.get(id));
-        let shelter = home.is_some_and(|s| s.has_shelter());
-        let home_pos = home.filter(|s| s.has_shelter()).map(Settlement::position);
-        let project = home.is_some_and(|s| s.position() == pos && s.project().is_some());
+        let shelter = home.is_some_and(|s| self.usable_shelter_v6(s.id()));
+        let home_pos = home
+            .filter(|s| self.usable_shelter_v6(s.id()))
+            .map(Settlement::position);
+        let project = home.is_some_and(|s| s.position() == pos && s.project().is_some())
+            || self.has_processing_v6(actor);
         let danger = (u16::from(weather.exposure_damage(false)) * 14
             + if weather.storm { 28 } else { 0 })
         .min(100) as u8;
@@ -772,7 +777,7 @@ impl WorldV3 {
             || y.life != Life::Alive
             || x.inventory(r) <= 2
             || y.inventory(r) > 0
-            || y.total() >= INVENTORY_CAPACITY
+            || self.inventory_space_v6(b) == 0
         {
             return false;
         }

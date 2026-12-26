@@ -56,7 +56,7 @@ impl WorldV3 {
             .memberships
             .get(&actor)
             .and_then(|id| self.settlements.get(id))
-            .filter(|s| s.has_shelter())
+            .filter(|s| self.usable_shelter_v6(s.id()))
             .map(Settlement::position);
         let urgent_shelter = home == Some(target) && e.position != target;
         let weather = weather_for(self.seed, target.chunk(), day);
@@ -110,7 +110,7 @@ impl WorldV3 {
             .memberships
             .get(&actor)
             .and_then(|id| self.settlements.get(id))
-            .filter(|s| s.has_shelter())
+            .filter(|s| self.usable_shelter_v6(s.id()))
             .map(Settlement::position)
         else {
             return false;

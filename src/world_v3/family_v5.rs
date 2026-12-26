@@ -992,7 +992,7 @@ impl WorldV3 {
             for r in [Resource::Food, Resource::Water] {
                 if self.entities[&child].inventory(r) == 0
                     && self.entities[&adult].inventory(r) > 1
-                    && self.entities[&child].total() < INVENTORY_CAPACITY
+                    && self.inventory_space_v6(child) > 0
                 {
                     self.entities.get_mut(&adult).unwrap().inventory[r.index()] -= 1;
                     self.entities.get_mut(&child).unwrap().inventory[r.index()] += 1;

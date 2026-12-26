@@ -25,6 +25,7 @@ jobs:
           cargo run --release --locked --example v3_stress | tee reports/v3-nightly.json
           python3 tools/hierarchical_bench.py --extended --out reports/v4-hierarchical-extended.json
           python3 tools/family_bench.py --extended --out reports/v5-family-extended.json
+          python3 tools/economy_bench.py --extended --out reports/v6-economy-extended.json
       - name: Native ASan, LSan and UBSan
         run: bash tools/sanitize.sh
       - uses: actions/upload-artifact@v4

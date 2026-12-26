@@ -38,7 +38,7 @@ pub fn migrate_to_v5(bytes: &[u8]) -> Result<(WorldV3, MigrationReceiptV5), Migr
         load_compatible_json(bytes).map_err(map)?
     };
     let (mut world, source_version, source_hash, initialized_positions) = match parsed {
-        CompatibleWorld::Spatial(w) if w.spatial_version() == 5 => {
+        CompatibleWorld::Spatial(w) if w.spatial_version() >= 5 => {
             return Err(MigrationV5Error::AlreadyModern)
         }
         CompatibleWorld::Spatial(w) if w.spatial_version() == 4 => {

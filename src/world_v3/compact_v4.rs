@@ -14,6 +14,7 @@ use std::{
 
 pub const COMPACT_MAGIC_V4: [u8; 8] = *b"OAI4Z\0\x01\0";
 pub const COMPACT_MAGIC_V5: [u8; 8] = *b"OAI5Z\0\x01\0";
+pub const COMPACT_MAGIC_V6: [u8; 8] = *b"OAI6Z\0\x01\0";
 pub const MAX_COMPACT_BYTES_V4: usize = 64 * 1024 * 1024;
 pub const MAX_RAW_COMPACT_BYTES_V4: u64 = 512 * 1024 * 1024;
 const TRAILER: usize = 48;
@@ -276,6 +277,9 @@ impl WorldV3 {
     pub fn write_compact_v5(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
         self.write_compact_version(sink, 5, &COMPACT_MAGIC_V5)
     }
+    pub fn write_compact_v6(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
+        self.write_compact_version(sink, 6, &COMPACT_MAGIC_V6)
+    }
     fn write_compact_version(
         &self,
         sink: &mut impl Write,
@@ -324,6 +328,14 @@ impl WorldV3 {
         self.write_compact_v5(&mut bytes).map_err(encode_error)?;
         Ok(bytes)
     }
+    pub fn to_compact_v6(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 6 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_v6(&mut bytes).map_err(encode_error)?;
+        Ok(bytes)
+    }
     /// Streaming decompression directly into typed state; neither raw JSON nor
     /// a second world is allocated. Compressed/raw lengths and two checksums
     /// must pass, and normal authoritative snapshot validation still applies.
@@ -332,6 +344,9 @@ impl WorldV3 {
     }
     pub fn from_compact_v5(bytes: &[u8]) -> Result<Self, V3Error> {
         Self::from_compact_version(bytes, 5, &COMPACT_MAGIC_V5)
+    }
+    pub fn from_compact_v6(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::from_compact_version(bytes, 6, &COMPACT_MAGIC_V6)
     }
     fn from_compact_version(bytes: &[u8], version: u32, magic: &[u8; 8]) -> Result<Self, V3Error> {
         let reader = Decoder::new(bytes, magic).map_err(encode_error)?;
@@ -365,6 +380,9 @@ impl WorldV3 {
     pub fn save_compact_atomic_v5(&self, path: &Path) -> io::Result<CompactMetricsV4> {
         self.save_compact_hook_version(path, || (), 5, &COMPACT_MAGIC_V5)
     }
+    pub fn save_compact_atomic_v6(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_compact_hook_version(path, || (), 6, &COMPACT_MAGIC_V6)
+    }
     fn save_compact_hook_version(
         &self,
         path: &Path,
@@ -395,6 +413,9 @@ impl WorldV3 {
     }
     pub fn load_compact_file_v5(path: &Path) -> io::Result<Self> {
         Self::load_compact_file_version(path, 5, &COMPACT_MAGIC_V5)
+    }
+    pub fn load_compact_file_v6(path: &Path) -> io::Result<Self> {
+        Self::load_compact_file_version(path, 6, &COMPACT_MAGIC_V6)
     }
     fn load_compact_file_version(path: &Path, version: u32, magic: &[u8; 8]) -> io::Result<Self> {
         let mut compressed = Vec::new();

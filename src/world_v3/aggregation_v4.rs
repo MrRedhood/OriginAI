@@ -313,6 +313,21 @@ impl WorldV3 {
             || (u64::from(day) + actor).is_multiple_of(u64::from(tier.period()));
         Some((tier, due))
     }
+    pub(super) fn record_settlement_consumption_v6(&mut self, id: u64, day: u32, delta: [u64; 6]) {
+        let pos = self.settlements[&id].position();
+        let a = self.aggregation_v4.as_mut().expect("v6 aggregate");
+        let s = a.settlements.entry(id).or_default();
+        s.reset_for(day);
+        let r = a
+            .regions
+            .entry(RegionCoord::from_position(pos).key())
+            .or_default();
+        r.reset_for(day);
+        for i in 0..6 {
+            s.people.consumed[i] += delta[i];
+            r.people.consumed[i] += delta[i];
+        }
+    }
     pub(super) fn begin_aggregates_v4(&mut self, day: u32) {
         if let Some(a) = &mut self.aggregation_v4 {
             a.day = day;
@@ -428,6 +443,7 @@ impl WorldV3 {
             }
             Phase::Settlements => {
                 if let Some(id) = next_key(&self.settlements, after) {
+                    self.economy_settlement_tick_v6(id, day)?;
                     let settlement = &self.settlements[&id];
                     let pos = settlement.position();
                     let stock = [
@@ -443,7 +459,7 @@ impl WorldV3 {
                         .project()
                         .map(|p| (p.completed_work(), p.required_work()))
                         .unwrap_or((0, 0));
-                    let sheltered = settlement.has_shelter();
+                    let sheltered = self.usable_shelter_v6(id);
                     let danger =
                         weather_for(self.seed, pos.chunk(), day).exposure_damage(!sheltered);
                     let s = self

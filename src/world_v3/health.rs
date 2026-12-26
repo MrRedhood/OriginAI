@@ -72,6 +72,7 @@ pub(super) struct HealthInputs {
     pub weather: Weather,
     pub sheltered: bool,
     pub has_medicine: bool,
+    pub water_risk: u8,
 }
 impl HealthState {
     /// One deterministic health transition per actor/day. Returns new general
@@ -95,6 +96,7 @@ impl HealthState {
                 + u64::from(i.terrain == Terrain::Wetlands)
                 + u64::from(i.hunger > 0 || i.thirst > 0)
         };
+        let illness_risk = illness_risk + u64::from(i.water_risk);
         let new_injury = if randomness % 100 < injury_risk {
             6 + ((randomness >> 16) % 17) as u8
         } else {
@@ -193,6 +195,7 @@ mod tests {
             weather,
             sheltered: true,
             has_medicine: true,
+            water_risk: 0,
         });
         assert_eq!(hp, 0);
         assert_eq!(s.last_effects().health_recovered, 0);
