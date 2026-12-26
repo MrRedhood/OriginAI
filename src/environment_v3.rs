@@ -89,7 +89,7 @@ pub fn weather_for(seed: u64, c: ChunkCoord, day: u32) -> Weather {
     let daily = (local_day % 57) as i32 - 28;
     let temp = (260 - polar + seasonal + terrain_delta + daily + if drought { 24 } else { 0 })
         .clamp(-750, 650) as i16;
-    let storm = !drought && (local_day >> 8) % 37 == 0;
+    let storm = !drought && (local_day >> 8).is_multiple_of(37);
     let rainfall_mm = if drought {
         0
     } else if storm {
