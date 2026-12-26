@@ -454,6 +454,7 @@ pub mod abi_v15;
 pub mod abi_v16;
 pub mod abi_v17;
 pub mod abi_v18;
+pub mod abi_v19;
 pub mod abi_v3;
 pub mod abi_v4;
 pub mod abi_v5;

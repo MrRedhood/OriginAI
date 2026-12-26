@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.originai.benchmark" android:versionCode="11" android:versionName="11.0 (ABI 18 / OAI19D)">
+    package="org.originai.benchmark" android:versionCode="12" android:versionName="12.0 (ABI 19 / OAI20D)">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="32"/>
     <application android:label="OriginAI Benchmark" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:extractNativeLibs="true">

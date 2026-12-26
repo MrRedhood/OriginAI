@@ -40,3 +40,5 @@ v0.19 optional finite daily shelter affects real health protection, not permanen
 v0.20 adds narrow real validated survey-method diffusion through actual migration, independent local collaboration and actual materials; not general research catalog, recursive diffusion, abstract points, forced learning or whole-civilization tech tree. Next observed-demand cargo should credit matching actual open supply tasks through existing voluntary logistics.
 
 v0.21 adds actual observed local demand, voluntary physically routed cargo, and existing matching supply task credit. Not universal logistics, demand/price forecasts, global knowledge or guaranteed receipt. Next work-proven processing-domain proficiency optional and based on actual accepted work.
+
+v0.22 optional work-proven five-domain processing specialization; actual paired useful progress, no training credit from unrelated work or prior history. Next optional agricultural soil fertility and actual Compost incorporation. Full professions/education not complete.

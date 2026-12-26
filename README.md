@@ -121,3 +121,6 @@ Explicit spatial17/ABI17 adds optional local diffusion of an actual validated su
 
 ## v0.21 development candidate — observed-demand cargo
 Explicit spatial18/ABI18 adds optional actual local observation of an existing foreign supply task and later real voluntary cargo. No remote knowledge beyond the recorded contact; accepted delivery credits the matching still-open authoritative supply task without creating duplicate stock. Canceled/closed or refused cases retain existing resource and consent rules.
+
+## v0.22 development candidate — work-proven specialization
+Explicit spatial19/ABI19 adds optional processing experience in five real recipe domains. Only independently accepted successful labor contributes, and bounded additional useful progress after six actual same-domain workdays never creates extra output or bypasses materials or tool wear. Old behavior remains default off.

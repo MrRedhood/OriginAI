@@ -15,13 +15,13 @@ OLD='2'*32
 HASH='a'*64
 PID=1234
 INPUT={
-    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":18,"device":{"api":30},
+    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":19,"device":{"api":30},
     "run_id":NONCE,"status":"passed","save_load_hash_equal":True,"population_initial":1000,"scenario":"synthetic_shared_region",
     "requested_days":2,"population":{"records":1000,"completed_day":2,"pending_days":0,"tiers":[80,192,0,728,0],
     "living_entities":1000,"living_humans":1000},"fictional_disease_stages":[996,4,0,0],
     "requested_record_limit":0,"record_capacity":{"lifetime_limit":100000,"initial_limit":100000,"living_limit":100000,"opted_in":False,"records":1000,"living":1000},"cargo_job_records":0,
     "execution":{"workers":1},"simulation_finished":True,"work_units":4084,"actor_steps":2000,
-    "call_count":1,"save_bytes":343887,"persistence_format":"OAI19D","persistence_format_version":19,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"inundation_record_count":0,"inundation_save_load_equal":True,"coastal_inundation":None,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"medical_aid_save_load_equal":True,"medical_aid_event":None,"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"auto_barter_save_load_equal":True,"autonomous_barter_offer":None,"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"ration_save_load_equal":True,"communal_ration_event":None,"finite_shelter":{"enabled":0,"sites":0,"total_protected_days":0},"finite_shelter_save_load_equal":True,"finite_shelter_site":None,"survey_diffusion":{"enabled":0,"sites":0,"pending":0,"adopted":0,"attempts":0,"refusals":0,"closed":0},"survey_diffusion_save_load_equal":True,"survey_diffusion_site":None,"demand_cargo":{"enabled":0,"contacts":0,"offers":0,"pending":0,"delivered":0,"closed_without_delivery":0,"credited":[0,0,0,0,0,0]},"demand_cargo_save_load_equal":True,"observed_demand_delivery":None,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
+    "call_count":1,"save_bytes":343887,"persistence_format":"OAI20D","persistence_format_version":20,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"inundation_record_count":0,"inundation_save_load_equal":True,"coastal_inundation":None,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"medical_aid_save_load_equal":True,"medical_aid_event":None,"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"auto_barter_save_load_equal":True,"autonomous_barter_offer":None,"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"ration_save_load_equal":True,"communal_ration_event":None,"finite_shelter":{"enabled":0,"sites":0,"total_protected_days":0},"finite_shelter_save_load_equal":True,"finite_shelter_site":None,"survey_diffusion":{"enabled":0,"sites":0,"pending":0,"adopted":0,"attempts":0,"refusals":0,"closed":0},"survey_diffusion_save_load_equal":True,"survey_diffusion_site":None,"demand_cargo":{"enabled":0,"contacts":0,"offers":0,"pending":0,"delivered":0,"closed_without_delivery":0,"credited":[0,0,0,0,0,0]},"demand_cargo_save_load_equal":True,"observed_demand_delivery":None,"work_proficiency":{"enabled":0,"profiles":0,"days":[0,0,0,0,0],"work":[0,0,0,0,0],"bonus":[0,0,0,0,0]},"work_proficiency_save_load_equal":True,"work_proficiency_comparison":None,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
     "max_ns":10,"simulation_ns":12,"total_ns":100,"total_cpu_ns":80,"save_total_ns":60,"load_ns":20
 }
 
@@ -35,7 +35,7 @@ def marker(pid=PID,nonce=NONCE,abi='armeabi-v7a',time='00:00:01.002',kind='OK'):
 
 
 def verify(lines):
-    return mod.verify(lines,{"state_hash":HASH,"abi_version":18,"persistence_format":"OAI19D","persistence_format_version":19,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"population_initial":1000,"requested_days":2,"scenario":"synthetic_shared_region","inundation_record_count":0,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"finite_shelter":{"enabled":0,"sites":0,"total_protected_days":0},"survey_diffusion":{"enabled":0,"sites":0,"pending":0,"adopted":0,"attempts":0,"refusals":0,"closed":0},"demand_cargo":{"enabled":0,"contacts":0,"offers":0,"pending":0,"delivered":0,"closed_without_delivery":0,"credited":[0,0,0,0,0,0]}},'armeabi-v7a',30,PID,NONCE)
+    return mod.verify(lines,{"state_hash":HASH,"abi_version":19,"persistence_format":"OAI20D","persistence_format_version":20,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"population_initial":1000,"requested_days":2,"scenario":"synthetic_shared_region","inundation_record_count":0,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"finite_shelter":{"enabled":0,"sites":0,"total_protected_days":0},"survey_diffusion":{"enabled":0,"sites":0,"pending":0,"adopted":0,"attempts":0,"refusals":0,"closed":0},"demand_cargo":{"enabled":0,"contacts":0,"offers":0,"pending":0,"delivered":0,"closed_without_delivery":0,"credited":[0,0,0,0,0,0]},"work_proficiency":{"enabled":0,"profiles":0,"days":[0,0,0,0,0],"work":[0,0,0,0,0],"bonus":[0,0,0,0,0]}},'armeabi-v7a',30,PID,NONCE)
 
 
 class TestParser(unittest.TestCase):
@@ -72,13 +72,13 @@ class TestParser(unittest.TestCase):
             verify([report(),marker(),marker(time='00:00:01.003')])
 
     def test_wrong_abi_version_rejected(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=17)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=18)),marker()])
 
     def test_wrong_capacity_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,requested_record_limit=110000)),marker()])
 
     def test_legacy_format_rejected_for_ci(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI18D",persistence_format_version=18)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI19D",persistence_format_version=19)),marker()])
 
     def test_conflicting_dictionary_metrics_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,raw_payload_bytes=600001)),marker()])
@@ -206,6 +206,22 @@ class TestParser(unittest.TestCase):
         corrupted=lines.copy();corrupted[0]=corrupted[0].replace("data=e","data=A",1)
         if corrupted!=lines:
             with self.assertRaises(ValueError): verify(corrupted+[marker()])
+
+    def test_proficiency_reload_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,work_proficiency_save_load_equal=False)),marker()])
+
+    def test_proficiency_comparison_cost_and_independent_timing(self):
+        p={"prior_real_jobs":3,"craft_days_before":6,"craft_work_before":6,"craft_days_after":7,"craft_work_after":8,"last_units":2,
+           "experienced_completed_day":8,"generic_completed_day":9,"tool_uses_before":24,"tool_uses_after":23,"generic_tool_uses_after":23,
+           "wood_processed_delta":2,"split_timber_created":1,"same_inputs_cost_and_outputs":True,"setup_days":7,"setup_calls":7,"setup_work":77,
+           "generic_control_calls":2,"generic_control_work":22,"generic_control_ns":1000}
+        r=dict(INPUT,population_initial=1,scenario="synthetic_work_proficiency",requested_days=8,
+               population=dict(INPUT["population"],completed_day=8),
+               work_proficiency={"enabled":1,"profiles":1,"days":[7,0,0,0,0],"work":[8,0,0,0,0],"bonus":[1,0,0,0,0]},work_proficiency_comparison=p)
+        expected=dict(r,work_proficiency_comparison=dict(p,generic_control_ns=2000))
+        self.assertEqual(mod.verify([report(r),marker()],expected,"armeabi-v7a",30,PID,NONCE),r)
+        bad=dict(r,work_proficiency_comparison=dict(p,generic_tool_uses_after=24))
+        with self.assertRaises(ValueError): mod.verify([report(bad),marker()],bad,"armeabi-v7a",30,PID,NONCE)
 
     def test_fail_rejected(self):
         with self.assertRaises(ValueError): verify([report(),marker(kind='FAIL')])

@@ -192,3 +192,6 @@ Existing v8 research/expedition and v4 migration authority is reused. Lookup of 
 
 ### Spatial18 observed task demand
 The existing authoritative v10 cargo reservation, physical travel, independent receiver and v4 supply task ownership remain intact. Actual same-cell foreign contact may record one bounded prioritized real task. Voluntary dispatch later uses only remembered demand, not omniscient remote task state. Only actual delivered matching material can credit currently open task progress; completion releases worker leases through the existing taskboard. An independently accepted gift can still deliver to a canceled task, credit zero. Sparse provenance and exact credited amount, not a new market or stock authority.
+
+### Spatial19 work proficiency
+Bounded sparse state records actual accepted useful processing labor, disjoint recipe domains and initial baseline. The existing Rust economy remains authoritative. Bonus advances useful work only, capped to the recipe's remaining units, and all prior material, tools, ownership, capacity and voluntary lease gates remain intact. No new labor authority or fabricated history.

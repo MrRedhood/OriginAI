@@ -66,6 +66,7 @@ mod migration_v15;
 mod migration_v16;
 mod migration_v17;
 mod migration_v18;
+mod migration_v19;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
@@ -74,6 +75,7 @@ pub use migration_v15::{migrate_to_v15, MigrationReceiptV15, MigrationV15Error};
 pub use migration_v16::{migrate_to_v16, MigrationReceiptV16, MigrationV16Error};
 pub use migration_v17::{migrate_to_v17, MigrationReceiptV17, MigrationV17Error};
 pub use migration_v18::{migrate_to_v18, MigrationReceiptV18, MigrationV18Error};
+pub use migration_v19::{migrate_to_v19, MigrationReceiptV19, MigrationV19Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -108,7 +110,7 @@ pub use compact_v4::{
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
     COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15, COMPACT_MAGIC_V16, COMPACT_MAGIC_V17,
-    COMPACT_MAGIC_V18,
+    COMPACT_MAGIC_V18, COMPACT_MAGIC_V19,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -123,6 +125,11 @@ pub use cognition_v4::{
 };
 mod auto_barter_v14;
 mod demand_cargo_v18;
+mod proficiency_v19;
+pub use proficiency_v19::{
+    ProficiencySummaryV19, ProficiencyV19, WorkDomainV19, WorkProfileV19, PRACTICE_THRESHOLD_V19,
+    PROFICIENCY_DOMAINS_V19,
+};
 mod diffusion_v17;
 pub use demand_cargo_v18::{
     DemandCargoLinkV18, DemandCargoSummaryV18, DemandCargoV18, TaskDemandV18,
@@ -610,6 +617,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     demand_cargo_v18: Option<DemandCargoV18>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    proficiency_v19: Option<ProficiencyV19>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -757,6 +766,7 @@ impl WorldV3 {
             shelter_v16: None,
             diffusion_v17: None,
             demand_cargo_v18: None,
+            proficiency_v19: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1785,6 +1795,7 @@ impl WorldV3 {
             && self.validate_shelter_v16(latest)
             && self.validate_diffusion_v17(latest)
             && self.validate_demand_cargo_v18(latest)
+            && self.validate_proficiency_v19(latest)
             && self
                 .transport_v8
                 .as_ref()

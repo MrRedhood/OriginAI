@@ -61,7 +61,7 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[-1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==18 and host['abi_version']==18 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==19 and host['abi_version']==19 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
              host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
@@ -70,7 +70,8 @@ def verify(lines, host, abi, api, pid, run_id):
              host['population_initial']==4 and host['requested_days']>1 and host['scenario']=='synthetic_communal_ration' or
              host['population_initial']>=12 and host['requested_days']>3 and host['scenario']=='synthetic_finite_shelter' or
              host['population_initial']==21 and host['requested_days']>4 and host['scenario']=='synthetic_survey_diffusion' or
-             host['population_initial']==2 and host['requested_days']>1 and host['scenario']=='synthetic_observed_demand_cargo')
+             host['population_initial']==2 and host['requested_days']>1 and host['scenario']=='synthetic_observed_demand_cargo' or
+             host['population_initial']==1 and host['requested_days']>1 and host['scenario']=='synthetic_work_proficiency')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -85,13 +86,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI18 capacity/cargo evidence')
+            'unexpected ABI19 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI19D' and r['persistence_format_version']==19
-            and host['persistence_format']=='OAI19D' and host['persistence_format_version']==19
+    require(r['persistence_format']=='OAI20D' and r['persistence_format_version']==20
+            and host['persistence_format']=='OAI20D' and host['persistence_format_version']==20
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI19D')
+            'wrong persistence format; CI requires actual OAI20D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -218,6 +219,27 @@ def verify(lines, host, abi, api, pid, run_id):
     else:
         require(r['observed_demand_delivery'] is None and r['demand_cargo']['enabled']==0,
                 'unexpected observed demand cargo fixture or enabled policy')
+    require(r['work_proficiency_save_load_equal'] is True and r['work_proficiency']==host['work_proficiency']
+            and all(type(r['work_proficiency'][k]) is int and r['work_proficiency'][k]>=0 for k in ('enabled','profiles'))
+            and all(len(r['work_proficiency'][k])==5 and all(type(x) is int and x>=0 for x in r['work_proficiency'][k]) for k in ('days','work','bonus')),
+            'work proficiency summary or persistence mismatch')
+    if r['scenario']=='synthetic_work_proficiency':
+        p=r['work_proficiency_comparison']; hp=host['work_proficiency_comparison']
+        # Wall-clock control duration is measured independently on each host/ABI.
+        require({k:v for k,v in p.items() if k!='generic_control_ns'}=={k:v for k,v in hp.items() if k!='generic_control_ns'}
+                and type(p['generic_control_ns']) is int and p['generic_control_ns']>0
+                and r['work_proficiency']['enabled']==1 and r['work_proficiency']['profiles']==1 and r['work_proficiency']['bonus'][0]==1
+                and p['prior_real_jobs']==3 and p['craft_days_before']==p['craft_work_before']==6
+                and p['craft_days_after']==7 and p['craft_work_after']==8 and p['last_units']==2
+                and p['experienced_completed_day']==r['requested_days']==p['setup_days']+1
+                and p['generic_completed_day']==p['experienced_completed_day']+1
+                and p['tool_uses_before']==p['tool_uses_after']+1 and p['generic_tool_uses_after']==p['tool_uses_after']
+                and p['wood_processed_delta']==2 and p['split_timber_created']==1 and p['same_inputs_cost_and_outputs'] is True
+                and p['setup_work']>0 and p['setup_calls']>0 and p['generic_control_calls']>0 and p['generic_control_work']>0,
+                'work-proven proficiency speed or unchanged resource cost evidence mismatch')
+    else:
+        require(r['work_proficiency_comparison'] is None and r['work_proficiency']['enabled']==0,
+                'unexpected work proficiency fixture or enabled policy')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

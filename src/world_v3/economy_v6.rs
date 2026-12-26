@@ -857,7 +857,8 @@ impl WorldV3 {
         }
         let id = e.leases[&actor];
         let j = e.jobs[&id].clone();
-        if j.progress + 1 == j.required {
+        let (units, profile) = self.prepare_processing_proficiency_v19(actor, &j, day)?;
+        if j.progress + units == j.required {
             if j.recipe.structural_job() {
                 self.complete_structural_job_v6(id)?;
             } else if j.recipe.farm_job() {
@@ -872,11 +873,14 @@ impl WorldV3 {
                 .jobs
                 .get_mut(&id)
                 .unwrap()
-                .progress += 1;
+                .progress += units;
         }
         let a = self.entities.get_mut(&actor).unwrap();
         a.fatigue = a.fatigue.saturating_add(6).min(100);
         a.mind.practice_v4();
+        if let Some(profile) = profile {
+            self.commit_processing_proficiency_v19(profile);
+        }
         Ok(true)
     }
     fn complete_processing_v6(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
@@ -2576,5 +2580,297 @@ mod tests {
             0
         );
         assert!(upgraded.day < day + 1);
+    }
+    fn feed_worker_v19(w: &mut WorldV3, actor: u64) {
+        for r in [Resource::Food, Resource::Water] {
+            if w.entity(actor)
+                .is_some_and(|e| e.life() == Life::Alive && e.inventory(r) < 8)
+            {
+                let _ = w.gather(actor, r, 8);
+            }
+        }
+    }
+    fn finish_worker_v19(w: &mut WorldV3, site: u64, job: u64, budget: u32) -> bool {
+        for _ in 0..40 {
+            if w.processing_job_v6(job).unwrap().state == ProcessingStateV6::Completed {
+                return true;
+            }
+            if w.processing_job_v6(job).unwrap().state != ProcessingStateV6::Open
+                || w.entity(1).unwrap().life() != Life::Alive
+            {
+                return false;
+            }
+            // Controlled accepted route back to the worksite. Actual processing
+            // eligibility, general skill, willingness and lease remain unchanged.
+            let at = w.settlement(site).unwrap().position();
+            if w.entity(1).unwrap().position() != at {
+                let _ = w.request_destination(1, at);
+            }
+            feed_worker_v19(w, 1);
+            let Ok(mut p) = w.advance(1, budget) else {
+                return false;
+            };
+            while p.pending_days > 0 {
+                if budget != u32::MAX {
+                    *w = WorldV3::from_compact_v19(&w.to_compact_v19().unwrap()).unwrap();
+                }
+                p = w.advance(0, budget).unwrap();
+            }
+        }
+        w.processing_job_v6(job).unwrap().state == ProcessingStateV6::Completed
+    }
+    fn post_worker_recipe_v19(w: &mut WorldV3, site: u64, recipe: RecipeV6) -> Option<u64> {
+        if w.entity(1)?.position() != w.settlement(site)?.position() {
+            return None;
+        }
+        for (r, n) in [
+            Resource::Food,
+            Resource::Water,
+            Resource::Wood,
+            Resource::Stone,
+            Resource::Fiber,
+            Resource::Medicine,
+        ]
+        .into_iter()
+        .zip(recipe.raw())
+        {
+            if n > 0 {
+                w.gather(1, r, n).ok()?;
+                w.deposit(1, site, r, n).ok()?;
+            }
+        }
+        w.offer_processing_v6(1, site, recipe, 100).ok()
+    }
+    fn trained_worker_v19() -> (WorldV3, u64) {
+        for seed in 1..=96 {
+            if !matches!(
+                terrain_for(seed, Position::ORIGIN.chunk()),
+                Terrain::Plains | Terrain::Forest | Terrain::Hills | Terrain::Coast
+            ) {
+                continue;
+            }
+            let mut w = WorldV3::synthetic_region_v19(seed, 1).unwrap();
+            let site = w.establish_settlement(1, "Workshop").unwrap();
+            w.set_work_proficiency_v19(true).unwrap();
+            feed_worker_v19(&mut w, 1);
+            let mut made = 0;
+            for _ in 0..3 {
+                let Some(job) = post_worker_recipe_v19(&mut w, site, RecipeV6::PrimitiveTool)
+                else {
+                    break;
+                };
+                if !finish_worker_v19(&mut w, site, job, u32::MAX) {
+                    break;
+                }
+                made += 1;
+            }
+            if made != 3 {
+                continue;
+            }
+            let p = w.work_profile_v19(1).unwrap();
+            assert_eq!(p.days, [6, 0, 0, 0, 0]);
+            assert_eq!(p.work, [6, 0, 0, 0, 0]);
+            if w.entity(1).unwrap().position() != w.settlement(site).unwrap().position() {
+                continue;
+            }
+            // Pick an actual subsequent recipe where practiced efficiency
+            // genuinely accelerates completion, not just a synthetic score.
+            for delay in 0..4 {
+                let mut base = w.clone();
+                let mut waiting = true;
+                for _ in 0..delay {
+                    feed_worker_v19(&mut base, 1);
+                    if base.advance(1, u32::MAX).is_err() {
+                        waiting = false;
+                        break;
+                    }
+                }
+                if !waiting {
+                    continue;
+                }
+                let Some(job) = post_worker_recipe_v19(&mut base, site, RecipeV6::SplitTimber)
+                else {
+                    continue;
+                };
+                let mut experienced = base.clone();
+                let mut generic = base.clone();
+                generic.set_work_proficiency_v19(false).unwrap();
+                if !finish_worker_v19(&mut experienced, site, job, u32::MAX)
+                    || !finish_worker_v19(&mut generic, site, job, u32::MAX)
+                {
+                    continue;
+                }
+                if experienced.day < generic.day
+                    && experienced.work_profile_v19(1).unwrap().work[0]
+                        - experienced.work_profile_v19(1).unwrap().days[0]
+                        > 0
+                {
+                    return (base, site);
+                }
+            }
+        }
+        panic!("no real experienced worker acceleration fixture");
+    }
+    #[test]
+    fn work_proficiency_v19_actual_craft_accelerates_same_recipe_and_tool_cost() {
+        let (mut w, site) = trained_worker_v19();
+        let job = w
+            .processing_jobs_v6()
+            .find(|j| j.state == ProcessingStateV6::Open && j.recipe == RecipeV6::SplitTimber)
+            .unwrap()
+            .id;
+        let initial = w.clone();
+        let start = w.day;
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = Temp(std::env::temp_dir().join(format!(
+            "originai-proficiency-checkpoint-{}",
+            std::process::id()
+        )));
+        std::fs::create_dir(&dir.0).unwrap();
+        initial.save_checkpoint_v19(&dir.0).unwrap();
+        let prior = w.processing_totals_v6().unwrap();
+        let tools = w.storage_metrics_v6(site).unwrap().0;
+        let stock = w.goods_stock_v6(site).unwrap();
+        let mut generic = w.clone();
+        generic.set_work_proficiency_v19(false).unwrap();
+        assert!(finish_worker_v19(&mut w, site, job, u32::MAX));
+        assert!(finish_worker_v19(&mut generic, site, job, u32::MAX));
+        assert!(w.day < generic.day);
+        let p = w.work_profile_v19(1).unwrap();
+        assert_eq!(p.days, [7, 0, 0, 0, 0]);
+        assert_eq!(p.work, [8, 0, 0, 0, 0]);
+        assert_eq!(p.last_job, job);
+        assert_eq!(p.last_units, 2);
+        assert_eq!(p.last_domain, WorkDomainV19::MaterialCraft);
+        assert_eq!(generic.work_profile_v19(1).unwrap().days, [6, 0, 0, 0, 0]);
+        assert_eq!(w.proficiency_summary_v19().unwrap().bonus, [1, 0, 0, 0, 0]);
+        assert_eq!(w.processing_job_v6(job).unwrap().progress, 2);
+        assert_eq!(generic.processing_job_v6(job).unwrap().progress, 2);
+        assert_eq!(
+            w.processing_totals_v6().unwrap(),
+            generic.processing_totals_v6().unwrap()
+        );
+        assert_eq!(
+            w.processing_totals_v6().unwrap().0[Resource::Wood.index()],
+            prior.0[Resource::Wood.index()] + 2
+        );
+        assert_eq!(
+            w.goods_stock_v6(site).unwrap(),
+            generic.goods_stock_v6(site).unwrap()
+        );
+        assert_eq!(
+            w.goods_stock_v6(site).unwrap()[GoodV6::SplitTimber.index()],
+            stock[GoodV6::SplitTimber.index()] + 1
+        );
+        assert_eq!(w.storage_metrics_v6(site).unwrap().0, tools - 1);
+        assert_eq!(generic.storage_metrics_v6(site).unwrap().0, tools - 1);
+        assert!(w.completed_day() - start < generic.completed_day() - start);
+        let save = w.save_checkpoint_v19(&dir.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v19(&dir.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        let slots = ["checkpoint-a.oai20d", "checkpoint-b.oai20d"];
+        std::fs::write(dir.0.join(slots[save.slot as usize]), b"damaged").unwrap();
+        let (prior, report) = WorldV3::load_checkpoint_v19(&dir.0).unwrap();
+        assert!(report.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), initial.hash().unwrap());
+        assert_eq!(
+            prior.processing_job_v6(job).unwrap().state,
+            ProcessingStateV6::Open
+        );
+        assert_eq!(prior.work_profile_v19(1).unwrap().days, [6, 0, 0, 0, 0]);
+        let mut split = WorldV3::from_compact_v19(&initial.to_compact_v19().unwrap()).unwrap();
+        assert!(finish_worker_v19(&mut split, site, job, 1));
+        assert_eq!(w.hash().unwrap(), split.hash().unwrap());
+        let mut forged = w.clone();
+        forged
+            .proficiency_v19
+            .as_mut()
+            .unwrap()
+            .profiles
+            .get_mut(&1)
+            .unwrap()
+            .work[0] += 2;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = w.clone();
+        forged
+            .proficiency_v19
+            .as_mut()
+            .unwrap()
+            .profiles
+            .get_mut(&1)
+            .unwrap()
+            .last_job = 999999;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        assert!(w.valid());
+    }
+    #[test]
+    fn work_proficiency_v19_unrelated_domain_does_not_inherit_bonus() {
+        let (mut w, site) = trained_worker_v19();
+        let job = w
+            .processing_jobs_v6()
+            .find(|j| j.state == ProcessingStateV6::Open)
+            .unwrap()
+            .id;
+        w.cancel_processing_v6(1, job).unwrap();
+        let job = post_worker_recipe_v19(&mut w, site, RecipeV6::SelectSeed)
+            .expect("actual farm seed job");
+        let mut generic = w.clone();
+        generic.set_work_proficiency_v19(false).unwrap();
+        assert!(finish_worker_v19(&mut w, site, job, u32::MAX));
+        assert!(finish_worker_v19(&mut generic, site, job, u32::MAX));
+        assert_eq!(w.day, generic.day);
+        let p = w.work_profile_v19(1).unwrap();
+        assert_eq!(p.days, [6, 0, 2, 0, 0]);
+        assert_eq!(p.work, [6, 0, 2, 0, 0]);
+        assert_eq!(w.proficiency_summary_v19().unwrap().bonus, [0; 5]);
+        assert_eq!(
+            w.processing_totals_v6().unwrap(),
+            generic.processing_totals_v6().unwrap()
+        );
+        assert_eq!(
+            w.goods_stock_v6(site).unwrap(),
+            generic.goods_stock_v6(site).unwrap()
+        );
+        assert!(w.valid());
+    }
+    #[test]
+    fn work_proficiency_v19_no_retroactive_training_and_older_hash() {
+        let (mut old, site) = camp();
+        for r in [Resource::Wood, Resource::Stone, Resource::Fiber] {
+            put_raw(&mut old, site, r, 1);
+        }
+        let job = old
+            .offer_processing_v6(actor_at(&old, site), site, RecipeV6::PrimitiveTool, 100)
+            .unwrap();
+        finish(&mut old, job);
+        let (old, _) = migrate_to_v18(&old.to_json().unwrap()).unwrap();
+        let raw = old.to_compact_v18().unwrap();
+        let hash = old.hash().unwrap();
+        let (mut w, r) = migrate_to_v19(&raw).unwrap();
+        assert_eq!(r.source_hash, hash);
+        assert_eq!(r.source_version, 18);
+        assert_eq!(old.to_compact_v18().unwrap(), raw);
+        assert_eq!(
+            WorldV3::from_compact_v18(&raw).unwrap().hash().unwrap(),
+            hash
+        );
+        assert!(WorldV3::from_compact_v18(&w.to_compact_v19().unwrap()).is_err());
+        assert!(!w.proficiency_summary_v19().unwrap().enabled);
+        assert_eq!(w.proficiency_summary_v19().unwrap().profiles, 0);
+        assert_eq!(w.processing_job_v6(job).unwrap().progress, 2);
+        assert!(w.valid());
+        w.advance(2, 1).unwrap();
+        assert_eq!(w.set_work_proficiency_v19(true), Err(V3Error::Busy));
     }
 }

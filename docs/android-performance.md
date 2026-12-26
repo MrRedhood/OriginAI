@@ -203,3 +203,6 @@ Actual native/standalone ABI17 seven fixture host scenarios pass, with separate 
 
 ### v0.21 observed-demand host fixture
 Actual new ABI18 eight native host scenarios passed; separate synthetic observed cargo 2 living, 6 setup days/84 work/12 actor steps, observed day3, outbound actual day6, delivered credited day7, measured final day14 work/2 actor steps; task and destination Wood0→4, compact3034, exact host/native hash167a979af1951259af45aca5a0c62e8c14e0e01bb484bcec68192dc4c39604b9. Report chunks prevent platform logcat truncation; physical phone performance remains unverified.
+
+### v0.22 processing proficiency host fixture
+Nine actual independent host APK harness paths, including same-world trained/generic pair. Proficiency advances one real job day sooner with same resources and tool wear, not a broad scalability benchmark. Hosted exact Android results pending; no physical phone measurements.

@@ -1,0 +1,148 @@
+{
+  "host": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "physical_device": false,
+  "rows": [
+    {
+      "all_processing_totals_and_goods_equal": true,
+      "compact_bytes": 2436,
+      "fixture": "actual one-person voluntary processing training, paired same-job world clones",
+      "fixture_search_seeds": 1,
+      "generic_elapsed_days": 2,
+      "generic_ms": 0.004818,
+      "generic_scheduler_work": 22,
+      "load_ms": 0.7075990000000001,
+      "paired_search_attempts": 2,
+      "physical_device": false,
+      "pre_job_delay": 1,
+      "raw_wood_used_both": 2,
+      "required_work": 2,
+      "same_job": 4,
+      "save_load_hash_equal": true,
+      "save_ms": 4.773180999999999,
+      "seed": 1,
+      "setup_search_ms": 1.401076,
+      "split_budget_replay_equal": true,
+      "split_timber_output_both": 1,
+      "state_hash": "cc70350b4ca2f6f75e5d904c699fe75c1201286abb742127a6de0cf5e4de0127",
+      "tool_uses_after_both": 23,
+      "tool_uses_before": 24,
+      "trained_actual_days_after": [
+        7,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_actual_days_before": [
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_actual_work_after": [
+        8,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_actual_work_before": [
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_bonus_units": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_elapsed_days": 1,
+      "trained_last_useful_units": 2,
+      "trained_ms": 0.0030340000000000002,
+      "trained_scheduler_work": 11,
+      "training_completed_day": 6,
+      "training_jobs": [
+        1,
+        2,
+        3
+      ],
+      "training_work_items": 66
+    },
+    {
+      "all_processing_totals_and_goods_equal": true,
+      "compact_bytes": 2436,
+      "fixture": "actual one-person voluntary processing training, paired same-job world clones",
+      "fixture_search_seeds": 1,
+      "generic_elapsed_days": 2,
+      "generic_ms": 0.005959,
+      "generic_scheduler_work": 22,
+      "load_ms": 0.6560710000000001,
+      "paired_search_attempts": 2,
+      "physical_device": false,
+      "pre_job_delay": 1,
+      "raw_wood_used_both": 2,
+      "required_work": 2,
+      "same_job": 4,
+      "save_load_hash_equal": true,
+      "save_ms": 0.485824,
+      "seed": 1,
+      "setup_search_ms": 0.411161,
+      "split_budget_replay_equal": true,
+      "split_timber_output_both": 1,
+      "state_hash": "cc70350b4ca2f6f75e5d904c699fe75c1201286abb742127a6de0cf5e4de0127",
+      "tool_uses_after_both": 23,
+      "tool_uses_before": 24,
+      "trained_actual_days_after": [
+        7,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_actual_days_before": [
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_actual_work_after": [
+        8,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_actual_work_before": [
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_bonus_units": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trained_elapsed_days": 1,
+      "trained_last_useful_units": 2,
+      "trained_ms": 0.004086,
+      "trained_scheduler_work": 11,
+      "training_completed_day": 6,
+      "training_jobs": [
+        1,
+        2,
+        3
+      ],
+      "training_work_items": 66
+    }
+  ]
+}

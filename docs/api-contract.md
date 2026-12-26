@@ -134,3 +134,6 @@ Separate include/originai_v17.h and OAI18D compact/checkpoint format. Earlier AB
 
 ## ABI18/spatial18 (v0.21 candidate)
 Exclusive include/originai_v18.h and OAI19D compact/checkpoint. Explicit policy default off. Copied actual demand/contact/proposal link, credited amount and task progress/worker count; no setter for false observations or recipient agreement. Earlier ABI1–17 and legacy manual cargo remain unchanged. Explicit CLI domain18 and create-only --demand-cargo 0|1. Bounded Android benchmark report chunks retain fresh run/PID and checksum validation; not authentication.
+
+### ABI19/spatial19 (v0.22 candidate)
+New include/originai_v19.h, OAI20D/CK, explicit create-only CLI domain19 and --work-proficiency 0|1. Copied per-worker profile, job-domain and aggregate accounting; default disabled. Existing ABI1–18 and prior compact snapshots continue unchanged; explicit upgrade creates zero training records. Disable retains records, stops new benefits.
