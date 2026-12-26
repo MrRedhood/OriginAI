@@ -1,7 +1,22 @@
 //! Version 3 spatial-foundation candidate. Independent from legacy World/ABI.
 //! Rust owns all mutable state; caches are derived, not part of snapshots.
 use crate::environment_v3::{drought_days, weather_for, Weather};
+mod aggregation_v4;
 mod cognition_v4;
+mod migration_v4;
+pub use migration_v4::{migrate_to_v4, MigrationReceiptV4, MigrationV4Error};
+mod compact_v4;
+pub use aggregation_v4::{
+    AggregationV4, DailyPeopleV4, InterestV4, PlanetDailyV4, RegionDailyV4, RegionEventKind,
+    RegionEventV4, SettlementDailyV4, SimulationTier,
+};
+pub use compact_v4::{
+    CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
+};
+mod spatial_v4;
+pub use spatial_v4::{
+    MigrationOffer, MigrationReply, MigrationStatus, MigrationV4, RegionCoord, REGION_CELLS,
+};
 mod taskboard_v4;
 pub use taskboard_v4::{TaskBoardV4, TaskKindV4, TaskStateV4, TaskV4, WorkerLease, WorkerPhase};
 mod directives;
@@ -437,10 +452,14 @@ pub struct WorldV3 {
     cognition_v4: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tasks_v4: Option<TaskBoardV4>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    aggregation_v4: Option<AggregationV4>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
     #[serde(skip, default)]
     cache: Cache,
+    #[serde(skip, default)]
+    route_cache: std::cell::RefCell<spatial_v4::RouteCache>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -564,8 +583,10 @@ impl WorldV3 {
             lod_config: LodConfig::default(),
             cognition_v4: false,
             tasks_v4: None,
+            aggregation_v4: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
+            route_cache: Default::default(),
         }
     }
     fn ensure_boundary(&self) -> Result<(), V3Error> {
@@ -668,6 +689,12 @@ impl WorldV3 {
         self.living.remove(&id);
         self.spatial_index.remove(id, position);
         self.remove_membership(id);
+        let event_day = if life == Life::Guardian {
+            self.day + 1
+        } else {
+            self.entities[&id].last_update
+        };
+        self.end_migration_v4(id, event_day);
         Ok(())
     }
     pub fn entity(&self, id: u64) -> Option<&Entity> {
@@ -733,6 +760,17 @@ impl WorldV3 {
         self.cache = Cache::default();
     }
     fn route(&self, start: Position, end: Position) -> Result<VecDeque<Position>, V3Error> {
+        if !self.cognition_v4 {
+            return self.compute_route(start, end);
+        }
+        if let Some(r) = self.route_cache.borrow().get(start, end) {
+            return r;
+        }
+        let r = self.compute_route(start, end);
+        self.route_cache.borrow_mut().insert(start, end, r.clone());
+        r
+    }
+    fn compute_route(&self, start: Position, end: Position) -> Result<VecDeque<Position>, V3Error> {
         if !end.valid()
             || start.distance(end) as usize > ROUTE_LIMIT
             || terrain_for(self.seed, end.chunk()).travel_cost().is_none()
@@ -790,6 +828,9 @@ impl WorldV3 {
     /// Plan destination without moving immediately. A failed plan changes nothing.
     pub fn request_destination(&mut self, id: u64, end: Position) -> Result<(), V3Error> {
         self.ensure_boundary()?;
+        if self.migrating_v4(id) {
+            return Err(V3Error::Busy);
+        }
         let e = self.entities.get(&id).ok_or(V3Error::Invalid)?;
         if e.life != Life::Alive {
             return Err(V3Error::Invalid);
@@ -887,6 +928,8 @@ impl WorldV3 {
         Ok(())
     }
     fn actor_step(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
+        let before_gathered = self.gathered;
+        let before_consumed = self.consumed;
         let initial = self.entities.get(&id).ok_or(V3Error::BadSave)?;
         if initial.last_update >= day || initial.life != Life::Alive {
             return Err(V3Error::BadSave);
@@ -917,6 +960,9 @@ impl WorldV3 {
             }
         }
         self.v4_resource_recovered(id, day);
+        self.discover_settlement_v4(id);
+        self.consider_autonomous_migration_v4(id, day);
+        self.prepare_migration_v4(id, day);
         self.cognition_step(id, day, missing);
         let old_position = self.entities[&id].position;
         let local_weather = weather_for(self.seed, old_position.chunk(), day);
@@ -1004,11 +1050,15 @@ impl WorldV3 {
         let new_position = e.position;
         let dead = e.health == 0;
         self.spatial_index.relocate(id, old_position, new_position);
+        let worked;
         if dead {
             self.finish_life(id, Life::Dead)?;
+            worked = false;
         } else {
+            self.advance_migration_v4(id, day, old_position)?;
+            self.discover_settlement_v4(id);
             let allowed = self.coordinate_work_v4(id, day)?;
-            let worked = if allowed {
+            worked = if allowed {
                 self.construction_work(id, day)?
             } else {
                 false
@@ -1016,6 +1066,9 @@ impl WorldV3 {
             self.track_build_work_v4(id, worked);
             self.v4_post_step(id, day, old_position, worked);
         }
+        let gathered = std::array::from_fn(|i| self.gathered[i] - before_gathered[i]);
+        let consumed = std::array::from_fn(|i| self.consumed[i] - before_consumed[i]);
+        self.aggregate_actor_v4(id, day, worked, gathered, consumed);
         Ok(())
     }
     /// Queue additional full days; one work item is an actor update or day boundary.
@@ -1062,12 +1115,14 @@ impl WorldV3 {
                         self.finish_life(id, Life::Guardian)?;
                     }
                     self.renewal = true;
+                    self.aggregate_ascension_v4(d);
                     self.day = d;
                     self.pending_days = 0;
                     used += 1;
                     break;
                 }
                 self.cursor = Some(Cursor { day: d, after: 0 });
+                self.begin_aggregates_v4(d);
             }
             let c = self.cursor.as_ref().expect("active day").clone();
             let next = self
@@ -1081,6 +1136,10 @@ impl WorldV3 {
                 used += 1;
                 actors += 1;
             } else {
+                if !self.aggregate_step_v4(c.day)? {
+                    used += 1;
+                    continue;
+                }
                 self.day = c.day;
                 self.pending_days -= 1;
                 self.cursor = None;
@@ -1115,8 +1174,10 @@ impl WorldV3 {
         if bytes.len() > MAX_SAVE_BYTES {
             return Err(V3Error::Capacity);
         }
-        let mut snapshot: SnapshotV3 =
-            serde_json::from_slice(bytes).map_err(|_| V3Error::BadSave)?;
+        let snapshot: SnapshotV3 = serde_json::from_slice(bytes).map_err(|_| V3Error::BadSave)?;
+        Self::validate_snapshot(snapshot)
+    }
+    fn validate_snapshot(mut snapshot: SnapshotV3) -> Result<Self, V3Error> {
         if snapshot.version != snapshot.state.spatial_version()
             || !snapshot.state.valid()
             || snapshot.state.hash()? != snapshot.hash
@@ -1288,6 +1349,7 @@ impl WorldV3 {
             && self.valid_travel_offers(latest)
             && self.validate_v4(latest)
             && self.valid_tasks_v4(latest)
+            && self.validate_aggregate_v4(latest)
             && chunks == self.gathered
             && (0..6)
                 .all(|i| inventories[i].checked_add(self.consumed[i]) == Some(self.gathered[i]))

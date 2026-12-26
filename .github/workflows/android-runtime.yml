@@ -26,6 +26,12 @@ jobs:
             build/probes/armeabi-v7a.apk
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: originai-standalone-native-benchmarks
+          path: build/probes/bench/
+          retention-days: 7
+          if-no-files-found: error
   emulator:
     needs: probes
     runs-on: ubuntu-24.04
@@ -38,6 +44,10 @@ jobs:
         with:
           name: signed-test-probes
           path: build/probes
+      - uses: actions/download-artifact@v4
+        with:
+          name: originai-standalone-native-benchmarks
+          path: build/probes/bench
       - name: Prepare the disposable emulator runner
         run: |
           sudo chown "$USER" /dev/kvm
@@ -57,10 +67,50 @@ jobs:
           arch: x86_64
           emulator-boot-timeout: 240
           disable-animations: true
-          script: ORIGINAI_REQUIRED_ABIS=3 bash tools/runtime.sh
+          script: ORIGINAI_REQUIRED_ABIS=3 bash tools/runtime.sh && bash tools/android-benchmark.sh x86_64 1000 10 4096 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-runtime
+          path: reports/
+          if-no-files-found: error
+
+  emulator-api24:
+    needs: probes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-test-probes
+          path: build/probes
+      - uses: actions/download-artifact@v4
+        with:
+          name: originai-standalone-native-benchmarks
+          path: build/probes/bench
+      - name: Prepare native API 24 runner
+        run: |
+          sudo chown "$USER" /dev/kvm
+          mkdir -p reports
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            if [[ -d "$ndk" ]]; then
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --uninstall "ndk;${ndk##*/}"
+            fi
+          done
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 24
+          target: default
+          arch: x86_64
+          emulator-boot-timeout: 240
+          disable-animations: true
+          script: ORIGINAI_ONLY_ABI=x86_64 ORIGINAI_REQUIRED_ABIS=1 bash tools/runtime.sh && bash tools/android-benchmark.sh x86_64 1000 10 4096 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-runtime-api24
           path: reports/
           if-no-files-found: error

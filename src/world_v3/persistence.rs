@@ -63,7 +63,7 @@ pub fn load_compatible_file(path: &Path) -> std::io::Result<CompatibleWorld> {
     load_compatible_json(&read_bounded(path)?)
         .map_err(|e| std::io::Error::other(format!("snapshot rejected: {e:?}")))
 }
-fn create_temp(dir: &Path) -> std::io::Result<(PathBuf, File)> {
+pub(super) fn create_temp(dir: &Path) -> std::io::Result<(PathBuf, File)> {
     // Unique same-filesystem sibling, with create_new so stale process files
     // or concurrent independent destinations never overwrite each other.
     for _ in 0..64 {

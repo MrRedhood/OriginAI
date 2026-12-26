@@ -46,7 +46,11 @@ fn check<T>(p: *const T) -> Result<(), V3Error> {
 unsafe fn world<'a>(p: *mut WorldV3) -> Result<&'a mut WorldV3, V3Error> {
     check(p)?;
     // SAFETY: caller guarantees live opaque handle and exclusive access.
-    Ok(unsafe { &mut *p })
+    let w = unsafe { &mut *p };
+    if w.spatial_version() != 3 {
+        return Err(V3Error::Invalid);
+    }
+    Ok(w)
 }
 unsafe fn put<T>(out: *mut T, value: T) -> Result<(), V3Error> {
     check(out)?;
@@ -209,7 +213,9 @@ pub unsafe extern "C" fn originai_v3_create(
 #[no_mangle]
 pub unsafe extern "C" fn originai_v3_close(handle: *mut WorldV3) -> u32 {
     guarded(|| {
-        check(handle)?;
+        unsafe {
+            world(handle)?;
+        }
         // SAFETY: the live pointer came from Box::into_raw and is uniquely owned.
         unsafe {
             drop(Box::from_raw(handle));
@@ -664,6 +670,9 @@ pub unsafe extern "C" fn originai_v3_load(
         // SAFETY: caller guarantees readable range.
         let b = unsafe { std::slice::from_raw_parts(bytes, len as usize) };
         let w = WorldV3::from_json(b)?;
+        if w.spatial_version() != 3 {
+            return Err(V3Error::BadSave);
+        }
         unsafe { put(out, Box::into_raw(Box::new(w))) }
     })
 }

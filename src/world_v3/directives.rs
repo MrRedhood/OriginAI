@@ -36,6 +36,9 @@ impl WorldV3 {
         target: Position,
     ) -> Result<TravelReply, V3Error> {
         self.ensure_boundary()?;
+        if self.migrating_v4(actor) {
+            return Err(V3Error::Busy);
+        }
         if !target.valid() {
             return Err(V3Error::Invalid);
         }

@@ -9,7 +9,9 @@ echo "Advertised ABIs $abis" | tee reports/android.txt
 echo "API $(device shell getprop ro.build.version.sdk | tr -d '\r') architecture $(device shell getprop ro.product.cpu.abi | tr -d '\r')" | tee -a reports/android.txt
 count=0
 v3hash=""
+v4hash=""
 for abi in x86_64 arm64-v8a armeabi-v7a; do
+    if [[ -n "${ORIGINAI_ONLY_ABI:-}" && "$abi" != "$ORIGINAI_ONLY_ABI" ]]; then continue; fi
     if [[ ",$abis," != *",$abi,"* ]]; then
         echo "Unavailable $abi" | tee -a reports/android.txt
         continue
@@ -29,6 +31,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     device logcat -b crash -d > "reports/crash-$abi.txt"
     if grep -qE '>>> org.originai.probe|Process: org.originai.probe' "reports/crash-$abi.txt" ||
         grep -q 'FAIL' "reports/$abi.txt" ||
+        [[ $(grep -cF "V4_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V3_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "PASS abi=$abi " "reports/$abi.txt") != 1 ]] ||
         ! grep -q "V3_OK abi=$abi " "reports/$abi.txt" ||
@@ -40,6 +43,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current=$(sed -n 's/.*V3_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current"
     if [[ -n "$v3hash" ]]; then test "$current" = "$v3hash"; else v3hash=$current; fi
+    current4=$(sed -n 's/.*V4_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current4"
+    if [[ -n "$v4hash" ]]; then test "$current4" = "$v4hash"; else v4hash=$current4; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

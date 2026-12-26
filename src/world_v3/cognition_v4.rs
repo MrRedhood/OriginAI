@@ -122,6 +122,11 @@ pub struct CognitionV4 {
     pub plan_switches: u32,
     pub failed_goal: Option<SpatialGoal>,
     pub retry_after: u32,
+    pub migration: Option<MigrationV4>,
+    pub migration_offer: Option<MigrationOffer>,
+    pub known_settlements: Vec<u64>,
+    pub tier: SimulationTier,
+    pub tier_transitions: u32,
 }
 fn plus(x: &mut u8, n: u8) {
     *x = x.saturating_add(n).min(100);
@@ -351,6 +356,7 @@ impl WorldV3 {
             e.cognition_v4 = Some(CognitionV4::default());
         }
         self.tasks_v4 = Some(tasks);
+        self.aggregation_v4 = Some(AggregationV4::default());
         self.cognition_v4 = true;
         Ok(())
     }
@@ -366,7 +372,11 @@ impl WorldV3 {
     }
     pub(super) fn validate_v4(&self, latest: u32) -> bool {
         self.entities.values().all(|e| match &e.cognition_v4 {
-            Some(c) => self.cognition_v4 && c.bounds(e.id, latest, self),
+            Some(c) => {
+                self.cognition_v4
+                    && c.bounds(e.id, latest, self)
+                    && self.validate_migration_v4(e.id, latest)
+            }
             None => !self.cognition_v4,
         })
     }
@@ -859,9 +869,12 @@ impl WorldV3 {
             .filter(|p| (p.friendship >= 20 || p.familiarity >= 30) && !p.death_known)
             .map(|p| p.peer)
             .collect();
-        let death = peers
-            .into_iter()
-            .find(|id| self.entities.get(id).is_some_and(|p| p.life != Life::Alive));
+        let death = peers.into_iter().find(|id| {
+            self.entities.get(id).is_some_and(|p| {
+                matches!(p.life, Life::Dead | Life::Guardian)
+                    && p.position.distance(self.entities[&actor].position) <= 1
+            })
+        });
         if let Some(dead) = death {
             let e = self.entities.get_mut(&actor).unwrap();
             e.mind.record_loss_v4(actor, dead, day);
@@ -1140,5 +1153,42 @@ mod plan_tests {
         assert_eq!(e.mind.emotions().happiness, 100);
         assert_eq!(e.mind.emotions().confidence, 100);
         assert!(w.valid());
+    }
+}
+
+#[cfg(test)]
+mod integrity_tests {
+    use super::*;
+    #[test]
+    fn remote_death_not_omniscient_local_observation_grieves_once() {
+        let mut w = WorldV3::synthetic_region_v4(7, 2).unwrap();
+        for _ in 0..10 {
+            w.social_event_v4(1, 2, 0, SocialOutcome::Aid);
+        }
+        let remote = Position { x: 20, y: 0 };
+        let before = w.entities[&2].position;
+        w.entities.get_mut(&2).unwrap().position = remote;
+        w.spatial_index.relocate(2, before, remote);
+        w.entities.get_mut(&2).unwrap().health = 0;
+        w.finish_life(2, Life::Dead).unwrap();
+        let grief = w.entities[&1].mind.emotions().grief;
+        let old = w.entities[&1].position;
+        w.v4_post_step(1, 0, old, false);
+        assert_eq!(w.entities[&1].mind.emotions().grief, grief);
+        assert!(!w.entities[&1].cognition_v4().unwrap().relationships[0].death_known);
+        // Place the observing fixture by the actual corpse; lifecycle and
+        // relationship receipt are real, this isolates local knowledge logic.
+        w.entities.get_mut(&1).unwrap().position = remote;
+        w.spatial_index.relocate(1, old, remote);
+        w.v4_post_step(1, 0, old, false);
+        let felt = w.entities[&1].mind.emotions().grief;
+        assert!(felt > grief);
+        assert!(w.entities[&1].cognition_v4().unwrap().relationships[0].death_known);
+        assert_eq!(
+            w.entities[&1].cognition_v4().unwrap().relationships[0].friendship,
+            20
+        );
+        w.v4_post_step(1, 0, remote, false);
+        assert_eq!(w.entities[&1].mind.emotions().grief, felt);
     }
 }

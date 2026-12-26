@@ -292,18 +292,34 @@ impl SpatialMind {
 #[derive(Default, Clone, Debug)]
 pub(super) struct SpatialIndex {
     cells: BTreeMap<u64, BTreeSet<u64>>,
+    regions: BTreeMap<u64, usize>,
+    settlement_positions: BTreeMap<u64, u64>,
+    region_settlements: BTreeMap<u64, BTreeSet<u64>>,
 }
 fn cell_key(p: Position) -> u64 {
     (u64::from(p.x as u32) << 32) | u64::from(p.y as u32)
 }
 impl SpatialIndex {
     pub(super) fn add(&mut self, id: u64, p: Position) {
-        self.cells.entry(cell_key(p)).or_default().insert(id);
+        if self.cells.entry(cell_key(p)).or_default().insert(id) {
+            *self
+                .regions
+                .entry(RegionCoord::from_position(p).key())
+                .or_default() += 1;
+        }
     }
     pub(super) fn remove(&mut self, id: u64, p: Position) {
         let key = cell_key(p);
         if let Some(ids) = self.cells.get_mut(&key) {
-            ids.remove(&id);
+            if ids.remove(&id) {
+                let key = RegionCoord::from_position(p).key();
+                if let Some(n) = self.regions.get_mut(&key) {
+                    *n -= 1;
+                    if *n == 0 {
+                        self.regions.remove(&key);
+                    }
+                }
+            }
             if ids.is_empty() {
                 self.cells.remove(&key);
             }
@@ -314,6 +330,24 @@ impl SpatialIndex {
             self.remove(id, old);
             self.add(id, new);
         }
+    }
+    pub(super) fn region_population(&self, c: RegionCoord) -> usize {
+        self.regions.get(&c.key()).copied().unwrap_or(0)
+    }
+    pub(super) fn settlements_in_region(&self, c: RegionCoord) -> Vec<u64> {
+        self.region_settlements
+            .get(&c.key())
+            .map_or_else(Vec::new, |ids| ids.iter().copied().collect())
+    }
+    pub(super) fn settlement_at(&self, p: Position) -> Option<u64> {
+        self.settlement_positions.get(&cell_key(p)).copied()
+    }
+    pub(super) fn add_settlement(&mut self, id: u64, p: Position) {
+        self.settlement_positions.insert(cell_key(p), id);
+        self.region_settlements
+            .entry(RegionCoord::from_position(p).key())
+            .or_default()
+            .insert(id);
     }
     fn neighbor(&self, p: Position, id: u64) -> Option<u64> {
         let ids = self.cells.get(&cell_key(p))?;
@@ -353,6 +387,9 @@ impl WorldV3 {
             if let Some(e) = self.entities.get(&id) {
                 self.spatial_index.add(id, e.position);
             }
+        }
+        for s in self.settlements.values() {
+            self.spatial_index.add_settlement(s.id(), s.position());
         }
     }
 
@@ -419,7 +456,17 @@ impl WorldV3 {
     /// S0 computes facts/teaching/goal planning daily; S1 on every fourth day
     /// offset by stable ID; promotion forces a full update immediately.
     pub(super) fn cognition_step(&mut self, actor: u64, day: u32, missing: Option<Resource>) {
-        let tier = self.lod_config.tier(self.entities[&actor].position);
+        let v4_schedule = self.cognition_schedule_v4(actor, day, missing);
+        let tier = v4_schedule.map_or_else(
+            || self.lod_config.tier(self.entities[&actor].position),
+            |(tier, _)| {
+                if tier == SimulationTier::S0 {
+                    LodTier::S0
+                } else {
+                    LodTier::S1
+                }
+            },
+        );
         let (due, pos, needs_plan) = {
             let e = self.entities.get_mut(&actor).expect("live actor");
             let changed = e.mind.lod != tier;
@@ -427,9 +474,15 @@ impl WorldV3 {
                 e.mind.lod = tier;
                 e.mind.transitions += 1;
             }
-            let due = changed
-                || tier == LodTier::S0
-                || (u64::from(day) + actor).is_multiple_of(u64::from(LOCAL_COGNITION_PERIOD));
+            let due = v4_schedule.map_or_else(
+                || {
+                    changed
+                        || tier == LodTier::S0
+                        || (u64::from(day) + actor)
+                            .is_multiple_of(u64::from(LOCAL_COGNITION_PERIOD))
+                },
+                |(_, due)| due,
+            );
             // Baseline emotional time remains daily at both tiers; only expensive
             // discovery/teaching/goal search is reduced.
             e.mind.history.decay();

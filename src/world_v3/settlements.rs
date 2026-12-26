@@ -129,6 +129,7 @@ impl WorldV3 {
         if e.life != Life::Alive
             || e.species != SpeciesId::Human
             || self.memberships.contains_key(&actor)
+            || self.migrating_v4(actor)
             || name.is_empty()
             || name.len() > 80
         {
@@ -138,7 +139,7 @@ impl WorldV3 {
             return Err(V3Error::Capacity);
         }
         let pos = e.position;
-        if self.settlements.values().any(|s| s.position == pos) {
+        if self.spatial_index.settlement_at(pos).is_some() {
             return Err(V3Error::Invalid);
         }
         let next = self
@@ -158,11 +159,31 @@ impl WorldV3 {
             project: None,
         };
         self.settlements.insert(id, settlement);
+        self.spatial_index.add_settlement(id, pos);
         self.memberships.insert(actor, id);
         self.next_settlement_id = next;
         Ok(id)
     }
 
+    /// A migrant already consented to relocation and is admitted to an open
+    /// settlement only after physically arriving; no remote membership transfer.
+    pub(super) fn admit_migrant_v4(&mut self, actor: u64, settlement: u64) -> Result<(), V3Error> {
+        let e = self.entities.get(&actor).ok_or(V3Error::Invalid)?;
+        let s = self.settlements.get(&settlement).ok_or(V3Error::Invalid)?;
+        if e.life != Life::Alive
+            || e.position != s.position
+            || self.memberships.contains_key(&actor)
+        {
+            return Err(V3Error::Invalid);
+        }
+        self.settlements
+            .get_mut(&settlement)
+            .unwrap()
+            .members
+            .insert(actor);
+        self.memberships.insert(actor, settlement);
+        Ok(())
+    }
     /// Offer membership. The actor can refuse based on current well-being and a
     /// deterministic disposition derived from the world seed and entity ID.
     /// An ordinary refusal is Ok(false), not an API error, and changes no state.
@@ -174,6 +195,7 @@ impl WorldV3 {
             || e.species != SpeciesId::Human
             || e.position != s.position
             || self.memberships.contains_key(&actor)
+            || self.migrating_v4(actor)
         {
             return Err(V3Error::Invalid);
         }

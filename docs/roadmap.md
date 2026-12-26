@@ -1,12 +1,18 @@
-# Roadmap from the v0.3.0 spatial foundation
+# Dependency-ordered master roadmap
 
-The candidate implements shared-world population, deterministic coarse terrain, bounded movement/ownership, weather, health, knowledge, basic settlement and S0/S1. Status and evidence are in continuity.md; the version is not declared fully verified until its exact current CI/runtime succeeds.
+Candidate v0.4.0 unifies spatial cognition and meaningful hierarchical simulation. The [traceability matrix](requirements-traceability.csv) is the canonical 200-ID baseline; statuses are per requirement, not fabricated feature counts. [Continuity](../continuity.md) records verified work and exact CI.
 
-1. Establish physical Android 7/API 24 and 3 GB ARM performance, including process death, save recovery, memory, thermal and latency.
-2. Integrate richer autonomous utility planning and social behavior with the spatial state without removing existing v1/v2 behavior. Improve autonomous settlement founding and decision evaluation. Model 3 basic local decisions do not yet reproduce all C++ model 2 long-horizon outcomes.
-3. Design meaningful S2 settlement, S3 region, S4 planetary aggregate scheduling including resource/population conservation and tested reversible promotion. Do not fabricate people or discard inventories.
-4. Develop an explicit non-lossy migration specification for progressed legacy worlds, including old shared stock, discrete geographic knowledge and relationships. Existing legacy saves continue through their own engine.
-5. Incremental/chunked snapshots and bounded durable event journal; expand regional terrain continuity and transport/logistics.
-6. Expand ecology/settlement production and trade only when the foundational state is verified.
+1. v0.4 candidate finish CI, Android API24 attempt, explicit remaining cognition/LOD/parallel/migration limitations. Resolve foundational regressions before dependent work.
+2. v0.5 adult-only autonomous relationships, consent, reproductive biology, pregnancy/birth, life stages, family/parentage/genetics and persistent transactions. No genetic bottleneck or early-death canon invention; no predetermined founders' pairing.
+3. v0.6 settlements/infrastructure, construction operations, actual material flows, farming, labor, economy/trade.
+4. v0.7 social/cultural institutions, governance/politics/diplomacy; autonomous directive responses.
+5. v0.8 exploration, science, technologies, transport and abstract fictional conflict with exact ledgers.
+6. v0.9 environment/ecology, medical support/epidemiology, 15 species with only approved biology.
+7. v1.0 stable standalone native ABI, persistence/recovery, performance, Android artifacts/checksums and full test evidence. No OriginFall integration or public publication authorized.
 
-Founder partial-loss and genetic bottleneck remain unresolved canon. No reproduction, governments, taxation, advanced markets, warfare, cloud AI, or OriginFall modifications in this milestone.
+### Blockers and deferred work
+- Progressed nonspatial legacy migration where material ownership/history cannot be reconstructed: preserve original save + old reader; never silently reset.
+- Physical Android 7/3 GB device validation: standalone native harness ready, actual hardware absent. Emulator binaries are not physical proof.
+- Early founder death and genetic diversity mechanism unresolved canon. Species-specific undefined parameters require approved decisions; other work continues independently.
+- Current 100k-record maximum; million-person stretch rejection is recorded, no pretend scalability. Individual exact daily survival still O(population). More sophisticated aggregate cohorts/parallelization and calibrated long-horizon outcomes require profiling.
+- The additional 100 proposed modules are not authorized definitions. Full 200-module catalog and source documents are recorded in traceability. Release readiness remains incomplete.

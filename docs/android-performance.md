@@ -69,3 +69,32 @@ All four repeated state hashes agree and each saved/restored hash matches; exact
 
 ## Initial local model 4 smoke (not the final population benchmark)
 [Machine-readable initial cognition smoke](benchmarks/v040-unified-cognition-smoke.json): independent fresh Linux processes, each one authoritative v4 world, seed 12345, ten days, individual S0/S1 only. 5, 100 and 1,000 requested actors actually advanced and loaded saved snapshots; repeat state hashes matched. This is intentionally not directly comparable to the prior v3 30-day population benchmarks; cognition and fidelity differ and no physical phone was tested.
+
+## v0.4 final local hierarchical measurement
+
+Actual independent Linux x86-64 shared-world runs, seed 12345, one worker, work budget 4096. Cohort count below is surviving population with reduced cognition in S2/S3/S4; identities and daily survival remain individual. Times include simulation only unless noted. Raw/compact saves, CPU, exact state hashes, S0–S4, cache/task/settlement/region and work counters are in [machine-readable evidence](benchmarks/v040-local-hierarchical.json). No physical-phone performance is established.
+
+| Initial | Days | Living | S2–4 | Simulation s | Peak sim KiB | Peak whole KiB | Compact bytes | Save/load ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 30 | 5 | 0 | 0.0002 | 1824 | 2304 | 3599 | 0.4/0.5 |
+| 100 | 30 | 100 | 0 | 0.0033 | 2052 | 2776 | 38523 | 3.8/6.5 |
+| 1000 | 30 | 1000 | 0 | 0.0452 | 3820 | 6148 | 345225 | 38.0/278.0 |
+| 10000 | 30 | 9770 | 9470 | 0.8313 | 22068 | 43308 | 3379900 | 387.1/1030.7 |
+| 100000 | 30 | 90420 | 89945 | 11.0601 | 207404 | 417196 | 34998325 | 5030.2/8437.2 |
+| 5 | 365 | 5 | 0 | 0.0040 | 1852 | 2348 | 5130 | 1.0/1.0 |
+| 100 | 365 | 37 | 0 | 0.0653 | 2136 | 2968 | 71443 | 6.1/13.6 |
+| 1000 | 365 | 98 | 0 | 0.3836 | 4508 | 7632 | 668779 | 115.0/511.5 |
+| 10000 | 365 | 448 | 430 | 4.7594 | 26824 | 53344 | 6207181 | 617.7/1612.2 |
+| 100000 | 365 | 3356 | 3311 | 37.5297 | 244796 | 501768 | 60173122 | 5693.2/10009.5 |
+
+100k/30-day exact repeated hash `aeba54adbf4f80785b7644179bdcd3b8b34f91d1bcbb9c720fcf7e03b3bc2e55`. 2,851,425 actor updates, 2,942,229 aggregate work units, 128 settlements, 75 regions, 128 cached/3141 modified chunks, 128 routes, 341,719,899 raw bytes to 34,998,325 compressed bytes. The 1m stretch was actually attempted and explicitly rejected at the 100,000-record limit; do not claim million-person scalability. No mandatory phone memory target claim. High 365-day synthetic mortality is an observed scarcity workload and needs calibration before production.
+
+### Standalone native Android benchmark (no OriginFall integration)
+
+The CI artifact `originai-standalone-native-benchmarks` contains ABI-matched `originai-bench` and `liboriginai.so` built against Android API24 for x86_64, arm64-v8a and armeabi-v7a. Download/extract it under `build/probes/bench` in the checkout. On an authorized ADB-connected device with developer debugging enabled run:
+
+```sh
+bash tools/android-benchmark.sh arm64-v8a 1000 30 4096 1
+```
+
+Select the actual device ABI, choose population 5–100000, days 1–365, budget 1–1000000, worker count 1. The script copies binaries to a unique test directory, captures device properties, runs native C API workload (without the additional settlement setup of the richer Rust scenario), writes JSON latency median/p95/p99/max and resource/time/hash/save/load measurements, then removes its test files. Only use an authorized shell/device. The tool measures process peak RSS, not detailed native heap or battery telemetry. The same C consumer passed on local Linux. API24/API30 hosted emulator execution results are pending, and actual physical 3 GB-device verification remains blocked until hardware is available.

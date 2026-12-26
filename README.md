@@ -58,3 +58,9 @@ Om refuses the first request because the group has no reserves. Commands are opt
 Run `bash tools/check.sh` with rustfmt, Clippy, binutils and Python 3.11+ installed. See [testing](docs/testing.md) for extended runs, sanitizers and release checks.
 
 Read [architecture](docs/architecture.md), [canon](docs/canon.md), [API contract](docs/api-contract.md), [Android performance](docs/android-performance.md), [roadmap](docs/roadmap.md) and [current status](continuity.md). Only main is used. There is no published release or OriginFall dependency.
+
+## Development candidate: unified spatial engine v0.4.0
+
+The optional v4 spatial schema runs on the same authoritative Rust world as v3. Native C++20 evaluates copied bounded context; the Rust engine chooses, validates and commits all effects. The stable legacy APIs remain usable. V4 adds individual preferences, affect, sparse local relationships, bounded plans and consensual work, physical migration, real S0–S4 aggregation, checksummed compressed snapshots and an additive C API in `include/originai_v4.h`. The v4 candidate is not a public release, and it is not a completed civilization simulator. See [continuity](continuity.md), [the precise API contract](docs/api-contract.md), [benchmarks](docs/android-performance.md) and the [200-module traceability matrix](docs/requirements-traceability.csv).
+
+The actual local 100,000-person shared-world scenario completes 30 and 365 simulated days; this is Linux x86-64 single-worker evidence, not physical Android testing. Final hosted CI and API24 runtime evidence must be recorded separately. Work continues through the authorized master roadmap.

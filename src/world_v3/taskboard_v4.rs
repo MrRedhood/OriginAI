@@ -198,7 +198,7 @@ impl TaskBoardV4 {
                     || l.task != id
                     || l.accepted_day > latest
                     || l.expiry_day != l.accepted_day + LEASE_DAYS
-                    || l.failures > 2
+                    || l.failures >= 2
                     || matches!(l.phase, WorkerPhase::Labor)
                         != matches!(t.kind, TaskKindV4::Build(_))
                 {
@@ -206,7 +206,16 @@ impl TaskBoardV4 {
                 }
             }
         }
-        local == self.local && seen.len() == self.leases.len()
+        local == self.local
+            && seen.len() == self.leases.len()
+            && w.settlements.values().all(|s| {
+                s.project().is_none_or(|p| {
+                    local.get(&s.id()).is_some_and(|ids| {
+                        ids.iter()
+                            .any(|id| self.tasks[id].kind == TaskKindV4::Build(p.kind()))
+                    })
+                })
+            })
     }
 }
 impl WorldV3 {
@@ -280,6 +289,18 @@ impl WorldV3 {
                 b.close(id, TaskStateV4::Cancelled);
             }
         }
+    }
+    pub(super) fn automatic_supply_v4(
+        &mut self,
+        settlement: u64,
+        r: Resource,
+        amount: u32,
+        day: u32,
+    ) -> bool {
+        self.tasks_v4.as_mut().is_some_and(|b| {
+            b.add(settlement, TaskKindV4::Supply(r), amount, 0, 85, day)
+                .is_ok()
+        })
     }
     pub fn post_supply_v4(
         &mut self,
@@ -658,5 +679,32 @@ mod tests {
         assert_eq!(w.gathered, gathered);
         assert_eq!(w.consumed, consumed);
         assert!(w.valid());
+    }
+}
+
+#[cfg(test)]
+mod integrity_tests {
+    use super::*;
+    #[test]
+    fn forged_missing_active_construction_task_rejected() {
+        let mut w = WorldV3::canonical_v4(7);
+        let id = w.establish_settlement(1, "Camp").unwrap();
+        for (r, n) in [
+            (Resource::Wood, 10),
+            (Resource::Stone, 4),
+            (Resource::Fiber, 2),
+        ] {
+            w.gather(1, r, n).unwrap();
+            w.deposit(1, id, r, n).unwrap();
+        }
+        w.propose_structure(1, id, StructureKind::BasicShelter)
+            .unwrap();
+        assert!(w.valid());
+        let b = w.tasks_v4.as_mut().unwrap();
+        b.tasks.clear();
+        b.local.clear();
+        b.next_id = 1;
+        let rehashed = w.to_json().unwrap();
+        assert!(WorldV3::from_json(&rehashed).is_err());
     }
 }
