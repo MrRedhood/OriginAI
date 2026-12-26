@@ -36,3 +36,5 @@ v0.17 closes a missing autonomous initiation slice for real local barter, not a 
 v0.18 adds adult onsite communal food/water issuance and actual consumption from existing unreserved property; lacks general welfare, calibrated fairness, universal distribution, stock transport and child/multispecies policies. Next finite daily shelter capacity should affect actual health, without rewriting unresolved family/canon.
 
 v0.19 optional finite daily shelter affects real health protection, not permanent housing ownership, full residential/household scheduling, family or reproductive rules. Next targeted actual validated research diffusion through genuine migration/local collaboration, not global knowledge unlock.
+
+v0.20 adds narrow real validated survey-method diffusion through actual migration, independent local collaboration and actual materials; not general research catalog, recursive diffusion, abstract points, forced learning or whole-civilization tech tree. Next observed-demand cargo should credit matching actual open supply tasks through existing voluntary logistics.

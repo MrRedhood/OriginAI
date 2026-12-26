@@ -128,3 +128,6 @@ Exclusive include/originai_v15.h handle, OAI16D compact format and independent O
 
 ## ABI16/spatial16 (v0.19 candidate)
 Exclusive include/originai_v16.h, OAI17D compact and independently versioned checkpoints. Explicit completed-boundary upgrade; policy off by default. Copies summary, actual availability and daily claim records without mutable pointers or forcing a person's choice. Modern CLI explicit spatial16 and create-only --finite-shelter 0|1; earlier optional policies remain available in supported later domains.
+
+## ABI17/spatial17 (v0.20 candidate)
+Separate include/originai_v17.h and OAI18D compact/checkpoint format. Earlier ABI1–16 and save formats retained. Explicit optional survey diffusion flag, read-only copied adoption/demonstration summaries and effective survey duration; no direct setter for validated method or actor consent. CLI explicit domain17 and --survey-diffusion create-only flag.

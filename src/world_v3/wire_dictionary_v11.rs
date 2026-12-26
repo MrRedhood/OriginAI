@@ -456,6 +456,7 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("RationsV15", "recent") => 256,
         ("ShelterV16", "sites") => 10_000,
         ("ShelterUseV16", "claims") => 4,
+        ("DiffusionV17", "sites") => 10_000,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }

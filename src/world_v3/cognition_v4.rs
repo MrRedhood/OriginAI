@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.shelter_v16.is_some() {
+        if self.diffusion_v17.is_some() {
+            17
+        } else if self.shelter_v16.is_some() {
             16
         } else if self.rations_v15.is_some() {
             15

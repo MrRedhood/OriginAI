@@ -1,0 +1,112 @@
+{
+  "host": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "physical_device": false,
+  "rows": [
+    {
+      "actual_community_material_consumed": {
+        "fiber": 1,
+        "stone": 1
+      },
+      "adopted": 1,
+      "adoption_days_from_arrival": 3,
+      "adoption_hash": "98bb95925ede1000a3e2e2858c736d8c144a7b84b92e0618ac2d82b601ffeaad",
+      "adoption_work": 156,
+      "attempts": 1,
+      "carrier": 2,
+      "compact_bytes": 10063,
+      "demonstrated_day": 24,
+      "destination": 2,
+      "effective_day": 26,
+      "fixture": "actual shared two-settlement synthetic science and migration",
+      "future_real_survey": {
+        "id": 7,
+        "progress": 1,
+        "required_days": 1,
+        "returned_observation": true,
+        "status": "Completed"
+      },
+      "independent_source_observers": [
+        6,
+        3
+      ],
+      "learned_day": 25,
+      "learner": 14,
+      "living_at_adoption": 21,
+      "load_ms": 15.824630999999998,
+      "migration_arrival_day": 22,
+      "migration_search_attempts": 1,
+      "migration_traversed": 1,
+      "migration_work": 52,
+      "physical_device": false,
+      "population_at_adoption": 21,
+      "refusals": 3,
+      "remaining_community_material": {
+        "fiber": 1,
+        "stone": 1
+      },
+      "save_load_hash_equal": true,
+      "save_ms": 11.727169,
+      "seed": 1,
+      "setup_search_ms": 15.24874,
+      "source": 1,
+      "source_research": 1,
+      "source_research_validated_day": 21,
+      "source_search_attempts": 1,
+      "source_work": 609,
+      "split_budget_replay_equal": true
+    },
+    {
+      "actual_community_material_consumed": {
+        "fiber": 1,
+        "stone": 1
+      },
+      "adopted": 1,
+      "adoption_days_from_arrival": 3,
+      "adoption_hash": "98bb95925ede1000a3e2e2858c736d8c144a7b84b92e0618ac2d82b601ffeaad",
+      "adoption_work": 156,
+      "attempts": 1,
+      "carrier": 2,
+      "compact_bytes": 10063,
+      "demonstrated_day": 24,
+      "destination": 2,
+      "effective_day": 26,
+      "fixture": "actual shared two-settlement synthetic science and migration",
+      "future_real_survey": {
+        "id": 7,
+        "progress": 1,
+        "required_days": 1,
+        "returned_observation": true,
+        "status": "Completed"
+      },
+      "independent_source_observers": [
+        6,
+        3
+      ],
+      "learned_day": 25,
+      "learner": 14,
+      "living_at_adoption": 21,
+      "load_ms": 23.226944,
+      "migration_arrival_day": 22,
+      "migration_search_attempts": 1,
+      "migration_traversed": 1,
+      "migration_work": 52,
+      "physical_device": false,
+      "population_at_adoption": 21,
+      "refusals": 3,
+      "remaining_community_material": {
+        "fiber": 1,
+        "stone": 1
+      },
+      "save_load_hash_equal": true,
+      "save_ms": 15.477265000000001,
+      "seed": 1,
+      "setup_search_ms": 21.673496,
+      "source": 1,
+      "source_research": 1,
+      "source_research_validated_day": 21,
+      "source_search_attempts": 1,
+      "source_work": 609,
+      "split_budget_replay_equal": true
+    }
+  ]
+}

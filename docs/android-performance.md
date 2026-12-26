@@ -197,3 +197,6 @@ Actual ABI15/OAI16D host harness five fixture reports: separate synthetic four-p
 
 ### v0.19 finite shelter host results
 Actual ABI16 harness six fixture reports: genuine public construction took 4 days, 8 independent admissions among actual 9 spawned adults, total13 living; 3 measured protection days, latest4 actual unique claims, total12 protected-days, compact6,136 bytes, hash d9b9379b846be6380c52b250101a1d94fc05139e9d0c266cd6a8a797a7b2a81c. Host parser 28 tests. In 100k shared-world 30-day prep+10 policy days, 68 real shelters and 1,513 protected-days, 27,956,357-byte compact and exact hash1a6e70dc2b11d41faba2365b47895beeace0e1de9bece9b14565fb43a5a6a0a0. Fixed site prep, not linear scale of homes or physical device FPS.
+
+### v0.20 validated survey diffusion host
+Actual native/standalone ABI17 seven fixture host scenarios pass, with separate 21-living shared-world public research/migration/adoption positive test (hash700b6c6e079b8afa7518902a3058a92536f8e831ec51c3ff7f709c63d6a92a20, compact10061). Real small two-settlement benchmark records setup search, actual material consumption, adoption timing, future one-day survey, exact 7-work split and restore. Not large-population or physical-device performance.

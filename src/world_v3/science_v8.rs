@@ -85,6 +85,11 @@ impl WorldV3 {
     pub fn research_records_v8(&self) -> impl Iterator<Item = &ResearchV8> {
         self.science_v8.iter().flat_map(|s| s.research.values())
     }
+    pub(super) fn survey_research_pending_v17(&self, id: u64) -> bool {
+        self.science_v8
+            .as_ref()
+            .is_some_and(|s| s.active_research.contains_key(&id))
+    }
     pub fn survey_technology_v8(&self, id: u64) -> Option<&SurveyTechnologyV8> {
         self.science_v8.as_ref()?.technology.get(&id)
     }
@@ -565,5 +570,319 @@ mod tests {
                 && t.kind == TaskKindV4::Supply(*r)
                 && t.required <= 2)));
         assert!(w.valid());
+    }
+    // Existing real exploration and material-consuming comparative research,
+    // followed by actual voluntary migration to another real settlement.
+    fn arrived_researcher_v17() -> (WorldV3, u64, u64, u64, u64) {
+        let (mut base, source, ids) = return_pair();
+        let a = proposer(&base, source).unwrap();
+        put_materials(&mut base, source, a);
+        let research = base
+            .propose_survey_research_v8(a, source, ids[0], ids[1])
+            .unwrap();
+        for _ in 0..31 {
+            if base.research_v8(research).unwrap().status != ResearchStatusV8::Open {
+                break;
+            }
+            base.advance(1, u32::MAX).unwrap();
+        }
+        let r = base.research_v8(research).unwrap().clone();
+        assert_eq!(r.status, ResearchStatusV8::Validated);
+        let actors: BTreeSet<_> = [r.lead, r.validator, r.trial_workers[0], r.trial_workers[1]]
+            .into_iter()
+            .flatten()
+            .collect();
+        let (base, _) = migrate_to_v17(&base.to_json().unwrap()).unwrap();
+        for carrier in actors {
+            let a = base.entity(carrier).unwrap();
+            if a.life() != Life::Alive
+                || a.mind.personality().curiosity < 30
+                || a.mind.personality().cooperation < 35
+            {
+                continue;
+            }
+            for x in [4, 6, 8, 10, -4, -6] {
+                let mut w = base.clone();
+                let p = Position { x, y: 0 };
+                let founder = w.spawn_synthetic(SpeciesId::Human, 25, p).unwrap();
+                let Ok(dest) = w.establish_settlement(founder, "Receiving camp") else {
+                    continue;
+                };
+                for _ in 0..8 {
+                    let local = w.spawn_synthetic(SpeciesId::Human, 25, p).unwrap();
+                    let _ = w.invite_member(dest, local).unwrap();
+                }
+                // No artificial migration acceptance. Try the bounded actual
+                // policy on distinct days; keep genuine accepted route only.
+                for _ in 0..4 {
+                    if w.offer_migration_v4(carrier, dest).unwrap() == MigrationReply::Accepted {
+                        break;
+                    }
+                    w.advance(1, u32::MAX).unwrap();
+                    if w.entity(carrier).unwrap().life() != Life::Alive {
+                        break;
+                    }
+                }
+                if !w.migrating_v4(carrier) {
+                    continue;
+                }
+                for _ in 0..12 {
+                    if !w.migrating_v4(carrier) {
+                        break;
+                    }
+                    w.advance(1, u32::MAX).unwrap();
+                }
+                if !w.migration_v4(carrier).is_some_and(|m| {
+                    m.status == MigrationStatus::Arrived
+                        && m.from == Some(source)
+                        && m.destination == dest
+                }) {
+                    continue;
+                }
+                if w.memberships.get(&carrier) != Some(&dest)
+                    || w.entity(carrier).unwrap().position() != p
+                {
+                    continue;
+                }
+                // Verify a real material-free autonomous demonstration can be
+                // initiated under actual scheduler, not direct state mutation.
+                w.set_survey_diffusion_v17(true).unwrap();
+                for _ in 0..8 {
+                    w.advance(1, u32::MAX).unwrap();
+                    if w.diffusion_site_v17(dest).and_then(|s| s.pending).is_some() {
+                        assert!(w.valid());
+                        let mut probe = w.clone();
+                        let Some(local) = proposer(&probe, dest) else {
+                            break;
+                        };
+                        let mut stocked = true;
+                        for resource in [Resource::Stone, Resource::Fiber] {
+                            if probe
+                                .gather(local, resource, 2)
+                                .and_then(|_| probe.deposit(local, dest, resource, 2))
+                                .is_err()
+                            {
+                                stocked = false;
+                                break;
+                            }
+                        }
+                        if !stocked {
+                            break;
+                        }
+                        for _ in 0..7 {
+                            probe.advance(1, u32::MAX).unwrap();
+                            if probe.adopted_survey_v17(dest).is_some_and(|a| {
+                                Some(a.demonstration) == w.diffusion_site_v17(dest).unwrap().pending
+                            }) {
+                                return (w, source, dest, research, carrier);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        panic!("no genuine migrated validated researcher demonstration");
+    }
+    #[test]
+    fn diffusion_v17_real_adoption_consumes_owned_stock_and_changes_future_survey() {
+        let (mut w, source, dest, research, carrier) = arrived_researcher_v17();
+        let demo = w.diffusion_site_v17(dest).unwrap().pending.unwrap();
+        assert_eq!(demo.source, source);
+        assert_eq!(demo.research, research);
+        assert_eq!(demo.carrier, carrier);
+        assert!(w.survey_technology_v8(dest).is_none());
+        assert_eq!(w.effective_survey_days_v17(dest, w.day + 1), 2);
+        let local = proposer(&w, dest).expect("onsite material owner");
+        put_materials(&mut w, dest, local);
+        let before = w.consumed;
+        let initial = w.clone();
+        let start = w.day;
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = Temp(std::env::temp_dir().join(format!(
+            "originai-diffusion-checkpoint-{}",
+            std::process::id()
+        )));
+        std::fs::create_dir(&dir.0).unwrap();
+        initial.save_checkpoint_v17(&dir.0).unwrap();
+        for _ in 0..7 {
+            w.advance(1, u32::MAX).unwrap();
+            if w.adopted_survey_v17(dest).is_some() {
+                break;
+            }
+        }
+        let adopted = *w
+            .adopted_survey_v17(dest)
+            .expect("actual willing local learner");
+        assert_ne!(adopted.learner, carrier);
+        assert_eq!(adopted.demonstration, demo);
+        assert!(adopted.learned_day > demo.demonstrated_day);
+        assert_eq!(adopted.effective_day, adopted.learned_day + 1);
+        assert_eq!(
+            w.consumed[Resource::Stone.index()],
+            before[Resource::Stone.index()] + 1
+        );
+        assert_eq!(
+            w.consumed[Resource::Fiber.index()],
+            before[Resource::Fiber.index()] + 1
+        );
+        assert_eq!(w.settlement(dest).unwrap().stock(Resource::Stone), 1);
+        assert_eq!(w.settlement(dest).unwrap().stock(Resource::Fiber), 1);
+        assert_eq!(w.effective_survey_days_v17(dest, adopted.learned_day), 2);
+        assert_eq!(w.effective_survey_days_v17(dest, adopted.effective_day), 1);
+        assert!(
+            w.survey_technology_v8(dest).is_none(),
+            "not fabricated original research"
+        );
+        let save = w.save_checkpoint_v17(&dir.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v17(&dir.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        let slots = ["checkpoint-a.oai18d", "checkpoint-b.oai18d"];
+        std::fs::write(dir.0.join(slots[save.slot as usize]), b"damaged").unwrap();
+        let (prior, report) = WorldV3::load_checkpoint_v17(&dir.0).unwrap();
+        assert!(report.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), initial.hash().unwrap());
+        assert!(prior.diffusion_site_v17(dest).unwrap().pending.is_some());
+        assert_eq!(prior.settlement(dest).unwrap().stock(Resource::Stone), 2);
+        let mut split = initial;
+        let mut p = split.advance(w.day - start, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_compact_v17(&split.to_compact_v17().unwrap()).unwrap();
+            p = split.advance(0, 29).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), split.hash().unwrap());
+        let mut forged = w.clone();
+        forged
+            .diffusion_v17
+            .as_mut()
+            .unwrap()
+            .sites
+            .get_mut(&dest)
+            .unwrap()
+            .adoption
+            .as_mut()
+            .unwrap()
+            .learner = carrier;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = w.clone();
+        forged
+            .diffusion_v17
+            .as_mut()
+            .unwrap()
+            .sites
+            .get_mut(&dest)
+            .unwrap()
+            .adoption
+            .as_mut()
+            .unwrap()
+            .demonstration
+            .research = 999999;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        w.set_survey_diffusion_v17(false).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        let at = w.settlement(dest).unwrap().position();
+        let mut faster = None;
+        for _ in 0..24 {
+            let id = w.spawn_synthetic(SpeciesId::Human, 25, at).unwrap();
+            if !w.invite_member(dest, id).unwrap() {
+                continue;
+            }
+            if w.gather(id, Resource::Food, 8).is_err() || w.gather(id, Resource::Water, 8).is_err()
+            {
+                continue;
+            }
+            for dx in [-2, 2, 3] {
+                let target = Position {
+                    x: at.x + dx,
+                    y: at.y,
+                };
+                if let Ok(e) = w.offer_expedition_v8(id, target, Resource::Stone) {
+                    if w.expedition_v8(e).unwrap().status == ExpeditionStatusV8::Outbound {
+                        faster = Some(e);
+                        break;
+                    }
+                }
+            }
+            if faster.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            w.expedition_v8(faster.expect("actual accepting future surveyor"))
+                .unwrap()
+                .required_survey_days,
+            1
+        );
+        assert!(w.valid());
+    }
+    #[test]
+    fn diffusion_v17_insufficient_and_lost_access_do_not_spend_or_adopt() {
+        let (mut w, _, dest, _, carrier) = arrived_researcher_v17();
+        let demo = w.diffusion_site_v17(dest).unwrap().pending.unwrap();
+        let before = w.consumed;
+        assert_eq!(w.settlement(dest).unwrap().stock(Resource::Stone), 0);
+        assert_eq!(w.settlement(dest).unwrap().stock(Resource::Fiber), 0);
+        let mut away = w.clone();
+        away.leave_settlement(carrier).unwrap();
+        away.advance(1, u32::MAX).unwrap();
+        assert!(away.diffusion_site_v17(dest).unwrap().pending.is_none());
+        assert!(away.adopted_survey_v17(dest).is_none());
+        assert_eq!(away.diffusion_site_v17(dest).unwrap().closed, 1);
+        for _ in 0..8 {
+            w.advance(1, u32::MAX).unwrap();
+            if w.diffusion_site_v17(dest).unwrap().closed > 0 {
+                break;
+            }
+        }
+        assert!(w.diffusion_site_v17(dest).unwrap().closed > 0);
+        assert!(
+            w.diffusion_site_v17(dest).unwrap().refusals > 0,
+            "actual independently declined work"
+        );
+        assert!(w.adopted_survey_v17(dest).is_none());
+        assert_eq!(
+            w.consumed[Resource::Stone.index()],
+            before[Resource::Stone.index()]
+        );
+        assert_eq!(
+            w.consumed[Resource::Fiber.index()],
+            before[Resource::Fiber.index()]
+        );
+        assert!(w.day > demo.demonstrated_day);
+        assert_eq!(w.effective_survey_days_v17(dest, w.day), 2);
+        assert!(w.valid());
+        assert!(away.valid());
+    }
+    #[test]
+    fn diffusion_v17_explicit_upgrade_and_old_hash() {
+        let (mut old, _) = camp(7);
+        old.advance(2, u32::MAX).unwrap();
+        let (old, _) = migrate_to_v16(&old.to_json().unwrap()).unwrap();
+        let raw = old.to_compact_v16().unwrap();
+        let hash = old.hash().unwrap();
+        let (mut x, r) = migrate_to_v17(&raw).unwrap();
+        assert_eq!(r.source_hash, hash);
+        assert_eq!(r.source_version, 16);
+        assert_eq!(old.to_compact_v16().unwrap(), raw);
+        assert_eq!(
+            WorldV3::from_compact_v16(&raw).unwrap().hash().unwrap(),
+            hash
+        );
+        assert!(WorldV3::from_compact_v16(&x.to_compact_v17().unwrap()).is_err());
+        assert_eq!(x.diffusion_summary_v17().unwrap().adopted, 0);
+        assert!(!x.diffusion_summary_v17().unwrap().enabled);
+        x.advance(2, 1).unwrap();
+        assert_eq!(x.set_survey_diffusion_v17(true), Err(V3Error::Busy));
     }
 }

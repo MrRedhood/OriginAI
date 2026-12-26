@@ -117,11 +117,7 @@ impl WorldV3 {
             ^ u64::from(target.y as u32))
             % 100
             < u64::from(interest);
-        let survey_days = if science.technology.contains_key(&home) {
-            1
-        } else {
-            2
-        };
+        let survey_days = self.effective_survey_days_v17(home, day);
         let id = science.next_expedition;
         let consent = if willing {
             Some(self.offer_destination_at_v8(actor, target, day)?)
@@ -458,10 +454,7 @@ impl ScienceV8 {
             let Some(home) = w.settlements.get(&e.settlement) else {
                 return false;
             };
-            let tech = self
-                .technology
-                .get(&e.settlement)
-                .is_some_and(|t| t.learned_day <= e.posted_day);
+            let survey_days = w.effective_survey_days_v17(e.settlement, e.posted_day);
             if e.id != id
                 || id == 0
                 || id >= self.next_expedition
@@ -475,7 +468,7 @@ impl ScienceV8 {
                 || e.initial_water < e.supply_required
                 || e.initial_food.saturating_add(e.initial_water) > INVENTORY_CAPACITY
                 || e.posted_day > latest
-                || e.required_survey_days != (if tech { 1 } else { 2 })
+                || e.required_survey_days != survey_days
                 || e.survey_progress > e.required_survey_days
                 || e.food_used > latest - e.posted_day
                 || e.water_used > latest - e.posted_day

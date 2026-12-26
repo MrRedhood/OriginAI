@@ -186,3 +186,6 @@ The existing authoritative actor survival and settlement inventory phases remain
 
 ### Spatial16 finite daily shelter
 Old logic marked every co-located member sheltered whenever one usable BasicShelter existed. Optional finite allocation now evaluates actual structure/durability, adult onsite need and actor preferences, deterministic actor-order capacity (provisional 1–4 places), and commits a concrete claim only after the actor's actual daily health update. Retains bounded current-day claims plus historical protected-days count; previous snapshots and independent lifetime policies unchanged. Physical construction and family/pregnancy inquiries remain their older semantics; no permanent housing assignment or guarantee.
+
+### Spatial17 validated survey diffusion
+Existing v8 research/expedition and v4 migration authority is reused. Lookup of actual source research role and recorded travel provenance avoids an independent credential registry. A bounded per-destination demonstration progresses only through actual local adult collaboration and free community material consumption, with independent willingness. Effects apply prospectively from the next day; preexisting expedition durations and old domains retained. Bounded latest record and aggregate closure/refusal counts, not complete historical failed-contact log.

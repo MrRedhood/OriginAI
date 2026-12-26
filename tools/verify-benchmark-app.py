@@ -45,14 +45,15 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==16 and host['abi_version']==16 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==17 and host['abi_version']==17 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
              host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
              host['population_initial']==76 and 1<=host['requested_days']<=100 and host['scenario']=='synthetic_medical_aid' or
              host['population_initial']==8 and host['requested_days']==2 and host['scenario']=='synthetic_autonomous_barter' or
              host['population_initial']==4 and host['requested_days']>1 and host['scenario']=='synthetic_communal_ration' or
-             host['population_initial']>=12 and host['requested_days']>3 and host['scenario']=='synthetic_finite_shelter')
+             host['population_initial']>=12 and host['requested_days']>3 and host['scenario']=='synthetic_finite_shelter' or
+             host['population_initial']==21 and host['requested_days']>4 and host['scenario']=='synthetic_survey_diffusion')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -67,13 +68,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI16 capacity/cargo evidence')
+            'unexpected ABI17 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI17D' and r['persistence_format_version']==17
-            and host['persistence_format']=='OAI17D' and host['persistence_format_version']==17
+    require(r['persistence_format']=='OAI18D' and r['persistence_format_version']==18
+            and host['persistence_format']=='OAI18D' and host['persistence_format_version']==18
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI17D')
+            'wrong persistence format; CI requires actual OAI18D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -163,6 +164,23 @@ def verify(lines, host, abi, api, pid, run_id):
     else:
         require(r['finite_shelter_site'] is None and r['finite_shelter']['enabled']==0,
                 'unexpected finite shelter scenario or enabled policy')
+    require(r['survey_diffusion_save_load_equal'] is True and r['survey_diffusion']==host['survey_diffusion']
+            and all(type(r['survey_diffusion'][k]) is int and r['survey_diffusion'][k]>=0 for k in
+                    ('enabled','sites','pending','adopted','attempts','refusals','closed')),
+            'survey diffusion summary or persistence mismatch')
+    if r['scenario']=='synthetic_survey_diffusion':
+        diff=r['survey_diffusion_site']
+        require(diff==host['survey_diffusion_site'] and r['survey_diffusion']['enabled']==1 and r['survey_diffusion']['adopted']==1
+                and diff['source']!=diff['destination'] and diff['research']>0 and diff['carrier']!=diff['learner']
+                and diff['source_learned_day']<=diff['migration_started']<diff['arrived_day']<diff['demonstrated_day']<diff['learned_day']
+                and diff['effective_day']==diff['learned_day']+1 and diff['learned_day']==r['requested_days']
+                and diff['traversed']>0 and diff['stone_before']==diff['fiber_before']==2 and diff['stone_after']==diff['fiber_after']==1
+                and diff['survey_days_before']==2 and diff['survey_days_after']==1 and diff['original_local_research'] is False
+                and diff['material_conserved'] is True and diff['setup_days']>0 and diff['setup_calls']>0 and diff['setup_work']>0,
+                'survey research provenance/materials/effective-day evidence mismatch')
+    else:
+        require(r['survey_diffusion_site'] is None and r['survey_diffusion']['enabled']==0,
+                'unexpected survey diffusion fixture or enabled policy')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

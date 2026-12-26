@@ -57,7 +57,7 @@ fn consistent(a: &SurveyObservationV8, b: &SurveyObservationV8) -> bool {
     comparable(a, b) && a.available.abs_diff(b.available) <= a.capacity / 5
 }
 impl WorldV3 {
-    pub(super) fn research_member_v8(&self, actor: u64, settlement: u64) -> bool {
+    pub(in crate::world_v3) fn research_member_v8(&self, actor: u64, settlement: u64) -> bool {
         self.memberships.get(&actor) == Some(&settlement)
             && self.entities.get(&actor).is_some_and(|e| {
                 e.life == Life::Alive
@@ -105,7 +105,8 @@ impl WorldV3 {
         if s.research.len() >= RESEARCH_LIMIT {
             return Err(V3Error::Capacity);
         }
-        if s.active_research.contains_key(&settlement) || s.technology.contains_key(&settlement) {
+        if s.active_research.contains_key(&settlement) || self.survey_already_known_v17(settlement)
+        {
             return Err(V3Error::Busy);
         }
         let archive = s.archives.get(&settlement).ok_or(V3Error::Invalid)?;

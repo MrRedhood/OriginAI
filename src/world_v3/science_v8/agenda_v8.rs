@@ -67,7 +67,7 @@ impl WorldV3 {
     pub(in crate::world_v3) fn has_science_agenda_v8(&self, actor: u64) -> bool {
         self.memberships.get(&actor).is_some_and(|s| {
             self.science_agenda_v8(*s).is_some()
-                && self.survey_technology_v8(*s).is_none()
+                && !self.survey_already_known_v17(*s)
                 && self.research_member_v8(actor, *s)
                 && self.entities[&actor].mind.personality().curiosity >= 55
         })
@@ -117,7 +117,7 @@ impl WorldV3 {
             return Ok(false);
         };
         let s = self.science_v8.as_ref().unwrap();
-        if s.technology.contains_key(&settlement)
+        if self.survey_already_known_v17(settlement)
             || s.active_research.contains_key(&settlement)
             || !self.has_science_agenda_v8(actor)
             || self.migrating_v4(actor)

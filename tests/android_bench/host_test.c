@@ -31,9 +31,9 @@ int main(void){
     assert(autonomy.lifecycle.occupied==autonomy_sliced.lifecycle.occupied&&autonomy.lifecycle.vacant==autonomy_sliced.lifecycle.vacant&&autonomy.lifecycle.abandoned==autonomy_sliced.lifecycle.abandoned);
     Result wrong_autonomy=run(1000,2,4096,12345,0,2,(Observer){0});
     assert(!strcmp(wrong_autonomy.status,"error")&&!wrong_autonomy.initialized);
-    assert(a.version==16&&b.version==16&&founder.version==16&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
-    assert(a.persistence_format==17&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
-    printf("OAI17D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
+    assert(a.version==17&&b.version==17&&founder.version==17&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
+    assert(a.persistence_format==18&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
+    printf("OAI18D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
         a.save_bytes,a.raw_payload_bytes,a.lifecycle.occupied,a.lifecycle.vacant,a.lifecycle.abandoned,
         autonomy.lifecycle.occupied,autonomy.lifecycle.vacant,autonomy.lifecycle.abandoned);
     Result coast=run(1,1,4096,12345,0,0,(Observer){0});
@@ -82,6 +82,16 @@ int main(void){
     assert(a.have_shelter&&a.shelter_reload_equal&&!a.shelter.enabled&&!a.shelter.total_protected_days);
     printf("Finite shelter built in %u days, admitted %u, claims %u, protected days %" PRIu64 ", hash %s.\n",
         shelter.setup_days,shelter.shelter_joined,shelter.shelter_record.claims,shelter.shelter.total_protected_days,shelter.hash);
-    printf("ABI16 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
+    Result diffusion=run(21,1,4096,12345,0,0,(Observer){0});
+    Result diffusion_small_budget=run(21,1,256,12345,0,0,(Observer){0});
+    assert(!strcmp(diffusion.status,"passed")&&diffusion.hash_verified&&diffusion.have_diffusion_record&&diffusion.diffusion_reload_equal);
+    assert(!strcmp(diffusion_small_budget.status,"passed")&&diffusion_small_budget.hash_verified&&diffusion_small_budget.diffusion_reload_equal);
+    assert(!strcmp(diffusion.hash,diffusion_small_budget.hash)&&same_diffusion_summary(&diffusion.diffusion,&diffusion_small_budget.diffusion)&&same_diffusion_site(&diffusion.diffusion_record,&diffusion_small_budget.diffusion_record));
+    assert(diffusion.diffusion.enabled&&diffusion.diffusion.adopted==1&&diffusion.diffusion_stone_after==1&&diffusion.diffusion_fiber_after==1&&diffusion.diffusion_days_before==2&&diffusion.diffusion_days_after==1);
+    assert(a.have_diffusion&&a.diffusion_reload_equal&&!a.diffusion.enabled&&!a.diffusion.adopted);
+    printf("Survey diffusion research %" PRIu64 ", carrier %" PRIu64 ", learner %" PRIu64 ", adopted day %u, effective day %u, hash %s.\n",
+        diffusion.diffusion_research,diffusion.diffusion_record.carrier,diffusion.diffusion_record.learner,
+        diffusion.diffusion_record.learned_day,diffusion.diffusion_record.effective_day,diffusion.hash);
+    printf("ABI17 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
     return 0;
 }

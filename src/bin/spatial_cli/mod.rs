@@ -4,8 +4,8 @@ use super::Failure;
 use originai::world_v3::{
     ProgressV3, V3Error, WorldV3, COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10,
     COMPACT_MAGIC_V11, COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15,
-    COMPACT_MAGIC_V16, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7,
-    COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
+    COMPACT_MAGIC_V16, COMPACT_MAGIC_V17, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6,
+    COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
 };
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
@@ -27,9 +27,9 @@ fn no_extra(f: &Flags) -> Result<(), Failure> {
 }
 fn version(f: &mut Flags) -> Result<u32, Failure> {
     let v: u32 = required(f, "--version")?.parse()?;
-    if !(3..=16).contains(&v) {
+    if !(3..=17).contains(&v) {
         return Err(
-            "spatial --version must be 3 through 16; use legacy commands for 1 or 2".into(),
+            "spatial --version must be 3 through 17; use legacy commands for 1 or 2".into(),
         );
     }
     Ok(v)
@@ -47,7 +47,7 @@ impl Format {
             Some("compact") if v>=4=>Ok(Self::Compact),
             Some("dictionary") if v==10=>Ok(Self::Dictionary10),
             Some("compact")=>Err("spatial version 3 supports JSON only".into()),
-            Some("dictionary")=>Err("dictionary selects the optional OAI11D spatial10 format only; versions 11–16 use compact".into()),
+            Some("dictionary")=>Err("dictionary selects the optional OAI11D spatial10 format only; versions 11–17 use compact".into()),
             _=>Err("expected --format json, compact or dictionary".into()),
         }
     }
@@ -100,12 +100,21 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
         Some("1") => Some(true),
         _ => return Err("--finite-shelter must be 0 or 1".into()),
     };
-    if shelter.is_some() && v != 16 {
-        return Err("--finite-shelter requires spatial version 16".into());
+    if shelter.is_some() && v < 16 {
+        return Err("--finite-shelter requires spatial version 16 or later".into());
+    }
+    let diffusion = match f.remove("--survey-diffusion").as_deref() {
+        None => None,
+        Some("0") => Some(false),
+        Some("1") => Some(true),
+        _ => return Err("--survey-diffusion must be 0 or 1".into()),
+    };
+    if diffusion.is_some() && v != 17 {
+        return Err("--survey-diffusion requires spatial version 17".into());
     }
     no_extra(f)?;
     if autonomy.is_some() && v < 11 {
-        return Err("--settlement-autonomy requires spatial version 11–16".into());
+        return Err("--settlement-autonomy requires spatial version 11–17".into());
     }
     let mut w = match scenario.as_str() {
         "canonical" => {
@@ -127,6 +136,7 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
                 14 => WorldV3::canonical_v14(seed),
                 15 => WorldV3::canonical_v15(seed),
                 16 => WorldV3::canonical_v16(seed),
+                17 => WorldV3::canonical_v17(seed),
                 _ => unreachable!("validated version"),
             }
         }
@@ -154,7 +164,10 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
                 (16, Some(limit)) => {
                     WorldV3::synthetic_region_with_record_limit_v16(seed, n, limit)
                 }
-                (_, Some(_)) => return Err("--reserve requires spatial version 10–16".into()),
+                (17, Some(limit)) => {
+                    WorldV3::synthetic_region_with_record_limit_v17(seed, n, limit)
+                }
+                (_, Some(_)) => return Err("--reserve requires spatial version 10–17".into()),
                 (3, None) => WorldV3::synthetic_region(seed, n),
                 (4, None) => WorldV3::synthetic_region_v4(seed, n),
                 (5, None) => WorldV3::synthetic_region_v5(seed, n),
@@ -169,6 +182,7 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
                 (14, None) => WorldV3::synthetic_region_v14(seed, n),
                 (15, None) => WorldV3::synthetic_region_v15(seed, n),
                 (16, None) => WorldV3::synthetic_region_v16(seed, n),
+                (17, None) => WorldV3::synthetic_region_v17(seed, n),
                 _ => unreachable!("validated version"),
             };
             result.map_err(|e| domain_error("create", e))?
@@ -191,6 +205,10 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
         w.set_finite_shelter_v16(enabled)
             .map_err(|e| domain_error("finite shelter", e))?;
     }
+    if let Some(enabled) = diffusion {
+        w.set_survey_diffusion_v17(enabled)
+            .map_err(|e| domain_error("survey diffusion", e))?;
+    }
     Ok(w)
 }
 // Match exact eight-byte magic, not names or extension. For an invalid
@@ -211,6 +229,7 @@ fn encoded_domain(m: [u8; 8]) -> Option<(u32, Format)> {
         COMPACT_MAGIC_V14 => (14, Format::Compact),
         COMPACT_MAGIC_V15 => (15, Format::Compact),
         COMPACT_MAGIC_V16 => (16, Format::Compact),
+        COMPACT_MAGIC_V17 => (17, Format::Compact),
         _ => return None,
     })
 }
@@ -262,6 +281,7 @@ fn load(v: u32, path: &Path) -> Result<WorldV3, Failure> {
         Some((14, Format::Compact)) => WorldV3::from_compact_v14(&bytes),
         Some((15, Format::Compact)) => WorldV3::from_compact_v15(&bytes),
         Some((16, Format::Compact)) => WorldV3::from_compact_v16(&bytes),
+        Some((17, Format::Compact)) => WorldV3::from_compact_v17(&bytes),
         _ => unreachable!("known format mapping"),
     }
     .map_err(|e| domain_error("snapshot validation", e))?;
@@ -293,6 +313,7 @@ fn save(w: &WorldV3, format: Format, path: &Path) -> Result<(), Failure> {
         (14, Format::Compact) => w.save_compact_atomic_v14(path),
         (15, Format::Compact) => w.save_compact_atomic_v15(path),
         (16, Format::Compact) => w.save_compact_atomic_v16(path),
+        (17, Format::Compact) => w.save_compact_atomic_v17(path),
         _ => return Err("unsupported snapshot format for this spatial version".into()),
     }?;
     Ok(())
@@ -330,7 +351,7 @@ fn report(value: Value) -> Result<(), Failure> {
 pub(super) fn run(command: &str, mut flags: Flags) -> Result<(), Failure> {
     if command == "spatial-help" {
         no_extra(&flags)?;
-        println!("spatial-create --version 3..16 --seed SEED --scenario canonical|synthetic_region [--count N] [--reserve N] [--settlement-autonomy 0|1] [--auto-barter 0|1] [--rationing 0|1] [--finite-shelter 0|1] --output PATH [--format json|compact|dictionary]\nspatial-advance --version N --input PATH --days N --budget N --output PATH [--format ...]\nspatial-snapshot --version N --input PATH --output PATH [--format ...]\nspatial-validate --version N --input PATH\nspatial-hash --version N --input PATH");
+        println!("spatial-create --version 3..17 --seed SEED --scenario canonical|synthetic_region [--count N] [--reserve N] [--settlement-autonomy 0|1] [--auto-barter 0|1] [--rationing 0|1] [--finite-shelter 0|1] [--survey-diffusion 0|1] --output PATH [--format json|compact|dictionary]\nspatial-advance --version N --input PATH --days N --budget N --output PATH [--format ...]\nspatial-snapshot --version N --input PATH --output PATH [--format ...]\nspatial-validate --version N --input PATH\nspatial-hash --version N --input PATH");
         return Ok(());
     }
     let v = version(&mut flags)?;

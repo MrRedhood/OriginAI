@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 abi="${1:-x86_64}"
 case "$abi" in x86_64|arm64-v8a|armeabi-v7a);; *) echo "Invalid ABI: $abi" >&2;exit 2;; esac
 scenario="${2:-default}"
-case "$scenario" in default) suffix="";host="host-fixture.json";; coastal) suffix="-coastal";host="host-fixture-coastal.json";; medical) suffix="-medical";host="host-fixture-medical.json";; barter) suffix="-barter";host="host-fixture-barter.json";; ration) suffix="-ration";host="host-fixture-ration.json";; shelter) suffix="-shelter";host="host-fixture-shelter.json";; *) echo "Invalid scenario" >&2;exit 2;; esac
+case "$scenario" in default) suffix="";host="host-fixture.json";; coastal) suffix="-coastal";host="host-fixture-coastal.json";; medical) suffix="-medical";host="host-fixture-medical.json";; barter) suffix="-barter";host="host-fixture-barter.json";; ration) suffix="-ration";host="host-fixture-ration.json";; shelter) suffix="-shelter";host="host-fixture-shelter.json";; diffusion) suffix="-diffusion";host="host-fixture-diffusion.json";; *) echo "Invalid scenario" >&2;exit 2;; esac
 pkg=org.originai.benchmark
 apk="build/benchmark-apks/OriginAI-Bench-$abi.apk"
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')

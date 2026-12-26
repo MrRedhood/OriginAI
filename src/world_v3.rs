@@ -64,12 +64,14 @@ mod migration_v13;
 mod migration_v14;
 mod migration_v15;
 mod migration_v16;
+mod migration_v17;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
 pub use migration_v14::{migrate_to_v14, MigrationReceiptV14, MigrationV14Error};
 pub use migration_v15::{migrate_to_v15, MigrationReceiptV15, MigrationV15Error};
 pub use migration_v16::{migrate_to_v16, MigrationReceiptV16, MigrationV16Error};
+pub use migration_v17::{migrate_to_v17, MigrationReceiptV17, MigrationV17Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -103,7 +105,7 @@ pub use compact_v4::{
 };
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
-    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15, COMPACT_MAGIC_V16,
+    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15, COMPACT_MAGIC_V16, COMPACT_MAGIC_V17,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -117,8 +119,12 @@ pub use cognition_v4::{
     SpatialGoal, SpatialPlan,
 };
 mod auto_barter_v14;
+mod diffusion_v17;
 mod rations_v15;
 mod shelter_v16;
+pub use diffusion_v17::{
+    DiffusionSiteV17, DiffusionSummaryV17, DiffusionV17, SurveyAdoptionV17, SurveyDemonstrationV17,
+};
 pub use rations_v15::{
     RationEventV15, RationKindV15, RationSettlementV15, RationSummaryV15, RationsV15,
 };
@@ -593,6 +599,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shelter_v16: Option<ShelterV16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    diffusion_v17: Option<DiffusionV17>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -738,6 +746,7 @@ impl WorldV3 {
             auto_barter_v14: None,
             rations_v15: None,
             shelter_v16: None,
+            diffusion_v17: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1393,12 +1402,22 @@ impl WorldV3 {
             let cargo_delivery = self.cargo_after_move_v10(id, day)?;
             let expedition_day = self.expedition_active_v8(id);
             let surveyed = self.expedition_after_move_v8(id, day)?;
-            let agenda_work = if !cargo_day && !expedition_day && !self.minor_v5(id) {
-                self.science_agenda_step_v8(id, day)?
+            let diffusion_work = if !cargo_day && !expedition_day && !self.minor_v5(id) {
+                self.diffusion_work_v17(id, day)?
             } else {
                 false
             };
-            let researched = if !cargo_day && !expedition_day && !agenda_work && !self.minor_v5(id)
+            let agenda_work =
+                if !cargo_day && !expedition_day && !diffusion_work && !self.minor_v5(id) {
+                    self.science_agenda_step_v8(id, day)?
+                } else {
+                    false
+                };
+            let researched = if !cargo_day
+                && !expedition_day
+                && !diffusion_work
+                && !agenda_work
+                && !self.minor_v5(id)
             {
                 self.research_work_v8(id, day)?
             } else {
@@ -1407,6 +1426,7 @@ impl WorldV3 {
             let cleaned = if !cargo_day
                 && !expedition_day
                 && !agenda_work
+                && !diffusion_work
                 && !researched
                 && !self.minor_v5(id)
             {
@@ -1414,8 +1434,14 @@ impl WorldV3 {
             } else {
                 false
             };
-            processed = if cargo_day || expedition_day || researched || agenda_work || cleaned {
-                cargo_delivery || surveyed || researched || agenda_work || cleaned
+            processed = if cargo_day
+                || expedition_day
+                || diffusion_work
+                || researched
+                || agenda_work
+                || cleaned
+            {
+                cargo_delivery || surveyed || diffusion_work || researched || agenda_work || cleaned
             } else {
                 self.processing_work_v6(id, day)?
             };
@@ -1746,6 +1772,7 @@ impl WorldV3 {
             && self.validate_auto_barter_v14(latest)
             && self.validate_rations_v15(latest)
             && self.validate_shelter_v16(latest)
+            && self.validate_diffusion_v17(latest)
             && self
                 .transport_v8
                 .as_ref()

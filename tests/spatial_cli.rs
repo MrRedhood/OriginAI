@@ -3,8 +3,8 @@ use originai::{
     world_v3::{
         WorldV3, COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11,
         COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15,
-        COMPACT_MAGIC_V16, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7,
-        COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
+        COMPACT_MAGIC_V16, COMPACT_MAGIC_V17, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6,
+        COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
     },
     Scenario, World,
 };
@@ -89,6 +89,7 @@ fn canonical(v: u32) -> WorldV3 {
         14 => WorldV3::canonical_v14(7),
         15 => WorldV3::canonical_v15(7),
         16 => WorldV3::canonical_v16(7),
+        17 => WorldV3::canonical_v17(7),
         _ => unreachable!(),
     }
 }
@@ -109,8 +110,9 @@ fn cli_creates_and_validates_each_supported_spatial_domain() {
         COMPACT_MAGIC_V14,
         COMPACT_MAGIC_V15,
         COMPACT_MAGIC_V16,
+        COMPACT_MAGIC_V17,
     ];
-    for version in 3..=16 {
+    for version in 3..=17 {
         let v = version.to_string();
         let p = d.path(&format!("v{version}.snapshot"));
         let format = if version == 3 { "json" } else { "compact" };
@@ -691,6 +693,61 @@ fn cli_finite_shelter_is_explicit_spatial16_policy() {
             "--count",
             "8",
             "--finite-shelter",
+            flag,
+            "--format",
+            "compact",
+            "--output",
+            &file,
+        ]);
+        assert_eq!(original, std::fs::read(&file).unwrap());
+    }
+}
+
+#[test]
+fn cli_survey_diffusion_is_explicit_spatial17_policy() {
+    let d = Temp::new();
+    let file = d.path("diffusion");
+    data(&[
+        "spatial-create",
+        "--version",
+        "17",
+        "--seed",
+        "12345",
+        "--scenario",
+        "synthetic_region",
+        "--count",
+        "8",
+        "--rationing",
+        "1",
+        "--auto-barter",
+        "1",
+        "--finite-shelter",
+        "1",
+        "--survey-diffusion",
+        "1",
+        "--format",
+        "compact",
+        "--output",
+        &file,
+    ]);
+    let original = std::fs::read(&file).unwrap();
+    let w = WorldV3::from_compact_v17(&original).unwrap();
+    assert!(w.diffusion_summary_v17().unwrap().enabled);
+    assert!(w.shelter_summary_v16().unwrap().enabled);
+    assert!(w.ration_summary_v15().unwrap().enabled);
+    assert!(w.auto_barter_summary_v14().unwrap().enabled);
+    for (v, flag) in [("16", "1"), ("17", "2")] {
+        fail(&[
+            "spatial-create",
+            "--version",
+            v,
+            "--seed",
+            "12345",
+            "--scenario",
+            "synthetic_region",
+            "--count",
+            "8",
+            "--survey-diffusion",
             flag,
             "--format",
             "compact",

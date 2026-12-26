@@ -115,3 +115,6 @@ Explicit spatial15/ABI15 adds optional adult local distribution of already owned
 
 ## v0.19 development candidate — finite health shelter allocation
 Explicit spatial16 domain/ABI16 adds optional actual daily protection limited by the durability of a real built local communal shelter, off by default. Independent onsite health request and finite capacity, not permanent housing ownership, teleportation, or guaranteed access. Old family/pregnancy behavior remains unchanged. See [finite shelter](docs/finite-shelter.md).
+
+## v0.20 development candidate — voluntary survey-method diffusion
+Explicit spatial17/ABI17 adds optional local diffusion of an actual validated survey method. A genuine former research participant must actually migrate, voluntarily demonstrate to a locally willing independent learner, and use real shared materials. Only the real adoption affects future survey work, no remote automatic unlock, fabricated research or global technology network.
