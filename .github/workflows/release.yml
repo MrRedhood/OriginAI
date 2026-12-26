@@ -38,6 +38,9 @@ jobs:
           target/release/examples/resilience_world_v10 100000 30 12345 > reports/v10-100k30.json
           target/release/examples/resilience_world_v10 100000 365 12345 > reports/v10-100k365.json
           python3 -c 'import json; a=json.load(open("reports/v10-100k30.json")); b=json.load(open("reports/v10-100k365.json")); assert a["completed_day"]==30 and a["save_load_hash_equal"]; assert b["completed_day"]==365 and b["preflight"] in ("raw_limit","fits")'
+          cargo build --release --locked --example resilience_dictionary_v11
+          target/release/examples/resilience_dictionary_v11 100000 365 12345 --atomic-file > reports/v11-dictionary-100k365.json
+          python3 -c 'import json; a=json.load(open("reports/v10-100k365.json")); b=json.load(open("reports/v11-dictionary-100k365.json")); assert b["completed_day"]==365 and b["save_load_hash_equal"] and b["state_hash"]==a["state_hash"] and b["dictionary_wire_raw_bytes"]<a["serialized_footprint"]["base"]["full_snapshot_json_bytes"]'
       - name: Android NDK r28c, API 24 and ABI export checks
         run: bash tools/ci-android.sh
       - name: Package and check extracted payload

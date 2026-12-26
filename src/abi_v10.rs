@@ -1481,3 +1481,159 @@ op!(originai_v10_record_capacity(out:*mut RecordCapacityC10)|w|{
     unsafe{put(out,RecordCapacityC10{total_records:c.total_records,living:c.living,ready_births:c.ready_births,
         initial_limit:c.initial_limit,living_limit:c.living_limit,lifetime_limit:c.lifetime_limit,opted_in:u32::from(c.opted_in)})}
 });
+// Explicit additive persistence-format API, not a different world-state ABI.
+#[repr(C)]
+pub struct DictionaryPreflightC11 {
+    pub raw_bytes: u64,
+    pub compressed_bytes: u64,
+    pub container_bytes: u64,
+    pub result: u32,
+}
+#[no_mangle]
+pub extern "C" fn originai_v10_dictionary_format_v11() -> u32 {
+    11
+}
+op!(originai_v10_dictionary_raw_bytes_v11(out:*mut u64)|w|{
+    check(out)?;unsafe{put(out,w.dictionary_raw_bytes_v11()?)}
+});
+op!(originai_v10_dictionary_preflight_v11(out:*mut DictionaryPreflightC11)|w|{
+    check(out)?;
+    let m=match w.dictionary_preflight_v11()?{
+        CompactPreflightV10::Fits(m)=>DictionaryPreflightC11{raw_bytes:m.raw_bytes,compressed_bytes:m.compressed_bytes,container_bytes:m.container_bytes,result:0},
+        status=>DictionaryPreflightC11{raw_bytes:0,compressed_bytes:0,container_bytes:0,result:match status{
+            CompactPreflightV10::RawLimit=>1,CompactPreflightV10::CompressedLimit=>2,CompactPreflightV10::OtherLimit=>3,
+            CompactPreflightV10::EncodingFailure=>4,CompactPreflightV10::Fits(_)=>unreachable!()}},
+    };
+    unsafe{put(out,m)}
+});
+op!(originai_v10_dictionary_save_v11(buffer:*mut u8,capacity:u32,out_len:*mut u32)|w|{
+    check(out_len)?;if buffer.is_null(){
+        if capacity!=0{return Err(V3Error::Invalid);}
+        let m=w.write_compact_dictionary_v11(&mut std::io::sink()).map_err(|e|if e.kind()==std::io::ErrorKind::FileTooLarge{V3Error::Capacity}else{V3Error::BadSave})?;
+        return unsafe{put(out_len,m.container_bytes as u32)};
+    }
+    let bytes=w.to_compact_dictionary_v11()?;
+    unsafe{put(out_len,bytes.len() as u32)?;}
+    if (capacity as usize)<bytes.len(){return Err(V3Error::Capacity);}
+    unsafe{ptr::copy_nonoverlapping(bytes.as_ptr(),buffer,bytes.len());}Ok(())
+});
+/// # Safety
+/// bytes readable len; out fresh writable aligned disjoint existing v10 handle.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v10_dictionary_load_v11(
+    bytes: *const u8,
+    len: u32,
+    out: *mut *mut WorldV3,
+) -> u32 {
+    guarded(|| {
+        check(bytes)?;
+        check(out)?;
+        if len == 0 || len as usize > MAX_COMPACT_BYTES_V4 {
+            return Err(V3Error::Capacity);
+        }
+        let b = unsafe { std::slice::from_raw_parts(bytes, len as usize) };
+        let w = WorldV3::from_compact_dictionary_v11(b)?;
+        unsafe { put(out, Box::into_raw(Box::new(w))) }
+    })
+}
+/// # Safety
+/// Live exclusive v10 handle, UTF-8 directory path readable for len bytes,
+/// writable aligned disjoint report. On status16 only generation/slot is known.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v10_dictionary_checkpoint_save_v11(
+    handle: *mut WorldV3,
+    path: *const u8,
+    len: u32,
+    out: *mut CheckpointReportC10,
+) -> u32 {
+    checkpoint_call_c9(|| {
+        check(out)?;
+        let w = unsafe { world(handle)? };
+        let dir = unsafe { checkpoint_path_c9(path, len)? };
+        match w.save_checkpoint_dictionary_v11(dir) {
+            Ok(s) => {
+                let mut r = checkpoint_report_c9(&s.before)?;
+                r.selected = checkpoint_meta_c9(&s.saved)?;
+                r.selected_present = 1;
+                r.selected_slot = s.slot;
+                r.prior_generation = s.prior_generation.unwrap_or(0);
+                unsafe {
+                    put(out, r)?;
+                }
+                Ok(OK)
+            }
+            Err(CheckpointErrorV9::DurabilityUncertain {
+                slot, generation, ..
+            }) => {
+                let r = CheckpointReportC10 {
+                    selected: CheckpointSlotC10 {
+                        generation,
+                        ..Default::default()
+                    },
+                    selected_present: 1,
+                    selected_slot: slot,
+                    durability_uncertain: 1,
+                    ..Default::default()
+                };
+                unsafe {
+                    put(out, r)?;
+                }
+                Ok(16)
+            }
+            Err(e) => Ok(checkpoint_error_c9(e)),
+        }
+    })
+}
+/// # Safety
+/// UTF-8 directory path readable for len bytes, fresh writable aligned disjoint
+/// handle and report; caller must close successful returned handle exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v10_dictionary_checkpoint_load_v11(
+    path: *const u8,
+    len: u32,
+    out: *mut *mut WorldV3,
+    report: *mut CheckpointReportC10,
+) -> u32 {
+    checkpoint_call_c9(|| {
+        check(out)?;
+        check(report)?;
+        let dir = unsafe { checkpoint_path_c9(path, len)? };
+        match WorldV3::load_checkpoint_dictionary_v11(dir) {
+            Ok((w, s)) => {
+                let mut r = checkpoint_report_c9(&s.inspection)?;
+                r.selected = checkpoint_meta_c9(&s.loaded)?;
+                r.selected_present = 1;
+                r.selected_slot = s.slot;
+                r.invalid_peer = u32::from(s.invalid_peer);
+                unsafe {
+                    put(report, r)?;
+                    put(out, Box::into_raw(Box::new(w)))?;
+                }
+                Ok(OK)
+            }
+            Err(e) => Ok(checkpoint_error_c9(e)),
+        }
+    })
+}
+/// # Safety
+/// UTF-8 directory path readable for len bytes; writable aligned disjoint report.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v10_dictionary_checkpoint_inspect_v11(
+    path: *const u8,
+    len: u32,
+    out: *mut CheckpointReportC10,
+) -> u32 {
+    checkpoint_call_c9(|| {
+        check(out)?;
+        let dir = unsafe { checkpoint_path_c9(path, len)? };
+        match WorldV3::inspect_checkpoint_dictionary_v11(dir) {
+            Ok(s) => {
+                unsafe {
+                    put(out, checkpoint_report_c9(&s)?)?;
+                }
+                Ok(OK)
+            }
+            Err(e) => Ok(checkpoint_error_c9(e)),
+        }
+    })
+}

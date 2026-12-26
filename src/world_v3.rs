@@ -73,7 +73,7 @@ pub use aggregation_v4::{
     AggregationV4, DailyPeopleV4, InterestV4, PlanetDailyV4, RegionDailyV4, RegionEventKind,
     RegionEventV4, SettlementDailyV4, SimulationTier,
 };
-pub use compact_v4::COMPACT_MAGIC_V10;
+mod wire_dictionary_v11;
 pub use compact_v4::COMPACT_MAGIC_V5;
 pub use compact_v4::COMPACT_MAGIC_V6;
 pub use compact_v4::COMPACT_MAGIC_V7;
@@ -82,6 +82,7 @@ pub use compact_v4::COMPACT_MAGIC_V9;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
+pub use compact_v4::{COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10};
 mod spatial_v4;
 pub use spatial_v4::{
     MigrationOffer, MigrationReply, MigrationStatus, MigrationV4, RegionCoord, REGION_CELLS,

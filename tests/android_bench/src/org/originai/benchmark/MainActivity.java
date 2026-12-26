@@ -22,11 +22,11 @@ public final class MainActivity extends Activity {
     static final int[] POPULATIONS={5,100,1000,10000,100000};
     static final long SEED=12345;
     static final String TAG="OriginAIBench";
-    static native String runNative(int population,int days,int budget,long seed,int recordLimit,Object callback);
+    static native String runNative(int population,int days,int budget,long seed,int recordLimit,int format,Object callback);
     private static final ExecutorService executor=Executors.newSingleThreadExecutor();
     private volatile boolean destroyed;
     private RunControl active;
-    private Spinner population;
+    private Spinner population,saveFormat;
     private CheckBox reserve;
     private EditText days,budget;
     private TextView status,report;
@@ -89,14 +89,21 @@ public final class MainActivity extends Activity {
             }
             public void onNothingSelected(android.widget.AdapterView<?> parent){reserve.setChecked(false);reserve.setEnabled(false);}
         });
+        text(root,"Persistence format",16);
+        saveFormat=new Spinner(this);
+        ArrayAdapter<String> formatAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+            new String[]{"Compact dictionary (recommended) — OAI11D","Legacy compact — OAI10Z"});
+        formatAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        saveFormat.setAdapter(formatAdapter);saveFormat.setSelection(0);root.addView(saveFormat);
         days=number(root,"Simulation days (1–365)","10");budget=number(root,"Work units per call (256–65,536)","4096");
         run=button(root,"Run benchmark",()->{
             try{
                 int p=POPULATIONS[population.getSelectedItemPosition()],d=Integer.parseInt(days.getText().toString()),b=Integer.parseInt(budget.getText().toString());
                 if(d<1||d>365||b<256||b>65536)throw new NumberFormatException();
                 int recordLimit=p==100000&&reserve.isChecked()?110000:0;
-                if(p==100000)new AlertDialog.Builder(this).setTitle("Stretch scenario").setMessage("May take a long time or exhaust available memory. The OS may terminate this app. Start with 1,000 or 10,000 on low-memory devices. The optional reserve raises the lifetime record limit only; it does not guarantee a longer successful simulation or save.").setNegativeButton("Cancel",null).setPositiveButton("Continue",(dialog,w)->start(p,d,b,recordLimit,false)).show();
-                else start(p,d,b,recordLimit,false);
+                int format=saveFormat.getSelectedItemPosition()==0?11:10;
+                if(p==100000)new AlertDialog.Builder(this).setTitle("Stretch scenario").setMessage("May take a long time or exhaust available memory. The OS may terminate this app. Start with 1,000 or 10,000 on low-memory devices. The optional reserve raises the lifetime record limit only; it does not guarantee a longer successful simulation or save.").setNegativeButton("Cancel",null).setPositiveButton("Continue",(dialog,w)->start(p,d,b,recordLimit,format,false)).show();
+                else start(p,d,b,recordLimit,format,false);
             }catch(NumberFormatException e){status.setText("Enter days 1–365 and work units 256–65,536.");}
         });
         cancel=button(root,"Cancel after current bounded operation",()->{if(active!=null){active.cancelled=true;status.setText("Cancellation requested…");}});
@@ -113,7 +120,7 @@ public final class MainActivity extends Activity {
             try{startActivity(Intent.createChooser(send,"Share benchmark JSON"));}catch(android.content.ActivityNotFoundException e){status.setText("No sharing app available; use Copy.");}
         });
         loadPrevious();controls(false);
-        if(getIntent().getBooleanExtra("originai_benchmark_autorun",false))start(1000,2,4096,0,true);
+        if(getIntent().getBooleanExtra("originai_benchmark_autorun",false))start(1000,2,4096,0,11,true);
     }
     private void loadPrevious(){
         try(FileInputStream in=reportFile.openRead()){
@@ -125,7 +132,7 @@ public final class MainActivity extends Activity {
     }
     private void controls(boolean running){
         run.setEnabled(!running&&nativeError==null);cancel.setEnabled(running);
-        population.setEnabled(!running);days.setEnabled(!running);budget.setEnabled(!running);reserve.setEnabled(!running&&population.getSelectedItemPosition()==4);
+        population.setEnabled(!running);days.setEnabled(!running);budget.setEnabled(!running);reserve.setEnabled(!running&&population.getSelectedItemPosition()==4);saveFormat.setEnabled(!running);
         copy.setEnabled(!running&&!lastReport.isEmpty());share.setEnabled(!running&&!lastReport.isEmpty());
         if(running)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -140,7 +147,7 @@ public final class MainActivity extends Activity {
         d.put("low_memory",info.lowMemory);d.put("app_memory_class_mib",m.getMemoryClass());
         d.put("native_heap_allocated_bytes_after",Debug.getNativeHeapAllocatedSize());return d;
     }
-    private void start(int p,int d,int b,int recordLimit,boolean automated){
+    private void start(int p,int d,int b,int recordLimit,int format,boolean automated){
         if(active!=null||destroyed)return;
         RunControl control=new RunControl(automated);active=control;controls(true);
         status.setText("Initializing shared world…");
@@ -148,7 +155,7 @@ public final class MainActivity extends Activity {
             JSONObject result;
             try{
                 if(nativeError!=null)throw new IllegalStateException(nativeError);
-                result=new JSONObject(runNative(p,d,b,SEED,recordLimit,control));
+                result=new JSONObject(runNative(p,d,b,SEED,recordLimit,format,control));
             }catch(Exception|LinkageError e){
                 result=new JSONObject();
                 try{result.put("schema","originai.android.benchmark.v1");result.put("status","error");result.put("stage","java_or_jni");result.put("error",e.toString());}catch(JSONException impossible){}
@@ -163,7 +170,7 @@ public final class MainActivity extends Activity {
                 Log.i(TAG,"ORIGINAI_BENCHMARK_REPORT "+result.toString());
                 JSONObject pop=result.optJSONObject("population");
                 JSONObject execution=result.optJSONObject("execution");
-                boolean ok="passed".equals(result.optString("status"))&&pop!=null&&pop.optInt("completed_day")==2&&execution!=null&&execution.optInt("workers")==1&&result.optInt("population_initial")==1000&&result.optInt("abi_version")==10&&result.optInt("requested_record_limit",-1)==0&&result.optBoolean("save_load_hash_equal");
+                boolean ok="passed".equals(result.optString("status"))&&pop!=null&&pop.optInt("completed_day")==2&&execution!=null&&execution.optInt("workers")==1&&result.optInt("population_initial")==1000&&result.optInt("abi_version")==10&&result.optInt("requested_record_limit",-1)==0&&result.optInt("persistence_format_version")==11&&"OAI11D".equals(result.optString("persistence_format"))&&result.optBoolean("save_load_hash_equal");
                 Log.i(TAG,(ok?"ORIGINAI_BENCHMARK_OK":"ORIGINAI_BENCHMARK_FAIL")+" run_id="+control.runId+" abi="+result.optString("abi")+" hash="+result.optString("state_hash"));
             }
             final JSONObject finished=result;final String suffix=writeError;

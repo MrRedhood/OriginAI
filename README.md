@@ -1,4 +1,4 @@
-# OriginAI v0.10.0 — autonomous cargo and persistence development candidate
+# OriginAI v0.11.0 — lossless dictionary persistence candidate
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
 
@@ -88,3 +88,6 @@ Verified previous v0.8 CI includes real manual and independently autonomous loca
 ## v0.10 current candidate
 One Rust-authoritative offline world supports the progressively verified spatial cognition, human lifecycle, primitive economy, governance, exploration, ecological and fictional health slices. Model 10 adds real personal gift cargo: independent carrier consent, reserved owned wood/stone/fiber, timed travel, actual local recipient consent and transactional destination storage, distinct refusal/full/cancel/lifecycle outcomes. Optional autonomous offers require genuine observed earlier local contact, known settlement and actual owned surplus; disabled by default. Explicit synthetic-only lifetime-record reserve 100001–110000, initial/live limits remain 100k, version-isolated checkpoints and stronger compact compression. No commercial freight, million-person or v1.0 claim.
 [200 canonical requirements](docs/requirements-traceability.csv) · [ABI](docs/api-contract.md) · [Testing](docs/testing.md) · [Android benchmark APK](docs/android-benchmark-apk.md).
+
+## v0.11 current format-only improvement
+OAI11D is a new optional lossless bounded save container, retaining the exact spatial10 authoritative state and canonical JSON hash. Only typed struct keys have short frozen aliases; ordinary map keys, values, identities, relationships and history untouched. Existing OAI10Z and ABI10 remain usable. Actual 100000-person single shared world/365-day state that exceeded raw save capacity now saved and loaded exactly: wire383935890 vs original575964687 bytes, compact39312653, hash matched. [Format and measured proof](docs/dictionary-save-format.md). Not a million-person or physical Android guarantee; integration not authorized.

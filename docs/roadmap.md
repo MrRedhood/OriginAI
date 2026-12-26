@@ -18,3 +18,5 @@ Candidate v0.10.0 adds real gift cargo and bounded persistence improvements; pre
 - The additional 100 proposed modules are not authorized definitions. Full 200-module catalog and source documents are recorded in traceability. Release readiness remains incomplete.
 
 Current 0.10 concrete slice: real voluntary gift cargo and contact-derived optional gifts, synthetic explicit lifetime reserve, measured stronger version10 compression, updated ABI10 physical benchmark APK. Raw 100k/365 remains blocked by save cap, general trade and freight/markets incomplete. No full 1.0.
+
+Current v0.11 fixes actual 100k/365 save-capacity defect via lossless optional format, preserving all history and spatial10 hash; existing caps retained. Still incomplete: meaningful 1m scale, calibrated long-term demography, larger commerce/infrastructure, actual physical-phone performance and broad canonical modules. Next dependency slice autonomous founding/voluntary local membership/vacancy/reoccupation, not invented civilization growth.

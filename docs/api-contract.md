@@ -105,3 +105,6 @@ Read-only Rust developer `footprint_v9`/ `compact_preflight_v9` are bounded seri
 
 ## ABI10 development candidate
 See include/originai_v10.h. Exclusive opaque version10 handle; v1–v9 existing headers, exported symbols, readers and historical digests preserved. Explicit completed-boundary v9 migration; canonical/default reserve disabled. Cargo offer/cancel/query, immutable totals, optional autonomy/contact/origin queries and synthetic-only record reserve are exposed using typed validated structures. Caller cannot directly set consent or acceptance, or inject materials. Version10 checkpoint-a/b.oai10c independently from v9, shared cooperative lock. OAI10Z stronger codec uses existing bounds and rejects malformed or over-capacity saves without truncation.
+
+## Additive dictionary persistence format 11
+include/originai_dictionary_v11.h exposes eight new explicitly named functions for format identity, wire raw count, bounded preflight, dictionary save/load and the independent two-generation checkpoint methods. Handles remain ABI10 spatial10; old ordinary OAI10Z methods retain exact behavior. Size-only save streams to discard sink; caller-owned buffers and explicit bounded capacities, short buffer untouched. Checkpoint-a/b.oai11d independent of plain slots; see [format](dictionary-save-format.md).

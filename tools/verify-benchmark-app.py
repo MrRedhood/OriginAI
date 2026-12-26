@@ -63,6 +63,20 @@ def verify(lines, host, abi, api, pid, run_id):
             'unexpected ABI10 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
+    require(r['persistence_format']=='OAI11D' and r['persistence_format_version']==11
+            and host['persistence_format']=='OAI11D' and host['persistence_format_version']==11
+            and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
+            'wrong persistence format; CI requires actual OAI11D')
+    require(r['dictionary_preflight']['result']==0 and r['raw_payload_bytes']>0
+            and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']==r['dictionary_preflight']['wire_raw_bytes']
+            and r['compressed_payload_bytes']==r['dictionary_preflight']['compressed_payload_bytes']
+            and r['save_bytes']==r['dictionary_preflight']['container_bytes']==r['compressed_payload_bytes']+56,
+            'dictionary metrics do not reconcile')
+    # Raw encoded JSON is deterministic. Compressed bytes/container size may
+    # differ with the host/Android zlib implementation, so each actual stream
+    # is checked above against its own preflight and validated reload.
+    require(r['raw_payload_bytes']==host['raw_payload_bytes']==host['dictionary_wire_raw_bytes'],
+            'actual dictionary raw size does not match host oracle')
     require(0<r['p50_ns']<=r['p95_ns']<=r['p99_ns']<=r['max_ns'], 'invalid quantiles')
     for k in ('simulation_ns','total_ns','total_cpu_ns','save_total_ns','load_ns'):
         require(isinstance(r[k],int) and r[k]>0, f'invalid timing: {k}')

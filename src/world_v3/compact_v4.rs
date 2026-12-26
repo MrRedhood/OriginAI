@@ -103,7 +103,13 @@ struct Encoder<'a, W: Write> {
 }
 impl<'a, W: Write> Encoder<'a, W> {
     fn new(sink: &'a mut W, magic: &[u8; 8]) -> io::Result<Self> {
-        let engine = Engine::new(if magic == &COMPACT_MAGIC_V10 { 2 } else { 0 })?;
+        let engine = Engine::new(
+            if magic == &COMPACT_MAGIC_V10 || magic == &COMPACT_DICTIONARY_MAGIC_V11 {
+                2
+            } else {
+                0
+            },
+        )?;
         sink.write_all(magic)?;
         Ok(Self {
             sink,
@@ -630,5 +636,178 @@ mod tests {
             w.hash().unwrap()
         );
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+// Add to compact_v4.rs after current WorldV3 impl and before/after tests.
+// OAI11D is a persistence container version; it intentionally carries the
+// original spatial-10 authoritative schema and its exact canonical JSON hash.
+pub const COMPACT_DICTIONARY_MAGIC_V11: [u8; 8] = *b"OAI11D\0\x01";
+impl WorldV3 {
+    /// Bounded dictionary wire encoding with the existing compressed/raw caps.
+    /// Canonical state hash is unchanged; encoder checksum covers dictionary JSON.
+    pub fn write_compact_dictionary_v11(
+        &self,
+        sink: &mut impl Write,
+    ) -> io::Result<CompactMetricsV4> {
+        if self.spatial_version() != 10 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "dictionary format requires spatial version 10",
+            ));
+        }
+        let snapshot = SnapshotV3Ref {
+            version: 10,
+            state: self,
+            hash: self.hash().map_err(|_| bad())?,
+        };
+        let mut enc = Encoder::new(sink, &COMPACT_DICTIONARY_MAGIC_V11)?;
+        {
+            let mut buffered = BufWriter::with_capacity(BUFFER * 2, &mut enc);
+            if let Err(e) =
+                super::wire_dictionary_v11::write_dictionary_json(&mut buffered, &snapshot)
+            {
+                return Err(io::Error::new(
+                    e.io_error_kind().unwrap_or(io::ErrorKind::InvalidData),
+                    e,
+                ));
+            }
+            buffered.flush()?;
+        }
+        enc.finish()
+    }
+    pub fn to_compact_dictionary_v11(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 10 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_dictionary_v11(&mut bytes)
+            .map_err(encode_error)?;
+        Ok(bytes)
+    }
+    pub fn from_compact_dictionary_v11(bytes: &[u8]) -> Result<Self, V3Error> {
+        let reader = Decoder::new(bytes, &COMPACT_DICTIONARY_MAGIC_V11).map_err(encode_error)?;
+        let mut buffered = BufReader::with_capacity(BUFFER * 2, reader);
+        let snapshot: SnapshotV3 = super::wire_dictionary_v11::read_dictionary_json(&mut buffered)
+            .map_err(|e| {
+                if e.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
+                    V3Error::Capacity
+                } else {
+                    V3Error::BadSave
+                }
+            })?;
+        let mut trailing = [0u8; 1];
+        if buffered.read(&mut trailing).map_err(encode_error)? != 0
+            || !buffered.get_ref().finished
+            || snapshot.version != 10
+        {
+            return Err(V3Error::BadSave);
+        }
+        Self::validate_snapshot(snapshot)
+    }
+    /// Atomic single-file replacement; use two-generation checkpoint API for
+    /// explicit durability-uncertain reporting and previous-generation recovery.
+    pub fn save_compact_dictionary_atomic_v11(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let (temp, mut file) = super::persistence::create_temp(dir)?;
+        let result = (|| {
+            let m = self.write_compact_dictionary_v11(&mut file)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temp, path)?;
+            File::open(dir)?.sync_all()?;
+            Ok(m)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(temp);
+        }
+        result
+    }
+    pub fn load_compact_dictionary_file_v11(path: &Path) -> io::Result<Self> {
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(MAX_COMPACT_BYTES_V4 as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > MAX_COMPACT_BYTES_V4 {
+            return Err(too_large());
+        }
+        Self::from_compact_dictionary_v11(&bytes)
+            .map_err(|e| io::Error::other(format!("dictionary snapshot rejected: {e:?}")))
+    }
+    pub fn dictionary_preflight_v11(&self) -> Result<CompactPreflightV10, V3Error> {
+        if self.spatial_version() != 10 {
+            return Err(V3Error::Invalid);
+        }
+        Ok(match self.write_compact_dictionary_v11(&mut io::sink()) {
+            Ok(m) => CompactPreflightV10::Fits(m),
+            Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
+                let msg = e.to_string();
+                if msg.starts_with("compact raw") {
+                    CompactPreflightV10::RawLimit
+                } else if msg.starts_with("compact compressed") {
+                    CompactPreflightV10::CompressedLimit
+                } else {
+                    CompactPreflightV10::OtherLimit
+                }
+            }
+            Err(_) => CompactPreflightV10::EncodingFailure,
+        })
+    }
+}
+#[cfg(test)]
+mod dictionary_container_tests {
+    use super::*;
+    #[test]
+    fn distinct_dictionary_container_preserves_actual_v10_hash_and_old_formats() {
+        let mut a = WorldV3::synthetic_region_with_record_limit_v10(7, 64, 110_000).unwrap();
+        a.advance(9, 31).unwrap();
+        let h = a.hash().unwrap();
+        let ordinary = a.to_compact_v10().unwrap();
+        let wire = a.to_compact_dictionary_v11().unwrap();
+        assert!(wire.starts_with(&COMPACT_DICTIONARY_MAGIC_V11));
+        assert!(WorldV3::from_compact_v10(&wire).is_err());
+        assert!(WorldV3::from_compact_dictionary_v11(&ordinary).is_err());
+        assert!(WorldV3::canonical_v9(7)
+            .to_compact_dictionary_v11()
+            .is_err());
+        let mut b = WorldV3::from_compact_dictionary_v11(&wire).unwrap();
+        assert_eq!(b.spatial_version(), 10);
+        assert_eq!(b.hash().unwrap(), h);
+        assert_eq!(b.to_json().unwrap(), a.to_json().unwrap());
+        // Earlier valid OAI10Z bytes exactly preserved through new-format decode.
+        assert_eq!(b.to_compact_v10().unwrap(), ordinary);
+        let CompactPreflightV10::Fits(m) = a.dictionary_preflight_v11().unwrap() else {
+            panic!("small fixture fits")
+        };
+        assert_eq!(m.raw_bytes, a.dictionary_raw_bytes_v11().unwrap());
+        assert_eq!(m.container_bytes, wire.len() as u64);
+        a.advance(0, u32::MAX).unwrap();
+        b.advance(0, u32::MAX).unwrap();
+        assert_eq!(a.hash().unwrap(), b.hash().unwrap());
+    }
+    #[test]
+    fn dictionary_container_checksum_bounds_trailing_and_truncation() {
+        let w = WorldV3::canonical_v10(7);
+        let bytes = w.to_compact_dictionary_v11().unwrap();
+        for n in [0, 7, 8, bytes.len() / 2, bytes.len() - 1] {
+            assert!(WorldV3::from_compact_dictionary_v11(&bytes[..n]).is_err());
+        }
+        let mut corrupt = bytes.clone();
+        let end = corrupt.len() - 1;
+        corrupt[end] ^= 1;
+        assert!(WorldV3::from_compact_dictionary_v11(&corrupt).is_err());
+        let mut trailing = bytes.clone();
+        trailing.push(0);
+        assert!(WorldV3::from_compact_dictionary_v11(&trailing).is_err());
+        let mut bomb = bytes.clone();
+        let tail = bomb.len() - TRAILER;
+        bomb[tail..tail + 8].copy_from_slice(&(MAX_RAW_COMPACT_BYTES_V4 + 1).to_le_bytes());
+        assert!(WorldV3::from_compact_dictionary_v11(&bomb).is_err());
+        let mut tampered = bytes;
+        let mid = tampered.len() / 2;
+        tampered[mid] ^= 0x80;
+        assert!(WorldV3::from_compact_dictionary_v11(&tampered).is_err());
     }
 }
