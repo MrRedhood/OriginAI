@@ -1,0 +1,21 @@
+# OriginFall constraints
+
+The mission is **SURVIVE**. Zero living biological humans is the only game-over condition. A guardian is not a living biological human. The initial strangers have no tools, shelter, supplies or established relationships. Tools, shelter and relationship systems are absent. Carried resources start at zero.
+
+| ID | Founder | Arrival age | Ascension age | Characteristics |
+| --- | --- | ---: | ---: | --- |
+| 1 | Om | 18 | 50 | Curious, inventive, adventurous |
+| 2 | Mira | 28 | 60 | Disciplined, caring, medical professional |
+| 3 | Ananya | 23 | 55 | Cheerful, resourceful, botanical knowledge |
+| 4 | Kavya | 25 | 57 | Analytical, independent, engineering knowledge |
+| 5 | Ishita | 30 | 62 | Diplomatic, perceptive, educational knowledge |
+
+At exactly 32 years, all five die simultaneously and become distinct Worldbound Guardians. The Great Ascension triggers the Great Renewal. Original resource capacity doubles and bounded regeneration begins. With only the five founders and no births, this tick also produces extinction. There is no separate victory condition or playable post-extinction period.
+
+A request can influence a decision. Players cannot overwrite desires, emotions or consent. Initiative values, the 365-day calendar, shared ration ordering, thresholds and yields are v1 test parameters. They do not establish new canon.
+
+## Future constraints and open questions
+
+- If some founders have died and others reach Year 32, the correct transition is unresolved. A guard returns UnresolvedCanon without committing that day. An earlier extinction still stops the simulation. No resurrection or immortality policy has been selected.
+- Future reproduction requires two consenting adults in mutual romantic love who independently choose parenthood. Conception is probabilistic. Pregnancy and childbirth must be simulated without explicit sexual content. None of these systems exist in v1.
+- The fictional mechanism addressing the five-founder genetic bottleneck is unresolved. No long-term genetic viability is assumed.

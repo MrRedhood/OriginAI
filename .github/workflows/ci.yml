@@ -1,0 +1,25 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup component add clippy rustfmt
+      - name: Rust, C++20, FFI, C ABI, canon, replay, persistence and CLI
+        run: bash tools/check.sh
+      - name: Native address, leak and undefined behavior checks
+        run: bash tools/sanitize.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-reports
+          path: reports/

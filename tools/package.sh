@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+version=$(python3 -c 'import tomllib; print("v" + tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+[[ "$version" == "${1:?expected version tag}" ]] || { echo "Tag must match $version" >&2; exit 1; }
+mkdir -p dist
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+name="originai-$version"
+root="$tmp/$name"
+mkdir -p "$root"/{linux-x86_64,arm64-v8a,armeabi-v7a,include}
+cp include/originai.h "$root/include/"
+cp docs/api-contract.md docs/android-performance.md "$root/"
+cp target/release/{liboriginai.so,originai-cli} "$root/linux-x86_64/"
+cp target/aarch64-linux-android/release/liboriginai.so "$root/arm64-v8a/"
+cp target/armv7-linux-androideabi/release/liboriginai.so "$root/armeabi-v7a/"
+(cd "$root" && sha256sum */* *.md > SHA256SUMS)
+tar -C "$tmp" -czf "dist/$name.tar.gz" "$name"
+mkdir "$tmp/verify"
+tar -C "$tmp/verify" -xzf "dist/$name.tar.gz"
+(cd "$tmp/verify/$name" && sha256sum --check SHA256SUMS)
+(cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256" && sha256sum --check "$name.tar.gz.sha256")
