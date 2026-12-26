@@ -1,0 +1,1385 @@
+//! Version 3 spatial-foundation candidate. Independent from legacy World/ABI.
+//! Rust owns all mutable state; caches are derived, not part of snapshots.
+use crate::environment_v3::{drought_days, weather_for, Weather};
+mod health;
+mod migration;
+pub use migration::{migrate_pristine_arrival, MigrationError, MigrationReceipt};
+mod persistence;
+pub use persistence::{load_compatible_file, load_compatible_json, CompatibleWorld};
+mod knowledge_lod;
+use health::HealthInputs;
+pub use health::{HealthEffects, HealthState};
+mod settlements;
+use knowledge_lod::SpatialIndex;
+pub use knowledge_lod::{FactKind, KnowledgeFact, LodConfig, LodTier, SpatialMind};
+use serde::{Deserialize, Serialize};
+pub use settlements::{Construction, Settlement, StructureKind};
+mod snapshot_io;
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    ops::Bound::{Excluded, Unbounded},
+};
+
+pub const CELL_METRES: i32 = 100;
+pub const CHUNK_SIDE: i32 = 32;
+pub const WORLD_LIMIT: i32 = 20_000_000;
+pub const MAX_POPULATION: usize = 100_000;
+pub const MAX_CACHED_CHUNKS: usize = 128;
+pub const MAX_MODIFIED_CHUNKS: usize = 100_000;
+pub const MAX_SAVE_BYTES: usize = 96 * 1024 * 1024;
+const ROUTE_LIMIT: usize = 96;
+const PATH_NODES: usize = 4096;
+const INVENTORY_CAPACITY: u32 = 100;
+const YEAR32: u32 = crate::ASCENSION_DAY;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum V3Error {
+    Invalid,
+    Busy,
+    Capacity,
+    NoRoute,
+    Insufficient,
+    Overflow,
+    UnresolvedCanon,
+    BadSave,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Position {
+    pub x: i32,
+    pub y: i32,
+}
+impl Position {
+    pub const ORIGIN: Self = Self { x: 0, y: 0 };
+    pub fn valid(self) -> bool {
+        (-WORLD_LIMIT..WORLD_LIMIT).contains(&self.x)
+            && (-WORLD_LIMIT..WORLD_LIMIT).contains(&self.y)
+    }
+    pub fn chunk(self) -> ChunkCoord {
+        ChunkCoord {
+            x: self.x.div_euclid(CHUNK_SIDE),
+            y: self.y.div_euclid(CHUNK_SIDE),
+        }
+    }
+    fn distance(self, b: Self) -> u32 {
+        self.x.abs_diff(b.x) + self.y.abs_diff(b.y)
+    }
+    fn neighbors(self) -> [Self; 4] {
+        [
+            Self {
+                x: self.x + 1,
+                y: self.y,
+            },
+            Self {
+                x: self.x,
+                y: self.y + 1,
+            },
+            Self {
+                x: self.x - 1,
+                y: self.y,
+            },
+            Self {
+                x: self.x,
+                y: self.y - 1,
+            },
+        ]
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChunkCoord {
+    pub x: i32,
+    pub y: i32,
+}
+impl ChunkCoord {
+    pub fn key(self) -> u64 {
+        (u64::from(self.x as u32) << 32) | u64::from(self.y as u32)
+    }
+    fn valid(self) -> bool {
+        let bound = WORLD_LIMIT / CHUNK_SIDE;
+        (-bound..bound).contains(&self.x) && (-bound..bound).contains(&self.y)
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Terrain {
+    Plains,
+    Forest,
+    Hills,
+    Mountains,
+    Rivers,
+    Lakes,
+    Wetlands,
+    Desert,
+    Coast,
+}
+impl Terrain {
+    pub fn travel_cost(self) -> Option<u8> {
+        match self {
+            Self::Lakes | Self::Rivers => None,
+            Self::Plains | Self::Coast => Some(1),
+            Self::Forest | Self::Hills | Self::Desert => Some(2),
+            Self::Mountains | Self::Wetlands => Some(3),
+        }
+    }
+    fn capacities(self) -> [u64; 6] {
+        // Tunable game balancing, not empirical geological values.
+        match self {
+            Self::Plains => [5000, 4000, 250, 1000, 2500, 800],
+            Self::Forest => [5000, 3500, 10000, 600, 4000, 2000],
+            Self::Hills => [3000, 1800, 1200, 6000, 2000, 800],
+            Self::Mountains => [1200, 2500, 300, 10000, 800, 400],
+            Self::Rivers => [1000, 10000, 150, 500, 1000, 500],
+            Self::Lakes => [2000, 10000, 100, 100, 500, 400],
+            Self::Wetlands => [3000, 7000, 2000, 200, 5000, 2500],
+            Self::Desert => [200, 500, 80, 2000, 500, 200],
+            Self::Coast => [4500, 2000, 500, 1000, 1200, 600],
+        }
+    }
+}
+
+fn mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    x ^ (x >> 31)
+}
+pub fn terrain_for(seed: u64, c: ChunkCoord) -> Terrain {
+    if c.x == 0 && c.y == 0 {
+        return Terrain::Plains; // safe canonical arrival
+    }
+    // Coarse spatially correlated regions with a per-chunk local perturbation.
+    let broad = ChunkCoord {
+        x: c.x.div_euclid(5),
+        y: c.y.div_euclid(5),
+    };
+    let regional = mix(seed ^ broad.key() ^ 0x892b_2593_43d2_fa30) % 100;
+    let local = mix(seed ^ c.key() ^ 0x13ed_a831_4f2d_1a8b) % 17;
+    match (regional + local).min(99) {
+        0..=18 => Terrain::Plains,
+        19..=38 => Terrain::Forest,
+        39..=49 => Terrain::Hills,
+        50..=57 => Terrain::Mountains,
+        58..=62 => Terrain::Rivers,
+        63..=67 => Terrain::Lakes,
+        68..=76 => Terrain::Wetlands,
+        77..=89 => Terrain::Desert,
+        _ => Terrain::Coast,
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Resource {
+    Food,
+    Water,
+    Wood,
+    Stone,
+    Fiber,
+    Medicine,
+}
+impl Resource {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChunkState {
+    coord: ChunkCoord,
+    original: [u64; 6],
+    available: [u64; 6],
+    gathered: [u64; 6],
+    regenerated: [u64; 6],
+    last_regen_day: u32,
+}
+impl ChunkState {
+    fn new(seed: u64, c: ChunkCoord) -> Self {
+        let original = terrain_for(seed, c).capacities();
+        Self {
+            coord: c,
+            original,
+            available: original,
+            gathered: [0; 6],
+            regenerated: [0; 6],
+            last_regen_day: 0,
+        }
+    }
+    // Explicit renewable rates per completed day; stone never regenerates.
+    fn refresh(&mut self, seed: u64, day: u32, renewal: bool) -> Result<(), V3Error> {
+        let days = day
+            .checked_sub(self.last_regen_day)
+            .ok_or(V3Error::BadSave)?;
+        let pre_days = if renewal {
+            day.min(YEAR32 - 1)
+                .saturating_sub(self.last_regen_day.min(YEAR32 - 1))
+        } else {
+            days
+        };
+        let post_days = days - pre_days;
+        let pre_dry = drought_days(
+            seed,
+            self.coord,
+            self.last_regen_day + 1,
+            self.last_regen_day + 1 + pre_days,
+        );
+        let post_dry = drought_days(
+            seed,
+            self.coord,
+            self.last_regen_day + 1 + pre_days,
+            day + 1,
+        );
+        for (i, rate) in [2u64, 4, 1, 0, 2, 1].into_iter().enumerate() {
+            let before = self.original[i];
+            let drought_sensitive = matches!(i, 0 | 1 | 4 | 5);
+            let effective_pre = u64::from(pre_days) - if drought_sensitive { pre_dry } else { 0 };
+            let effective_post =
+                u64::from(post_days) - if drought_sensitive { post_dry } else { 0 };
+            let pre_gain = (effective_pre * rate).min(before.saturating_sub(self.available[i]));
+            let cap = before * if renewal { 2 } else { 1 };
+            let post_gain =
+                (effective_post * rate).min(cap.saturating_sub(self.available[i] + pre_gain));
+            let gain = pre_gain + post_gain;
+            self.available[i] = self.available[i]
+                .checked_add(gain)
+                .ok_or(V3Error::Overflow)?;
+            self.regenerated[i] = self.regenerated[i]
+                .checked_add(gain)
+                .ok_or(V3Error::Overflow)?;
+        }
+        self.last_regen_day = day;
+        Ok(())
+    }
+    fn valid(&self, seed: u64, day: u32, renewal: bool) -> bool {
+        if self.last_regen_day > day {
+            return false;
+        }
+        let dry = drought_days(seed, self.coord, 1, self.last_regen_day + 1);
+        let wet = u64::from(self.last_regen_day) - dry;
+        if (0..6).any(|i| {
+            self.regenerated[i]
+                > [2, 4, 1, 0, 2, 1][i]
+                    * if matches!(i, 0 | 1 | 4 | 5) {
+                        wet
+                    } else {
+                        u64::from(self.last_regen_day)
+                    }
+        }) {
+            return false;
+        }
+        self.coord.valid()
+            && self.original == terrain_for(seed, self.coord).capacities()
+            && self.last_regen_day <= day
+            && (0..6).all(|i| {
+                self.available[i] <= self.original[i] * if renewal { 2 } else { 1 }
+                    && self.available[i].checked_add(self.gathered[i])
+                        == self.original[i].checked_add(self.regenerated[i])
+                    && self.original[i].checked_add(self.regenerated[i]).is_some()
+                    && self.regenerated[i] <= u64::from(self.last_regen_day) * [2, 4, 1, 0, 2, 1][i]
+            })
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChunkInfo {
+    pub coord: ChunkCoord,
+    pub terrain: Terrain,
+    pub original: [u64; 6],
+    pub capacity: [u64; 6],
+    pub available: [u64; 6],
+}
+#[derive(Default, Clone, Debug)]
+struct Cache {
+    terrain: BTreeMap<u64, Terrain>,
+    fifo: VecDeque<u64>,
+}
+impl Cache {
+    fn query(&mut self, seed: u64, c: ChunkCoord) -> Terrain {
+        let key = c.key();
+        if let Some(v) = self.terrain.get(&key) {
+            return *v;
+        }
+        let v = terrain_for(seed, c);
+        if self.terrain.len() == MAX_CACHED_CHUNKS {
+            if let Some(old) = self.fifo.pop_front() {
+                self.terrain.remove(&old);
+            }
+        }
+        self.terrain.insert(key, v);
+        self.fifo.push_back(key);
+        v
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpeciesId {
+    Human,
+    SyntheticOther(u32),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Life {
+    Alive,
+    Dead,
+    Guardian,
+    RetiredSynthetic,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScenarioV3 {
+    Canonical,
+    Synthetic,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entity {
+    id: u64,
+    name: String,
+    species: SpeciesId,
+    age_years: u32,
+    life: Life,
+    position: Position,
+    destination: Option<Position>,
+    route: VecDeque<Position>,
+    inventory: [u32; 6],
+    fatigue: u8,
+    health: u8,
+    hunger: u8,
+    thirst: u8,
+    last_update: u32,
+    mind: SpatialMind,
+    medical: HealthState,
+}
+impl Entity {
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn species(&self) -> SpeciesId {
+        self.species
+    }
+    pub fn age_years(&self) -> u32 {
+        self.age_years
+    }
+    pub fn life(&self) -> Life {
+        self.life
+    }
+    pub fn position(&self) -> Position {
+        self.position
+    }
+    pub fn destination(&self) -> Option<Position> {
+        self.destination
+    }
+    pub fn inventory(&self, r: Resource) -> u32 {
+        self.inventory[r.index()]
+    }
+    pub fn health(&self) -> u8 {
+        self.health
+    }
+    pub fn fatigue(&self) -> u8 {
+        self.fatigue
+    }
+    pub fn mind(&self) -> &SpatialMind {
+        &self.mind
+    }
+    pub fn health_state(&self) -> &HealthState {
+        &self.medical
+    }
+    fn total(&self) -> u32 {
+        self.inventory.iter().sum()
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cursor {
+    day: u32,
+    after: u64,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProgressV3 {
+    pub completed_day: u32,
+    pub actor_steps: u32,
+    pub work_used: u32,
+    pub pending_days: u32,
+    pub in_progress_day: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldV3 {
+    seed: u64,
+    scenario: ScenarioV3,
+    day: u32,
+    next_id: u64,
+    entities: BTreeMap<u64, Entity>,
+    living: BTreeSet<u64>,
+    living_humans: u32,
+    chunks: BTreeMap<u64, ChunkState>,
+    consumed: [u64; 6],
+    gathered: [u64; 6],
+    pending_days: u32,
+    cursor: Option<Cursor>,
+    renewal: bool,
+    next_settlement_id: u64,
+    settlements: BTreeMap<u64, Settlement>,
+    memberships: BTreeMap<u64, u64>,
+    lod_config: LodConfig,
+    #[serde(skip, default)]
+    spatial_index: SpatialIndex,
+    #[serde(skip, default)]
+    cache: Cache,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SnapshotV3 {
+    version: u32,
+    state: WorldV3,
+    hash: String,
+}
+#[derive(Serialize)]
+struct SnapshotV3Ref<'a> {
+    version: u32,
+    state: &'a WorldV3,
+    hash: String,
+}
+impl WorldV3 {
+    /// Explicit connected-region benchmark fixture. Every actor is part of one
+    /// WorldV3, with bounded shared chunk densities and co-located neighbors.
+    /// Uses only procedurally passable chunks reachable from the origin; no
+    /// population, resource or terrain mutation in canonical play.
+    pub fn synthetic_region(seed: u64, count: usize) -> Result<Self, V3Error> {
+        if count == 0 || count > MAX_POPULATION {
+            return Err(V3Error::Invalid);
+        }
+        let mut world = Self::empty(seed, ScenarioV3::Synthetic);
+        let root = Position::ORIGIN.chunk();
+        let mut queued = VecDeque::from([root]);
+        let mut seen = BTreeSet::from([root]);
+        const PER_CHUNK: usize = 32;
+        let required = count.div_ceil(PER_CHUNK);
+        let visit_limit = required
+            .checked_mul(32)
+            .and_then(|v| v.checked_add(256))
+            .ok_or(V3Error::Overflow)?;
+        let mut used_chunks = 0;
+        while let Some(c) = queued.pop_front() {
+            if terrain_for(seed, c).travel_cost().is_none() {
+                continue;
+            }
+            for k in 0..PER_CHUNK {
+                if world.entities.len() == count {
+                    return Ok(world);
+                }
+                let cluster = k / 4; // Four actors share a cell; real local teaching and competition.
+                let p = Position {
+                    x: c.x * CHUNK_SIDE + (cluster % 4) as i32,
+                    y: c.y * CHUNK_SIDE + (cluster / 4) as i32,
+                };
+                let serial = world.next_id;
+                let age = 18 + (mix(seed ^ serial) % 50) as u32;
+                world.insert(format!("Synthetic-{serial}"), SpeciesId::Human, age, p)?;
+            }
+            used_chunks += 1;
+            if world.entities.len() == count {
+                return Ok(world);
+            }
+            if used_chunks > required || seen.len() > visit_limit {
+                return Err(V3Error::Capacity);
+            }
+            for n in [
+                ChunkCoord { x: c.x + 1, y: c.y },
+                ChunkCoord { x: c.x, y: c.y + 1 },
+                ChunkCoord { x: c.x - 1, y: c.y },
+                ChunkCoord { x: c.x, y: c.y - 1 },
+            ] {
+                if n.valid() && seen.insert(n) && terrain_for(seed, n).travel_cost().is_some() {
+                    queued.push_back(n);
+                }
+            }
+        }
+        Err(V3Error::NoRoute)
+    }
+
+    pub fn canonical(seed: u64) -> Self {
+        let mut w = Self::empty(seed, ScenarioV3::Canonical);
+        for (name, age) in [
+            ("Om", 18),
+            ("Mira", 28),
+            ("Ananya", 23),
+            ("Kavya", 25),
+            ("Ishita", 30),
+        ] {
+            w.insert(name.to_owned(), SpeciesId::Human, age, Position::ORIGIN)
+                .expect("fixed founders");
+        }
+        w
+    }
+    pub fn synthetic(seed: u64, count: usize) -> Result<Self, V3Error> {
+        if count == 0 || count > MAX_POPULATION {
+            return Err(V3Error::Invalid);
+        }
+        let mut w = Self::empty(seed, ScenarioV3::Synthetic);
+        for i in 0..count {
+            // Every actor is in one shared origin chunk, never isolated worlds.
+            let p = Position {
+                x: (i % CHUNK_SIDE as usize) as i32,
+                y: ((i / CHUNK_SIDE as usize) % CHUNK_SIDE as usize) as i32,
+            };
+            let age = 18 + (mix(seed ^ i as u64) % 50) as u32;
+            w.insert(format!("Synthetic-{}", i + 1), SpeciesId::Human, age, p)?;
+        }
+        Ok(w)
+    }
+    fn empty(seed: u64, scenario: ScenarioV3) -> Self {
+        Self {
+            seed,
+            scenario,
+            day: 0,
+            next_id: 1,
+            entities: BTreeMap::new(),
+            living: BTreeSet::new(),
+            living_humans: 0,
+            chunks: BTreeMap::new(),
+            consumed: [0; 6],
+            gathered: [0; 6],
+            pending_days: 0,
+            cursor: None,
+            renewal: false,
+            next_settlement_id: 1,
+            settlements: BTreeMap::new(),
+            memberships: BTreeMap::new(),
+            lod_config: LodConfig::default(),
+            spatial_index: SpatialIndex::default(),
+            cache: Cache::default(),
+        }
+    }
+    fn ensure_boundary(&self) -> Result<(), V3Error> {
+        if self.cursor.is_some() {
+            Err(V3Error::Busy)
+        } else {
+            Ok(())
+        }
+    }
+    fn insert(
+        &mut self,
+        name: String,
+        species: SpeciesId,
+        age: u32,
+        p: Position,
+    ) -> Result<u64, V3Error> {
+        if self.entities.len() >= MAX_POPULATION {
+            return Err(V3Error::Capacity);
+        }
+        if name.is_empty()
+            || name.len() > 80
+            || age > 150
+            || !p.valid()
+            || matches!(species, SpeciesId::SyntheticOther(0))
+            || terrain_for(self.seed, p.chunk()).travel_cost().is_none()
+        {
+            return Err(V3Error::Invalid);
+        }
+        let id = self.next_id;
+        let next = id.checked_add(1).ok_or(V3Error::Overflow)?;
+        let e = Entity {
+            id,
+            name,
+            species,
+            age_years: age,
+            life: Life::Alive,
+            position: p,
+            destination: None,
+            route: VecDeque::new(),
+            inventory: [0; 6],
+            fatigue: 0,
+            health: 100,
+            hunger: 0,
+            thirst: 0,
+            last_update: self.day,
+            mind: SpatialMind::new(self.seed, id, self.scenario == ScenarioV3::Canonical),
+            medical: HealthState::new(self.day),
+        };
+        if self.entities.contains_key(&id) {
+            return Err(V3Error::BadSave);
+        }
+        self.entities.insert(id, e);
+        self.living.insert(id);
+        self.spatial_index.add(id, p);
+        if species == SpeciesId::Human {
+            self.living_humans += 1;
+        }
+        self.next_id = next;
+        Ok(id)
+    }
+    /// Explicit test scenario population generation. Never creates canonical births.
+    pub fn spawn_synthetic(
+        &mut self,
+        species: SpeciesId,
+        age: u32,
+        p: Position,
+    ) -> Result<u64, V3Error> {
+        self.ensure_boundary()?;
+        if self.scenario != ScenarioV3::Synthetic {
+            return Err(V3Error::Invalid);
+        }
+        self.insert(format!("Synthetic-{}", self.next_id), species, age, p)
+    }
+    /// Retain identity/inventory in a tombstone while removing synthetic actors.
+    pub fn retire_synthetic(&mut self, id: u64) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        if self.scenario != ScenarioV3::Synthetic {
+            return Err(V3Error::Invalid);
+        }
+        self.finish_life(id, Life::RetiredSynthetic)?;
+        if self.game_over() {
+            self.pending_days = 0;
+        }
+        Ok(())
+    }
+    fn finish_life(&mut self, id: u64, life: Life) -> Result<(), V3Error> {
+        let e = self.entities.get_mut(&id).ok_or(V3Error::Invalid)?;
+        if e.life != Life::Alive || !self.living.contains(&id) {
+            return Err(V3Error::Invalid);
+        }
+        if e.species == SpeciesId::Human {
+            self.living_humans -= 1;
+        }
+        e.life = life;
+        e.destination = None;
+        e.route.clear();
+        let position = e.position;
+        self.living.remove(&id);
+        self.spatial_index.remove(id, position);
+        self.remove_membership(id);
+        Ok(())
+    }
+    pub fn entity(&self, id: u64) -> Option<&Entity> {
+        self.entities.get(&id)
+    }
+    pub fn entities(&self) -> impl Iterator<Item = &Entity> {
+        self.entities.values()
+    }
+    pub fn next_entity_id(&self) -> u64 {
+        self.next_id
+    }
+    pub fn population_size(&self) -> usize {
+        self.entities.len()
+    }
+    pub fn get_living_humans(&self) -> u32 {
+        self.living_humans
+    }
+    pub fn get_living_entities(&self) -> usize {
+        self.living.len()
+    }
+    pub fn game_over(&self) -> bool {
+        self.living_humans == 0
+    }
+    pub fn completed_day(&self) -> u32 {
+        self.day
+    }
+    pub fn loaded_chunks(&self) -> usize {
+        self.cache.terrain.len()
+    }
+    pub fn modified_chunks(&self) -> usize {
+        self.chunks.len()
+    }
+    pub fn pending_days(&self) -> u32 {
+        self.pending_days
+    }
+    pub fn query_chunk(&mut self, c: ChunkCoord) -> Result<ChunkInfo, V3Error> {
+        if !c.valid() {
+            return Err(V3Error::Invalid);
+        }
+        let terrain = self.cache.query(self.seed, c);
+        let mut state = self
+            .chunks
+            .get(&c.key())
+            .cloned()
+            .unwrap_or_else(|| ChunkState::new(self.seed, c));
+        let effective_day = self.cursor.as_ref().map_or(self.day, |c| c.day);
+        state.refresh(self.seed, effective_day, self.renewal)?;
+        Ok(ChunkInfo {
+            coord: c,
+            terrain,
+            original: state.original,
+            capacity: state.original.map(|v| v * if self.renewal { 2 } else { 1 }),
+            available: state.available,
+        })
+    }
+    pub fn weather_at(&self, position: Position, day: u32) -> Result<Weather, V3Error> {
+        if !position.valid() || day > YEAR32 {
+            return Err(V3Error::Invalid);
+        }
+        Ok(weather_for(self.seed, position.chunk(), day))
+    }
+    pub fn unload_cached_chunks(&mut self) {
+        self.cache = Cache::default();
+    }
+    fn route(&self, start: Position, end: Position) -> Result<VecDeque<Position>, V3Error> {
+        if !end.valid()
+            || start.distance(end) as usize > ROUTE_LIMIT
+            || terrain_for(self.seed, end.chunk()).travel_cost().is_none()
+        {
+            return Err(V3Error::NoRoute);
+        }
+        if start == end {
+            return Ok(VecDeque::new());
+        }
+        // Bounded deterministic weighted A*, no recursion/global map.
+        let mut queue = BTreeSet::new();
+        let mut costs = BTreeMap::new();
+        let mut prev = BTreeMap::new();
+        queue.insert((start.distance(end), 0u32, start));
+        costs.insert(start, 0u32);
+        let mut visited = 0;
+        while let Some(&(f, cost, p)) = queue.iter().next() {
+            queue.remove(&(f, cost, p));
+            if costs.get(&p).copied() != Some(cost) {
+                continue;
+            }
+            if p == end {
+                let mut path = VecDeque::new();
+                let mut cur = end;
+                while cur != start {
+                    if path.len() >= ROUTE_LIMIT {
+                        return Err(V3Error::NoRoute);
+                    }
+                    path.push_front(cur);
+                    cur = *prev.get(&cur).ok_or(V3Error::NoRoute)?;
+                }
+                return Ok(path);
+            }
+            visited += 1;
+            if visited >= PATH_NODES {
+                return Err(V3Error::NoRoute);
+            }
+            for q in p.neighbors() {
+                if !q.valid() || start.distance(q) as usize > ROUTE_LIMIT {
+                    continue;
+                }
+                let Some(c) = terrain_for(self.seed, q.chunk()).travel_cost() else {
+                    continue;
+                };
+                let nc = cost + u32::from(c);
+                if costs.get(&q).is_none_or(|&old| nc < old) {
+                    costs.insert(q, nc);
+                    prev.insert(q, p);
+                    queue.insert((nc + q.distance(end), nc, q));
+                }
+            }
+        }
+        Err(V3Error::NoRoute)
+    }
+    /// Plan destination without moving immediately. A failed plan changes nothing.
+    pub fn request_destination(&mut self, id: u64, end: Position) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        let e = self.entities.get(&id).ok_or(V3Error::Invalid)?;
+        if e.life != Life::Alive {
+            return Err(V3Error::Invalid);
+        }
+        let route = self.route(e.position, end)?;
+        let e = self.entities.get_mut(&id).ok_or(V3Error::Invalid)?;
+        e.destination = if route.is_empty() { None } else { Some(end) };
+        e.route = route;
+        Ok(())
+    }
+    /// Gather accessible material transactionally into the actor's own inventory.
+    pub fn gather(&mut self, id: u64, r: Resource, amount: u32) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        self.gather_at_day(id, r, amount, self.day)
+    }
+    fn gather_at_day(
+        &mut self,
+        id: u64,
+        r: Resource,
+        amount: u32,
+        day: u32,
+    ) -> Result<(), V3Error> {
+        let e = self.entities.get(&id).ok_or(V3Error::Invalid)?;
+        if e.life != Life::Alive || amount == 0 {
+            return Err(V3Error::Invalid);
+        }
+        if amount > INVENTORY_CAPACITY - e.total() {
+            return Err(V3Error::Capacity);
+        }
+        let c = e.position.chunk();
+        self.cache.query(self.seed, c);
+        let key = c.key();
+        if !self.chunks.contains_key(&key) && self.chunks.len() >= MAX_MODIFIED_CHUNKS {
+            return Err(V3Error::Capacity);
+        }
+        let mut chunk = self
+            .chunks
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| ChunkState::new(self.seed, c));
+        chunk.refresh(self.seed, day, self.renewal)?;
+        let i = r.index();
+        if chunk.available[i] < u64::from(amount) {
+            return Err(V3Error::Insufficient);
+        }
+        let actor_amount = e.inventory[i]
+            .checked_add(amount)
+            .ok_or(V3Error::Overflow)?;
+        let global_amount = self.gathered[i]
+            .checked_add(u64::from(amount))
+            .ok_or(V3Error::Overflow)?;
+        chunk.available[i] -= u64::from(amount);
+        chunk.gathered[i] = chunk.gathered[i]
+            .checked_add(u64::from(amount))
+            .ok_or(V3Error::Overflow)?;
+        self.chunks.insert(key, chunk);
+        let e = self.entities.get_mut(&id).expect("validated actor");
+        e.inventory[i] = actor_amount;
+        e.mind.observe_harvest(id, e.position, r, day);
+        self.gathered[i] = global_amount;
+        Ok(())
+    }
+    /// Direct owner-authorized transfer, restricted to co-located live actors.
+    pub fn transfer(
+        &mut self,
+        from: u64,
+        to: u64,
+        r: Resource,
+        amount: u32,
+    ) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        if from == to || amount == 0 {
+            return Err(V3Error::Invalid);
+        }
+        let a = self.entities.get(&from).ok_or(V3Error::Invalid)?;
+        let b = self.entities.get(&to).ok_or(V3Error::Invalid)?;
+        if a.life != Life::Alive || b.life != Life::Alive || a.position != b.position {
+            return Err(V3Error::Invalid);
+        }
+        let i = r.index();
+        if a.inventory[i] < amount {
+            return Err(V3Error::Insufficient);
+        }
+        if amount > INVENTORY_CAPACITY - b.total() {
+            return Err(V3Error::Capacity);
+        }
+        self.entities
+            .get_mut(&from)
+            .expect("validated owner")
+            .inventory[i] -= amount;
+        self.entities
+            .get_mut(&to)
+            .expect("validated receiver")
+            .inventory[i] += amount;
+        Ok(())
+    }
+    fn actor_step(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
+        let initial = self.entities.get(&id).ok_or(V3Error::BadSave)?;
+        if initial.last_update >= day || initial.life != Life::Alive {
+            return Err(V3Error::BadSave);
+        }
+        // Every fallible global ledger change is checked before committing its own transfer.
+        // Autonomous basic survival: own supplies first, local gathering otherwise.
+        let mut missing = None;
+        for r in [Resource::Food, Resource::Water] {
+            if self.entities[&id].inventory(r) == 0 {
+                match self.gather_at_day(id, r, 1, day) {
+                    Ok(()) => (),
+                    Err(V3Error::Capacity | V3Error::Insufficient) => {
+                        missing.get_or_insert(r);
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        if self.entities[&id].medical.needs_treatment()
+            && self.entities[&id].inventory(Resource::Medicine) == 0
+        {
+            match self.gather_at_day(id, Resource::Medicine, 1, day) {
+                Ok(()) => (),
+                Err(V3Error::Capacity | V3Error::Insufficient) => {
+                    missing.get_or_insert(Resource::Medicine);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        self.cognition_step(id, day, missing);
+        let old_position = self.entities[&id].position;
+        let local_weather = weather_for(self.seed, old_position.chunk(), day);
+        let sheltered = self.sheltered(id);
+        let e = self.entities.get_mut(&id).ok_or(V3Error::BadSave)?;
+        if e.last_update >= day || e.life != Life::Alive {
+            return Err(V3Error::BadSave);
+        }
+        if day.is_multiple_of(365) {
+            e.age_years = e.age_years.checked_add(1).ok_or(V3Error::Overflow)?;
+        }
+        for r in [Resource::Food, Resource::Water] {
+            let i = r.index();
+            let need = if r == Resource::Food {
+                &mut e.hunger
+            } else {
+                &mut e.thirst
+            };
+            if e.inventory[i] > 0 {
+                self.consumed[i] = self.consumed[i].checked_add(1).ok_or(V3Error::Overflow)?;
+                e.inventory[i] -= 1;
+                *need = 0;
+            } else {
+                *need = need.saturating_add(1);
+            }
+        }
+        let mut medical = e.medical.clone();
+        let (hp, treated) = medical.update(HealthInputs {
+            seed: self.seed,
+            actor: id,
+            day,
+            health: e.health,
+            hunger: e.hunger,
+            thirst: e.thirst,
+            fatigue: e.fatigue,
+            skill: e.mind.skill(),
+            terrain: terrain_for(self.seed, old_position.chunk()),
+            weather: local_weather,
+            sheltered,
+            has_medicine: e.inventory[Resource::Medicine.index()] > 0,
+        });
+        if treated {
+            let i = Resource::Medicine.index();
+            self.consumed[i] = self.consumed[i].checked_add(1).ok_or(V3Error::Overflow)?;
+            e.inventory[i] -= 1;
+        }
+        e.medical = medical;
+        e.health = hp;
+        // Daily movement capacity accounts for health, fatigue, injuries and illness.
+        let mut allowance = (12u8.saturating_sub(e.fatigue / 12))
+            .min(1 + e.health / 10)
+            .saturating_sub(e.medical.injury() / 20)
+            .saturating_sub(e.medical.illness() / 30);
+        let mut moved = false;
+        while let Some(p) = e.route.front().copied() {
+            let Some(cost) = terrain_for(self.seed, p.chunk()).travel_cost() else {
+                e.route.clear();
+                break;
+            };
+            let cost = cost.saturating_add(weather_for(self.seed, p.chunk(), day).travel_penalty());
+            if cost > allowance || e.health == 0 {
+                break;
+            }
+            if p.distance(e.position) != 1 {
+                return Err(V3Error::BadSave);
+            }
+            e.position = p;
+            e.route.pop_front();
+            allowance -= cost;
+            moved = true;
+        }
+        if e.route.is_empty() {
+            e.destination = None;
+        }
+        e.fatigue = if moved {
+            e.fatigue.saturating_add(14).min(100)
+        } else {
+            e.fatigue.saturating_sub(18)
+        };
+        e.last_update = day;
+        let new_position = e.position;
+        let dead = e.health == 0;
+        self.spatial_index.relocate(id, old_position, new_position);
+        if dead {
+            self.finish_life(id, Life::Dead)?;
+        } else {
+            self.construction_work(id, day)?;
+        }
+        Ok(())
+    }
+    /// Queue additional full days; one work item is an actor update or day boundary.
+    /// The persisted cursor means splitting a budget cannot process an actor twice.
+    pub fn advance(&mut self, days: u32, budget: u32) -> Result<ProgressV3, V3Error> {
+        let requested = self
+            .pending_days
+            .checked_add(days)
+            .ok_or(V3Error::Overflow)?;
+        if self.day.checked_add(requested).is_none_or(|v| v > YEAR32) {
+            return Err(V3Error::Invalid);
+        }
+        // At the unresolved canonical boundary, reject without queuing new
+        // work or changing a completed snapshot.
+        if requested > 0
+            && self.day == YEAR32 - 1
+            && self.scenario == ScenarioV3::Canonical
+            && !self.game_over()
+            && self.entities.values().any(|e| e.life != Life::Alive)
+        {
+            return Err(V3Error::UnresolvedCanon);
+        }
+        if self.game_over() && self.cursor.is_none() {
+            self.pending_days = 0;
+            self.cursor = None;
+        } else {
+            self.pending_days = requested;
+        }
+        let mut used = 0;
+        let mut actors = 0;
+        while used < budget && self.pending_days > 0 {
+            if self.cursor.is_none() {
+                let d = self.day + 1;
+                if d == YEAR32 && self.scenario == ScenarioV3::Canonical {
+                    if (1..=5).any(|id| self.entities[&id].life != Life::Alive) {
+                        return Err(V3Error::UnresolvedCanon);
+                    }
+                    // Canon event is one atomic boundary, never five separate updates.
+                    for id in 1..=5 {
+                        self.entities
+                            .get_mut(&id)
+                            .expect("canonical founder")
+                            .age_years += 1;
+                        self.finish_life(id, Life::Guardian)?;
+                    }
+                    self.renewal = true;
+                    self.day = d;
+                    self.pending_days = 0;
+                    used += 1;
+                    break;
+                }
+                self.cursor = Some(Cursor { day: d, after: 0 });
+            }
+            let c = self.cursor.as_ref().expect("active day").clone();
+            let next = self
+                .living
+                .range((Excluded(c.after), Unbounded))
+                .next()
+                .copied();
+            if let Some(id) = next {
+                self.actor_step(id, c.day)?;
+                self.cursor.as_mut().expect("active day").after = id;
+                used += 1;
+                actors += 1;
+            } else {
+                self.day = c.day;
+                self.pending_days -= 1;
+                self.cursor = None;
+                used += 1;
+                if self.game_over() {
+                    self.pending_days = 0;
+                }
+            }
+        }
+        Ok(ProgressV3 {
+            completed_day: self.day,
+            actor_steps: actors,
+            work_used: used,
+            pending_days: self.pending_days,
+            in_progress_day: self.cursor.as_ref().map(|c| c.day),
+        })
+    }
+    pub fn hash(&self) -> Result<String, V3Error> {
+        snapshot_io::hash_serializable(&(3, self))
+    }
+    pub fn to_json(&self) -> Result<Vec<u8>, V3Error> {
+        snapshot_io::bounded_json(
+            &SnapshotV3Ref {
+                version: 3,
+                state: self,
+                hash: self.hash()?,
+            },
+            MAX_SAVE_BYTES,
+        )
+    }
+    pub fn from_json(bytes: &[u8]) -> Result<Self, V3Error> {
+        if bytes.len() > MAX_SAVE_BYTES {
+            return Err(V3Error::Capacity);
+        }
+        let mut snapshot: SnapshotV3 =
+            serde_json::from_slice(bytes).map_err(|_| V3Error::BadSave)?;
+        if snapshot.version != 3
+            || !snapshot.state.valid()
+            || snapshot.state.hash()? != snapshot.hash
+        {
+            return Err(V3Error::BadSave);
+        }
+        snapshot.state.rebuild_spatial_index();
+        Ok(snapshot.state)
+    }
+    // Identity tombstones are retained: all issued IDs must be present.
+    fn valid(&self) -> bool {
+        if self.next_id != self.entities.len() as u64 + 1
+            || (self.game_over() && self.cursor.is_none() && self.pending_days != 0)
+            || self.cursor.as_ref().is_some_and(|c| {
+                c.after != 0
+                    && self
+                        .entities
+                        .get(&c.after)
+                        .is_none_or(|e| e.last_update != c.day)
+            })
+        {
+            return false;
+        }
+        if self.day > YEAR32
+            || self.pending_days > YEAR32 - self.day
+            || self.entities.is_empty()
+            || self.entities.len() > MAX_POPULATION
+            || self.chunks.len() > MAX_MODIFIED_CHUNKS
+            || self.next_id == 0
+            || self.renewal != (self.scenario == ScenarioV3::Canonical && self.day == YEAR32)
+            || self
+                .entities
+                .last_key_value()
+                .is_none_or(|(id, _)| id.checked_add(1) != Some(self.next_id))
+            || self.cursor.as_ref().is_some_and(|c| {
+                c.day != self.day + 1
+                    || self.pending_days == 0
+                    || (c.after != 0 && !self.entities.contains_key(&c.after))
+            })
+        {
+            return false;
+        }
+        let latest = self.day + u32::from(self.cursor.is_some());
+        let living: BTreeSet<_> = self
+            .entities
+            .iter()
+            .filter(|(_, e)| e.life == Life::Alive)
+            .map(|(&id, _)| id)
+            .collect();
+        if living != self.living
+            || self.living_humans as usize
+                != self
+                    .entities
+                    .values()
+                    .filter(|e| e.life == Life::Alive && e.species == SpeciesId::Human)
+                    .count()
+        {
+            return false;
+        }
+        if self.scenario == ScenarioV3::Canonical {
+            if self.entities.len() != 5 {
+                return false;
+            }
+            for (id, name) in [
+                (1, "Om"),
+                (2, "Mira"),
+                (3, "Ananya"),
+                (4, "Kavya"),
+                (5, "Ishita"),
+            ] {
+                let Some(e) = self.entities.get(&id) else {
+                    return false;
+                };
+                let initial_age = match id {
+                    1 => 18,
+                    2 => 28,
+                    3 => 23,
+                    4 => 25,
+                    5 => 30,
+                    _ => return false,
+                };
+                let lived_years = if e.life == Life::Guardian {
+                    32
+                } else {
+                    e.last_update / 365
+                };
+                if e.age_years != initial_age + lived_years {
+                    return false;
+                }
+                if e.name != name
+                    || e.species != SpeciesId::Human
+                    || e.life == Life::RetiredSynthetic
+                    || (e.life == Life::Guardian) != self.renewal
+                {
+                    return false;
+                }
+            }
+        }
+        let mut inventories = [0u64; 6];
+        for (&id, e) in &self.entities {
+            if self
+                .cursor
+                .as_ref()
+                .is_some_and(|c| e.last_update == c.day && id > c.after)
+            {
+                return false;
+            }
+            if id != e.id
+                || id == 0
+                || e.name.is_empty()
+                || e.name.len() > 80
+                || matches!(e.species, SpeciesId::SyntheticOther(0))
+                || !e.medical.valid(e.last_update)
+                || (e.life == Life::Dead) != (e.health == 0)
+                || e.age_years > 150 + YEAR32 / 365
+                || e.last_update > latest
+                || e.health > 100
+                || e.fatigue > 100
+                || e.route.len() > ROUTE_LIMIT
+                || !e.position.valid()
+                || terrain_for(self.seed, e.position.chunk())
+                    .travel_cost()
+                    .is_none()
+                || e.inventory.iter().map(|&q| u64::from(q)).sum::<u64>()
+                    > u64::from(INVENTORY_CAPACITY)
+                || (e.life != Life::Alive && (!e.route.is_empty() || e.destination.is_some()))
+                || e.destination != e.route.back().copied()
+            {
+                return false;
+            }
+            if e.life == Life::Alive {
+                let expected = if self.cursor.as_ref().is_some_and(|c| id <= c.after) {
+                    latest
+                } else {
+                    self.day
+                };
+                if e.last_update != expected {
+                    return false;
+                }
+            }
+            let mut p = e.position;
+            for &q in &e.route {
+                if !q.valid()
+                    || p.distance(q) != 1
+                    || terrain_for(self.seed, q.chunk()).travel_cost().is_none()
+                {
+                    return false;
+                }
+                p = q;
+            }
+            for (i, &v) in e.inventory.iter().enumerate() {
+                inventories[i] += u64::from(v);
+            }
+        }
+        let mut chunks = [0u64; 6];
+        for (&key, state) in &self.chunks {
+            if state.coord.key() != key || !state.valid(self.seed, latest, self.renewal) {
+                return false;
+            }
+            for (i, &v) in state.gathered.iter().enumerate() {
+                let Some(n) = chunks[i].checked_add(v) else {
+                    return false;
+                };
+                chunks[i] = n;
+            }
+        }
+        self.validate_settlements(&mut inventories)
+            && self.valid_cognition(latest)
+            && chunks == self.gathered
+            && (0..6)
+                .all(|i| inventories[i].checked_add(self.consumed[i]) == Some(self.gathered[i]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn canonical_and_synthetic_do_not_share_identity_or_populations() {
+        let mut c = WorldV3::canonical(7);
+        assert_eq!(c.get_living_humans(), 5);
+        assert_eq!(c.entity(1).unwrap().name(), "Om");
+        assert_eq!(c.entity(5).unwrap().age_years(), 30);
+        assert_eq!(
+            c.spawn_synthetic(SpeciesId::Human, 20, Position::ORIGIN),
+            Err(V3Error::Invalid)
+        );
+        for n in [5, 100, 1000, 10_000] {
+            let mut w = WorldV3::synthetic(7, n).unwrap();
+            assert_eq!(w.get_living_entities(), n);
+            assert_eq!(w.get_living_humans() as usize, n);
+            assert!(w
+                .entities()
+                .all(|e| e.position().chunk() == Position::ORIGIN.chunk()));
+            w.retire_synthetic(1).unwrap();
+            let next = w
+                .spawn_synthetic(SpeciesId::SyntheticOther(1), 2, Position::ORIGIN)
+                .unwrap();
+            assert_eq!(next, n as u64 + 1);
+            assert_eq!(w.entity(1).unwrap().life(), Life::RetiredSynthetic);
+            assert_eq!(w.get_living_humans() as usize, n - 1);
+            assert!(w.valid());
+        }
+    }
+    #[test]
+    fn negative_chunk_math_lazy_cache_and_query_order() {
+        let mut w = WorldV3::synthetic(7, 5).unwrap();
+        assert_eq!(
+            Position { x: -1, y: -32 }.chunk(),
+            ChunkCoord { x: -1, y: -1 }
+        );
+        let hash = w.hash().unwrap();
+        for x in -100..100 {
+            w.query_chunk(ChunkCoord { x, y: -13 }).unwrap();
+        }
+        assert_eq!(w.loaded_chunks(), MAX_CACHED_CHUNKS);
+        let a = w.query_chunk(ChunkCoord { x: -17, y: -38 }).unwrap();
+        w.unload_cached_chunks();
+        assert_eq!(w.loaded_chunks(), 0);
+        assert_eq!(w.query_chunk(a.coord).unwrap(), a);
+        assert_eq!(w.hash().unwrap(), hash);
+        assert_eq!(w.modified_chunks(), 0);
+    }
+    #[test]
+    fn move_is_timed_and_resume_preserves_cursor() {
+        let mut w = WorldV3::canonical(7);
+        w.request_destination(1, Position { x: 30, y: 0 }).unwrap();
+        assert_eq!(w.entity(1).unwrap().position(), Position::ORIGIN);
+        let mut continuous = w.clone();
+        let p = w.advance(12, 1).unwrap();
+        assert_eq!(p.completed_day, 0);
+        assert_eq!(p.actor_steps, 1);
+        assert!((1..=11).contains(&w.entity(1).unwrap().position().distance(Position::ORIGIN)));
+        let saved = w.to_json().unwrap();
+        let mut restored = WorldV3::from_json(&saved).unwrap();
+        assert!(restored.query_chunk(Position::ORIGIN.chunk()).is_ok());
+        while restored.pending_days() > 0 {
+            restored.advance(0, 2).unwrap();
+        }
+        continuous.advance(12, u32::MAX).unwrap();
+        assert_eq!(continuous.hash().unwrap(), restored.hash().unwrap());
+        assert_eq!(
+            restored.entity(1).unwrap().position(),
+            Position { x: 30, y: 0 }
+        );
+    }
+    #[test]
+    fn own_inventory_and_chunk_changes_are_conserved() {
+        let mut w = WorldV3::canonical(1);
+        let before = w.query_chunk(Position::ORIGIN.chunk()).unwrap();
+        w.gather(1, Resource::Stone, 5).unwrap();
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Stone), 5);
+        let hash = w.hash().unwrap();
+        assert_eq!(
+            w.transfer(2, 1, Resource::Stone, 1),
+            Err(V3Error::Insufficient)
+        );
+        assert_eq!(w.hash().unwrap(), hash);
+        w.transfer(1, 2, Resource::Stone, 3).unwrap();
+        let after = w.query_chunk(Position::ORIGIN.chunk()).unwrap();
+        assert_eq!(after.available[3], before.available[3] - 5);
+        w.unload_cached_chunks();
+        let mut restored = WorldV3::from_json(&w.to_json().unwrap()).unwrap();
+        assert_eq!(restored.query_chunk(after.coord).unwrap(), after);
+        assert!(restored.valid());
+    }
+    #[test]
+    fn weather_aware_resource_refresh_is_partition_invariant() {
+        let seed = 7;
+        let c = ChunkCoord { x: 0, y: 0 };
+        let mut initial = ChunkState::new(seed, c);
+        initial.available[1] = 0;
+        initial.gathered[1] = initial.original[1];
+        let mut split = initial.clone();
+        initial.refresh(seed, 365, false).unwrap();
+        split.refresh(seed, 25, false).unwrap();
+        split.refresh(seed, 365, false).unwrap();
+        assert_eq!(initial, split);
+        assert!(initial.available[1] < 365 * 4);
+        assert!(initial.valid(seed, 365, false));
+    }
+    #[test]
+    fn corruption_and_budget_split() {
+        let mut w = WorldV3::synthetic(123, 100).unwrap();
+        let mut expected = w.clone();
+        expected.advance(3, u32::MAX).unwrap();
+        w.advance(3, 17).unwrap();
+        while w.pending_days() > 0 {
+            assert!(w.advance(0, 7).unwrap().work_used <= 7);
+        }
+        assert_eq!(expected.hash().unwrap(), w.hash().unwrap());
+        let mut broken = w.to_json().unwrap();
+        broken.pop();
+        assert!(WorldV3::from_json(&broken).is_err());
+    }
+}
+
+#[cfg(test)]
+mod invariants;

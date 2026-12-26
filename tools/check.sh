@@ -12,6 +12,11 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/consumer.c -Ltarget/release -l
 LD_LIBRARY_PATH="$PWD/target/release" build/consumer
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session.c -Ltarget/release -loriginai -o build/session
 LD_LIBRARY_PATH="$PWD/target/release" build/session
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v3.c -Ltarget/release -loriginai -o build/session_v3
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v3
 python3 tools/scenarios.py
 cargo build --locked --release --example cohorts
 python3 tools/behavior.py
+
+cargo build --release --locked --example shared_world
+python3 tools/shared_world_bench.py

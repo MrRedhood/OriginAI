@@ -1,0 +1,114 @@
+{
+  "connected_budget_stress": {
+    "actor_updates_each": 295427,
+    "aggregated": 0,
+    "days": 30,
+    "elapsed_seconds_for_both_runs": 10.454266091,
+    "equal_completed_hash": true,
+    "hash": "a5af9a77ca7b38b455fe00aa43f076e8811229f80157d17d1e44714244209f83",
+    "independent_comparison_runs": 2,
+    "initial_rss_kib": 12664,
+    "living": 9710,
+    "mid_day_save_loads": 8,
+    "normal_calls": 37,
+    "peak_rss_kib": 53320,
+    "population_per_world": 10000,
+    "random_budget_calls": 283,
+    "s0": 272,
+    "s1": 9438,
+    "worlds_per_run": 1
+  },
+  "elapsed_seconds": 16.633631813,
+  "long_duration_survival": [
+    {
+      "actor_updates": 47649,
+      "completed_days": 11679,
+      "game_over": false,
+      "hash": "f66819fbf545eeab07ad8877d85e669354c353dc37798a4e3dc85d674c86c95f",
+      "living_humans": 4,
+      "requested_horizon_days": 11680,
+      "save_bytes": 14754,
+      "seed": 7,
+      "unresolved_ascension_boundary": true
+    },
+    {
+      "actor_updates": 58395,
+      "completed_days": 11680,
+      "game_over": true,
+      "hash": "cf8fce777a3c5ffbd8aaed4b96c01c350357a494f699e940ee4d31b108bf23d1",
+      "living_humans": 0,
+      "requested_horizon_days": 11680,
+      "save_bytes": 15305,
+      "seed": 41,
+      "unresolved_ascension_boundary": false
+    },
+    {
+      "actor_updates": 30473,
+      "completed_days": 11679,
+      "game_over": false,
+      "hash": "5be50d195614cea82f0e1c9341c5a0989a7a5b3920802ea230d29b455ef5aee0",
+      "living_humans": 2,
+      "requested_horizon_days": 11680,
+      "save_bytes": 16063,
+      "seed": 12345,
+      "unresolved_ascension_boundary": true
+    }
+  ],
+  "peak_rss_kib": 53320,
+  "physical_android": false,
+  "randomized_spatial_lod_save_stress": [
+    {
+      "accepted_routes": 47,
+      "actor_updates": 4806,
+      "bit_mutations_rejected": 64,
+      "days": 60,
+      "hash": "1868d5619592df8ad3eda07419fdd684019584151460b84005bc15259e19d5a5",
+      "living": 15,
+      "lod_config_changes": 60,
+      "population": 100,
+      "seed": 7,
+      "semantically_equivalent_encodings": 0,
+      "truncated_snapshots_rejected": 7
+    },
+    {
+      "accepted_routes": 46,
+      "actor_updates": 4708,
+      "bit_mutations_rejected": 64,
+      "days": 60,
+      "hash": "44d581cb3a983cd096ceb80cf27a8a0e8530072d580219270323c67921cbe99b",
+      "living": 8,
+      "lod_config_changes": 60,
+      "population": 100,
+      "seed": 41,
+      "semantically_equivalent_encodings": 0,
+      "truncated_snapshots_rejected": 7
+    },
+    {
+      "accepted_routes": 49,
+      "actor_updates": 4890,
+      "bit_mutations_rejected": 64,
+      "days": 60,
+      "hash": "ad573d03f5666c18367181749c7a41f7b85674776a2bcf6393288831da437683",
+      "living": 16,
+      "lod_config_changes": 60,
+      "population": 100,
+      "seed": 113,
+      "semantically_equivalent_encodings": 0,
+      "truncated_snapshots_rejected": 7
+    },
+    {
+      "accepted_routes": 50,
+      "actor_updates": 4875,
+      "bit_mutations_rejected": 64,
+      "days": 60,
+      "hash": "3830d807dc2e9b97253d4058ec991d195a173cabe6d248629ece20cb18196a6e",
+      "living": 15,
+      "lod_config_changes": 60,
+      "population": 100,
+      "seed": 12345,
+      "semantically_equivalent_encodings": 0,
+      "truncated_snapshots_rejected": 7
+    }
+  ],
+  "status": "passed"
+}

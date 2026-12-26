@@ -32,3 +32,27 @@ The original ABI probe remains 1 for existing binaries. Version 2 adds six indep
 OriginAIResultV2 is 56 bytes. Six u32 fields give status, day, advanced, pending, living and written, followed by 32 SHA-256 bytes. Status codes match v1. Only use payload fields after success. The hash includes pending days, all minds, recent messages, counters, RNG and sorted commands. Hash input is compact JSON for [2, state, directives]. This layout intentionally differs from model 1. Save and load support both models through the CLI without converting past trajectories.
 
 One work unit is one atomic five-person region-day. Zero budget queues work without running it. Zero additional days drains the queue up to budget. The horizon check includes pending work. Extinction clears unexecutable work. A failed day never commits. A failure after earlier days leaves completed days committed. Rust returns Progress on success. The CLI writes progress to stderr and the snapshot to stdout or the selected file. This budget does not limit explicit save validation, which replays from arrival.
+
+## Version 3 — independent opaque spatial session
+Include `originai_v3.h` (shipped alongside the unchanged v1/v2 header). The v3 interface has new prefixed symbols; legacy `originai_abi_version()` and v2 functions remain unchanged. `originai_v3_version()` returns 3. All mutable world state is behind an exclusive Rust-owned opaque pointer; call create/load with fresh caller-owned handle storage, do not copy or share handles concurrently, close exactly once, and never pass a forged, stale or freed pointer. Outputs are disjoint caller-owned copies; no C++ exception or Rust panic is allowed to cross the C ABI.
+
+* `population`, `entity` and `next_entity_id` in the population snapshot support enumeration via the stable ID interval [1,next_entity_id), including dead and retired tombstones. Names use UTF-8 bytes and an explicit length. `spawn_synthetic` and `retire_synthetic` cannot mutate canonical founder count.
+* `chunk`, `weather`, `destination`, `gather`, `transfer`, health and knowledge queries use signed integer cell/chunk coordinates and copied snapshots. Resource enum order is food, water, wood, stone, fiber, medicine. Health is 0–100; weather temperature is tenths of °C. Invalid indexes fail. No mutable state pointer is exposed.
+* Establish/invite/settlement/deposit/withdraw/propose_structure and LOD configuration expose the bounded model 3 operations. A construction proposal is not an immediate completion or forced citizen compliance. Mutating directives during partial work return BUSY.
+* Advance accepts additional days and a work-unit budget; pass 0 days to drain queued days. An in-progress day is exported separately from the last completed day. Budget exhaustion is success with outstanding work, never a skipped day.
+* Hash is exactly 64 ASCII hexadecimal bytes without a terminator. Save first queries required size via NULL buffer and zero capacity; allocate that length, then save, or receive required length with CAPACITY. Invalid or corrupted save fails closed. Load only accepts schema 3; preserve old handles via their original Load ABI. Pristine canonical v1/v2 arrival can be explicitly migrated using `originai_v3_migrate_arrival` and receipt; it refuses progressed/fixture snapshots without destroying input. All lengths are bounded; no implicit truncation. The Rust file API additionally provides atomic disk save and compatibility routing.
+
+Status | Meaning
+---|---
+0 | OK
+1 | Invalid argument or state
+2 | Internal error trapped at boundary
+3 | Busy (partial work in progress)
+4 | Capacity or arithmetic limit
+5 | No finite valid route
+6 | Insufficient owned or available resource
+7 | Unresolved canonical transition
+8 | Bad save / validation failed
+9 | Explicit migration not applicable
+
+See header for fixed-width struct members and `tests/session_v3.c` for executable host and Android examples. ARM alignment can differ; callers must compile the provided header rather than assume Rust, C++ or platform-specific layouts.

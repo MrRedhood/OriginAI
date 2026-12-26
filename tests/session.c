@@ -55,10 +55,11 @@ static int probe(void) {
     return 0;
 }
 #ifdef __ANDROID__
+int originai_v3_probe(void);
 void ANativeActivity_onCreate(ANativeActivity *activity,void *saved,size_t length) {
     (void)saved;
     (void)length;
-    if(probe()) abort();
+    if(originai_v3_probe() || probe()) abort();
     ANativeActivity_finish(activity);
 }
 #else

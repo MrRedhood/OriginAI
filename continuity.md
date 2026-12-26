@@ -42,3 +42,12 @@ No canonical resolution exists for partial founder losses before Ascension or th
 ## Future work
 
 Follow docs/roadmap.md. Prioritize low-memory ARM hardware validation, variable-size neighborhoods and persistence fault tests before integration.
+
+## v0.3.0 candidate working status
+Baseline 33332c3c215efed0222f1d8139cfbc36bfa2ba86 was verified against hosted CI run 51956773449 and compiled/tested offline before developing the new engine. Main-only policy, private repository, no OriginFall changes. The independent v3 code is spatial, bounded and persistent; existing v1/v2 APIs, deterministic trajectories and CLI remain supported.
+
+Implemented and locally tested model 3: dynamic population with stable tombstones and synthetic-only spawn; bounded deterministic procedural chunks; timed pathing and ownership transactions; location/day weather and hazards; health, injuries and recovery; individual learning and eligible teaching; basic settlement/consent/reserved construction; S0/S1 cognition cadence and focus; resumable actor/day budget; atomic file persistence, validation and pristine arrival migration; opaque v3 C ABI and host consumer; shared-world benchmarks. CI scripts extend the existing native and three-ABI emulator gates. Hosted CI/runtime for the new exact candidate has not yet been observed at the time of writing.
+
+Open limitations: no S2–S4 aggregate simulation, no full v2 C++ utility planner port into v3, no non-lossy migration of progressed v1/v2 worlds to spatial ownership/terrain (legacy models still supported), no full climate or regional political/economic systems, no physical Android 7 or 3 GB measurement, and no reproduction. Full milestone must not be claimed while these or mandatory CI requirements remain outstanding.
+
+Local candidate evidence: 54 Rust tests, rustfmt, strict Clippy, C++20 native ctest, original CLI scenario and cognition checks, exact public symbol table, v1/v2 and v3 compiled C consumers, repeated shared-world benchmarks and extended v3 stress all passed. Full hosted strict leak sanitizer and Android execution are still pending; local ptrace sandbox prevents LeakSanitizer inspection (reported as a failure locally); manually running the instrumented binary with only leak detection disabled passed ASan/UBSan. Hosted CI strict sanitizer is unchanged. See docs/benchmarks/v030-local-shared-world.json and v030-local-stress.json for exact measured data. Canonical seed 41 completes year 32, 7 and 12345 are intentionally refused at partial founder-loss boundary at day 11,679.

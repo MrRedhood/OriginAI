@@ -21,6 +21,8 @@ jobs:
         run: |
           python3 tools/scenarios.py --extended
           python3 tools/behavior.py --extended
+          set -o pipefail
+          cargo run --release --locked --example v3_stress | tee reports/v3-nightly.json
       - name: Native ASan, LSan and UBSan
         run: bash tools/sanitize.sh
       - uses: actions/upload-artifact@v4

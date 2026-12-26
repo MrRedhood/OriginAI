@@ -22,6 +22,8 @@ jobs:
           bash tools/sanitize.sh
           python3 tools/scenarios.py --extended
           python3 tools/behavior.py --extended
+          set -o pipefail
+          cargo run --release --locked --example v3_stress | tee reports/v3-nightly.json
       - name: Android NDK r28c, API 24 and ABI export checks
         run: bash tools/ci-android.sh
       - name: Package and check extracted payload

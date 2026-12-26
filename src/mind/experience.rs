@@ -17,7 +17,7 @@ pub struct Personality {
     pub trust_disposition: u8,
 }
 impl Personality {
-    pub(super) fn seeded(seed: u64, id: u32) -> Self {
+    pub(crate) fn seeded(seed: u64, id: u32) -> Self {
         // Fixed archetype centers, with an independent stream per founder.
         let centers = [
             [95, 81, 54, 53, 54, 80, 86, 40, 85, 80, 51, 57],
@@ -51,7 +51,7 @@ impl Personality {
             trust_disposition,
         }
     }
-    pub(super) fn inputs(&self) -> [u8; 12] {
+    pub(crate) fn inputs(&self) -> [u8; 12] {
         [
             self.curiosity,
             self.courage,
@@ -83,11 +83,11 @@ pub struct Emotions {
     pub confidence: u8,
     pub grief: u8,
 }
-pub(super) fn shift(x: &mut u8, delta: i16) {
+pub(crate) fn shift(x: &mut u8, delta: i16) {
     *x = (i16::from(*x) + delta).clamp(0, 100) as u8;
 }
 impl Emotions {
-    pub(super) fn initial(p: &Personality) -> Self {
+    pub(crate) fn initial(p: &Personality) -> Self {
         Self {
             happiness: 45,
             sadness: 5,
@@ -101,7 +101,7 @@ impl Emotions {
             grief: 0,
         }
     }
-    pub(super) fn inputs(&self) -> [u8; 10] {
+    pub(crate) fn inputs(&self) -> [u8; 10] {
         [
             self.happiness,
             self.sadness,
@@ -115,7 +115,7 @@ impl Emotions {
             self.grief,
         ]
     }
-    pub(super) fn morning(&mut self, p: &Personality, scarce: bool, isolated: bool) {
+    pub(crate) fn morning(&mut self, p: &Personality, scarce: bool, isolated: bool) {
         let base = Self::initial(p).inputs();
         for (v, target) in [
             &mut self.happiness,
@@ -142,7 +142,7 @@ impl Emotions {
             shift(&mut self.loneliness, 2 + i16::from(p.sociability / 25));
         }
     }
-    pub(super) fn react(&mut self, event: Kind, p: &Personality) {
+    pub(crate) fn react(&mut self, event: Kind, p: &Personality) {
         let weight = 2 + i16::from(p.sensitivity / 20);
         match event {
             Kind::Harvest => {
@@ -212,7 +212,7 @@ pub struct History {
     next: u32,
 }
 impl History {
-    pub(super) fn remember(
+    pub(crate) fn remember(
         &mut self,
         owner: u32,
         day: u32,
@@ -263,14 +263,45 @@ impl History {
             occurrences: 1,
         });
     }
-    pub(super) fn decay(&mut self) {
+    pub(crate) fn decay(&mut self) {
         for m in &mut self.entries {
             if !matches!(m.kind, Kind::Loss | Kind::Discovery) {
                 m.confidence = m.confidence.saturating_sub(2);
             }
         }
     }
-    pub(super) fn strength(&self, kind: Kind, place: Option<u8>) -> u8 {
+    /// Structural validation for v3 reuse; does not change legacy memory
+    /// insertion, eviction, serialization or replay semantics.
+    pub(crate) fn valid_for_owner(&self, owner: u32, latest: u32) -> bool {
+        if self.entries.len() > MEMORY_LIMIT || self.next > 10_000_000 {
+            return false;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        self.entries.iter().all(|m| {
+            let serial = m.id as u32;
+            let significance = match m.kind {
+                Kind::Loss => -90,
+                Kind::Warning => -30,
+                Kind::Rejected | Kind::Empty => -18,
+                Kind::Discovery => 60,
+                Kind::Aid => 25,
+                _ => 12,
+            };
+            (m.id >> 32) == u64::from(owner)
+                && serial > 0
+                && serial <= self.next
+                && seen.insert(serial)
+                && m.first <= m.last
+                && m.last <= latest
+                && m.occurrences > 0
+                && m.occurrences <= 10_000_000
+                && m.confidence <= 100
+                && m.significance == significance
+                && m.other != Some(owner)
+        })
+    }
+
+    pub(crate) fn strength(&self, kind: Kind, place: Option<u8>) -> u8 {
         self.entries
             .iter()
             .filter(|m| m.kind == kind && place.is_none_or(|p| p == m.place))

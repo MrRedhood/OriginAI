@@ -20,8 +20,9 @@ for triple in x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
   libs="$out/lib/$abi"
   mkdir -p "$libs"
   cp "target/$triple/release/liboriginai.so" "$libs/"
+  "$bin/llvm-nm" -D --defined-only "$libs/liboriginai.so" | awk '{print $NF}' | LC_ALL=C sort | diff -u tests/exports.txt -
   "$bin/${cc}24-clang" -std=c11 -shared -fPIC -Wall -Wextra -Werror -Wl,-z,defs -Iinclude \
-    -DTEST_ABI="\"$abi\"" tests/session.c -L"$libs" -loriginai -landroid -llog -o "$libs/libprobe.so"
+    -DTEST_ABI="\"$abi\"" tests/session.c tests/session_v3.c -L"$libs" -loriginai -landroid -llog -o "$libs/libprobe.so"
   "$bt/aapt" package -f -M tests/android/AndroidManifest.xml -I "$jar" -F "$out/raw.apk"
   (cd "$out" && zip -q raw.apk "lib/$abi/"*.so)
   "$bt/zipalign" -f 4 "$out/raw.apk" "$out/$abi.apk"

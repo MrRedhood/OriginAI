@@ -1,6 +1,18 @@
-# OriginAI v0.2.0
+# OriginAI v0.3.0 — spatial foundation candidate
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
+
+## Model 3 spatial foundation
+The separate `WorldV3` Rust engine and `include/originai_v3.h` expose dynamic identities, a shared lazy procedural world, movement, owned inventories, weather and injury, individual knowledge and teaching, basic settlement construction, and two working levels of individual simulation. The original model 1/2 engine, CLI, save readers and public C ABI remain available with their historical replay hashes. Model 3 is not an automatic replay conversion of a progressed historical save.
+
+```sh
+cargo test --locked
+cargo build --release --locked --example shared_world
+target/release/examples/shared_world 10000 30 12345
+python3 tools/shared_world_bench.py
+```
+
+The 5-person benchmark is canonical; larger populations are explicitly synthetic and share one world. No births, governments, markets, warfare, cloud model, or full S2–S4 aggregate simulation is included. See the new sections in the architecture, API contract, performance and testing documents before integrating. The version is a candidate until the exact commit passes hosted CI and Android runtime checks. Physical low-end Android validation remains outstanding.
 
 ## Build and run on Linux
 

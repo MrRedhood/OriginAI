@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup component add clippy rustfmt
-      - name: Rust, C++20, ABI, cognition, social behavior, budgets, replay and CLI
+      - name: Rust, C++20, all ABI versions, shared-world population, spatial survival, budgets and replay
         run: bash tools/check.sh
       - name: Native address, leak and undefined behavior checks
         run: bash tools/sanitize.sh

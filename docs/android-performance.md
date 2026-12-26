@@ -48,3 +48,21 @@ Local release build on Linux x86-64. Three fresh processes per size, 120 warm-up
 | 10,000 | 2,000 | 10,500.424 | 15,524 |
 
 This measures a batch of isolated simulations. IDs, food, knowledge and relationships are local to each world. No connected 10,000-person graph or million-person scaling result is implied. Extended checks time 365 days after warm-up. They enforce retained memory and edge limits and flag process RSS growth of 4,096 KiB plus one KiB per actor or more. This regression guard complements native sanitizers.
+
+## Model 3 shared-world local release benchmark (not Android)
+Use `cargo build --release --locked --example shared_world` then `python3 tools/shared_world_bench.py`. The script launches independent fresh processes, each containing one shared world; reports hash, resident high-water mark before/after JSON save/restore, active S0/S1 counts, loaded and modified chunks, pending-day work, elapsed time, throughput, and save size. Seed 12345, 30 days, maximum 1,000 actor/day-boundary units per call. Larger populations start in connected neighboring passable chunks, not independent five-person worlds. The explicit 100,000-person case is a stretch, not asserted as a verified target. S2–S4 are absent, so aggregated population is zero. Host timings include contention and do not estimate Android frame time. Actual measured data follows.
+
+Do not mistake the Android v3 C probe (small workloads) for a 10,000-NPC Android benchmark. API 30 x86-64 emulator runtime and any ARM-translated execution are not physical ARM measurements. Neither establishes the 3 GB or Android 7 target. Direct API 24 runtime remains pending. Historical v0.2 observations above refer only to the previous baseline.
+
+### Local x86-64 candidate, seed 12345, 30 days
+
+| Starting humans | Living | S0 / S1 | Wall seconds | Peak process KiB incl. save/load | Cached / modified chunks | Save bytes |
+|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 5 | 5 / 0 | 0.000047 | 1616 | 1 / 1 | 10715 |
+| 100 | 100 | 100 / 0 | 0.001602 | 2084 | 4 / 4 | 205940 |
+| 1000 | 1000 | 272 / 728 | 0.051852 | 5716 | 32 / 32 | 2068976 |
+| 10000 | 9710 | 272 / 9438 | 0.398711 | 43064 | 128 / 317 | 20996276 |
+
+All four repeated state hashes agree and each saved/restored hash matches; exact metrics, throughput, work counters and 64-character hashes: [local shared world JSON](benchmarks/v030-local-shared-world.json). The 10,000-human case uses 295,427 actor steps; 290 die over 30 days. Streaming state hash and bounded snapshot serialization reduce process peak without changing the state hash or serialized format. Max serialized size 96 MiB; allocation and over-cap writes fail. No claim of 100,000 save support.
+
+[Local stress evidence](benchmarks/v030-local-stress.json) verifies 10,000 per run across two separately executed single worlds with different budgets and eight partial save/reloads; same hash and actor count. Four randomized 100-person 60-day scenarios change focus and route; 256 deliberate bit mutations and 28 truncations were rejected. Long tests completed through day 11,680 on seed 41; seeds 7 and 12345 reached day 11,679 with partial founder loss, so the canon safeguard refused the unresolved boundary. No artificial founder recovery.

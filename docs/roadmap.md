@@ -1,9 +1,12 @@
-# Roadmap after v0.2.0
+# Roadmap from the v0.3.0 spatial foundation
 
-1. Run the probe on physical API 24 and newer ARM devices near 3 GB RAM. Compare the replay vector and profile thermal behavior, process death, peak memory and tail latency.
-2. Replace independent benchmark worlds with one variable-size population. Introduce stable region-qualified identity, bounded neighborhood lookup, migration and fair rationing tests. Preserve both replay formats.
-3. Add persistent procedural chunks and multiple detail levels. Test that resources, knowledge, queued work and social edges survive promotion and demotion.
-4. Measure snapshot load costs. Add checkpoint validation, backup recovery, migration and fault injection before making persistence incremental.
-5. Calibrate emotion, skill saturation, repeated projects and social behavior on diverse scarcity scenarios. Add richer planning only where the observed outcomes warrant it.
+The candidate implements shared-world population, deterministic coarse terrain, bounded movement/ownership, weather, health, knowledge, basic settlement and S0/S1. Status and evidence are in continuity.md; the version is not declared fully verified until its exact current CI/runtime succeeds.
 
-The Year 32 partial-loss rule and founder genetic bottleneck require canon decisions. Romance, consent-based parenthood, pregnancy and childbirth remain separate future work. Keep OriginFall independent until device validation and integration contracts are ready.
+1. Establish physical Android 7/API 24 and 3 GB ARM performance, including process death, save recovery, memory, thermal and latency.
+2. Integrate richer autonomous utility planning and social behavior with the spatial state without removing existing v1/v2 behavior. Improve autonomous settlement founding and decision evaluation. Model 3 basic local decisions do not yet reproduce all C++ model 2 long-horizon outcomes.
+3. Design meaningful S2 settlement, S3 region, S4 planetary aggregate scheduling including resource/population conservation and tested reversible promotion. Do not fabricate people or discard inventories.
+4. Develop an explicit non-lossy migration specification for progressed legacy worlds, including old shared stock, discrete geographic knowledge and relationships. Existing legacy saves continue through their own engine.
+5. Incremental/chunked snapshots and bounded durable event journal; expand regional terrain continuity and transport/logistics.
+6. Expand ecology/settlement production and trade only when the foundational state is verified.
+
+Founder partial-loss and genetic bottleneck remain unresolved canon. No reproduction, governments, taxation, advanced markets, warfare, cloud AI, or OriginFall modifications in this milestone.
