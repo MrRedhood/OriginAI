@@ -17,6 +17,7 @@ v7treatyhash=""
 v8hash=""
 v8agendahash=""
 v8trailhash=""
+v12hash=""
 v11hash=""
 dictionary11hash=""
 v10hash0=""
@@ -49,6 +50,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "INUNDATION_V12_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "V11_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "DICTIONARY11_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "V10_CHECKPOINT_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
@@ -126,6 +128,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current11world=$(sed -n 's/.*V11_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current11world"
     if [[ -n "$v11hash" ]]; then test "$current11world" = "$v11hash"; else v11hash=$current11world; fi
+    current12=$(sed -n 's/.*INUNDATION_V12_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current12"
+    if [[ -n "$v12hash" ]]; then test "$current12" = "$v12hash"; else v12hash=$current12; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

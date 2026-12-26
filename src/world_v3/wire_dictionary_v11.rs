@@ -448,6 +448,7 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("ScienceV8", "research") => 10_000,
         ("EconomyV6", "jobs") => 20_000,
         ("SettlementAutonomyV11", "sites") => 10_000,
+        ("InundationV12", "records") => 10_000,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }

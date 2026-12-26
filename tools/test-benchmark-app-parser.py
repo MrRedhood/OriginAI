@@ -13,13 +13,13 @@ OLD='2'*32
 HASH='a'*64
 PID=1234
 INPUT={
-    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":11,"device":{"api":30},
-    "run_id":NONCE,"status":"passed","save_load_hash_equal":True,"population_initial":1000,
+    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":12,"device":{"api":30},
+    "run_id":NONCE,"status":"passed","save_load_hash_equal":True,"population_initial":1000,"scenario":"synthetic_shared_region",
     "requested_days":2,"population":{"records":1000,"completed_day":2,"pending_days":0,"tiers":[80,192,0,728,0],
     "living_entities":1000,"living_humans":1000},"fictional_disease_stages":[996,4,0,0],
     "requested_record_limit":0,"record_capacity":{"lifetime_limit":100000,"initial_limit":100000,"living_limit":100000,"opted_in":False,"records":1000,"living":1000},"cargo_job_records":0,
     "execution":{"workers":1},"simulation_finished":True,"work_units":4084,"actor_steps":2000,
-    "call_count":1,"save_bytes":343887,"persistence_format":"OAI12D","persistence_format_version":12,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
+    "call_count":1,"save_bytes":343887,"persistence_format":"OAI13D","persistence_format_version":13,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"inundation_record_count":0,"inundation_save_load_equal":True,"coastal_inundation":None,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
     "max_ns":10,"simulation_ns":12,"total_ns":100,"total_cpu_ns":80,"save_total_ns":60,"load_ns":20
 }
 
@@ -33,7 +33,7 @@ def marker(pid=PID,nonce=NONCE,abi='armeabi-v7a',time='00:00:01.002',kind='OK'):
 
 
 def verify(lines):
-    return mod.verify(lines,{"state_hash":HASH,"abi_version":11,"persistence_format":"OAI12D","persistence_format_version":12,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0}},'armeabi-v7a',30,PID,NONCE)
+    return mod.verify(lines,{"state_hash":HASH,"abi_version":12,"persistence_format":"OAI13D","persistence_format_version":13,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"population_initial":1000,"requested_days":2,"scenario":"synthetic_shared_region","inundation_record_count":0},'armeabi-v7a',30,PID,NONCE)
 
 
 class TestParser(unittest.TestCase):
@@ -70,13 +70,13 @@ class TestParser(unittest.TestCase):
             verify([report(),marker(),marker(time='00:00:01.003')])
 
     def test_wrong_abi_version_rejected(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=10)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=11)),marker()])
 
     def test_wrong_capacity_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,requested_record_limit=110000)),marker()])
 
     def test_legacy_format_rejected_for_ci(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI11D",persistence_format_version=11)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI12D",persistence_format_version=12)),marker()])
 
     def test_conflicting_dictionary_metrics_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,raw_payload_bytes=600001)),marker()])
@@ -90,6 +90,21 @@ class TestParser(unittest.TestCase):
 
     def test_lifecycle_conflict_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,settlement_lifecycle={"occupied":9,"vacant":1,"abandoned":0})),marker()])
+
+    def test_inundation_count_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,inundation_record_count=1)),marker()])
+
+    def test_inundation_reload_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,inundation_save_load_equal=False)),marker()])
+
+    def test_coastal_fixture_conservation_and_freshness(self):
+        c={"site":1,"storm_day":20,"severity":3,"affected_days":1,"initial_food":70,"remaining_food":43,
+           "storage_spoiled_total":27,"inundation_food_spoiled_total":10,"food_conserved":True}
+        r=dict(INPUT,population_initial=1,scenario="synthetic_coastal_inundation",requested_days=20,
+               population=dict(INPUT["population"],completed_day=20),inundation_record_count=1,coastal_inundation=c)
+        self.assertEqual(mod.verify([report(r),marker()],r,"armeabi-v7a",30,PID,NONCE),r)
+        bad=dict(r,coastal_inundation=dict(c,remaining_food=42))
+        with self.assertRaises(ValueError): mod.verify([report(bad),marker()],bad,"armeabi-v7a",30,PID,NONCE)
 
     def test_fail_rejected(self):
         with self.assertRaises(ValueError): verify([report(),marker(kind='FAIL')])

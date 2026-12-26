@@ -946,6 +946,7 @@ impl WorldV3 {
     /// no unbounded lot scan, no claims about real-world food safety.
     pub(super) fn economy_settlement_tick_v6(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
         self.condition_tick_v6(id, day);
+        self.inundation_economy_tick_v12(id, day)?;
         self.farm_tick_v6(id, day)?;
         let storage_usable = self.usable_storage_v6(id);
         let Some(e) = &mut self.economy_v6 else {
@@ -1045,6 +1046,110 @@ impl WorldV3 {
         let e = self.economy_v6.as_mut().ok_or(V3Error::BadSave)?;
         let i = GoodV6::PotableWater.index();
         e.used[i] = e.used[i].checked_add(1).ok_or(V3Error::Overflow)?;
+        Ok(())
+    }
+}
+
+// Append to src/world_v3/economy_v6.rs (before tests if necessary).
+impl WorldV3 {
+    pub(super) fn inundation_economy_tick_v12(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
+        let pos = self
+            .settlements
+            .get(&id)
+            .ok_or(V3Error::BadSave)?
+            .position();
+        let severity = self.inundation_level_v12(pos, day);
+        if severity == 0 {
+            return Ok(());
+        }
+        // Same phase may be retried after another operation's capacity error.
+        // A persisted record makes this transaction idempotent for that day.
+        if self
+            .inundation_record_v12(id)
+            .is_some_and(|r| r.last_day == day)
+        {
+            return Ok(());
+        }
+        let e = self.economy_v6.as_ref().ok_or(V3Error::BadSave)?;
+        let stock = self.settlements[&id].stock(Resource::Food);
+        let protected = self.usable_storage_v6(id);
+        let food = inundation_v12::food_loss_v12(stock, severity, protected);
+        let original_crop = e.farms.get(&id).cloned();
+        let crop_loss = original_crop
+            .as_ref()
+            .map_or(0, |p| p.health.min(8 * severity));
+        let crop_failed = original_crop
+            .as_ref()
+            .is_some_and(|p| p.health == crop_loss);
+        let mut structures = e.conditions.get(&id).cloned();
+        let mut wear = 0u16;
+        if let Some(c) = &mut structures {
+            for (building, rate) in [(&mut c.shelter, 5), (&mut c.storage, 4)] {
+                if let Some(b) = building {
+                    let loss = b.durability.min(rate * severity);
+                    b.durability -= loss;
+                    wear += u16::from(loss);
+                }
+            }
+        }
+        let impact = InundationImpactV12 {
+            food_spoiled: food,
+            crop_health_lost: crop_loss,
+            crop_failed,
+            structure_wear: wear,
+        };
+        let record = self.prepare_inundation_record_v12(id, day, severity, impact)?;
+        let food_i = Resource::Food.index();
+        let waste_i = GoodV6::OrganicWaste.index();
+        let stock_after = if food > 0 {
+            let mut store = e.stores.get(&id).cloned().unwrap_or_default();
+            store.spoiled_food = store
+                .spoiled_food
+                .checked_add(u64::from(food))
+                .ok_or(V3Error::Overflow)?;
+            store.quantities[waste_i] = store.quantities[waste_i]
+                .checked_add(food)
+                .ok_or(V3Error::Overflow)?;
+            let raw_spoiled = e.raw_spoiled[food_i]
+                .checked_add(u64::from(food))
+                .ok_or(V3Error::Overflow)?;
+            let waste_created = e.created[waste_i]
+                .checked_add(u64::from(food))
+                .ok_or(V3Error::Overflow)?;
+            self.consumed[food_i]
+                .checked_add(u64::from(food))
+                .ok_or(V3Error::Overflow)?;
+            Some((store, raw_spoiled, waste_created))
+        } else {
+            None
+        };
+        // Check final crop counter before any irreversible mutation.
+        if crop_failed {
+            e.failed_crops.checked_add(1).ok_or(V3Error::Overflow)?;
+        }
+        if let Some((store, raw_spoiled, waste_created)) = stock_after {
+            self.spoil_raw_v6(id, Resource::Food, food)?;
+            let e = self.economy_v6.as_mut().unwrap();
+            e.stores.insert(id, store);
+            e.raw_spoiled[food_i] = raw_spoiled;
+            e.created[waste_i] = waste_created;
+            let mut delta = [0u64; 6];
+            delta[food_i] = u64::from(food);
+            self.record_settlement_consumption_v6(id, day, delta);
+        }
+        if let Some(c) = structures {
+            self.economy_v6.as_mut().unwrap().conditions.insert(id, c);
+        }
+        if let Some(mut p) = original_crop {
+            p.moisture = 100;
+            p.health -= crop_loss;
+            if crop_failed {
+                self.fail_farm_v6(id)?;
+            } else {
+                self.economy_v6.as_mut().unwrap().farms.insert(id, p);
+            }
+        }
+        self.commit_inundation_record_v12(record);
         Ok(())
     }
 }
@@ -1782,5 +1887,178 @@ mod tests {
         assert_eq!(w.sanitation_spent_v9(), 0);
         assert!(!w.sanitation_service_v9(c, w.day));
         assert!(w.valid());
+    }
+    // Append inside existing economy_v6.rs test module to reuse proven actual fixtures.
+    fn coastal_site_v12(actors: u32) -> (WorldV3, u64) {
+        let seed = 7;
+        let chunk = (-12..13)
+            .flat_map(|x| (-12..13).map(move |y| ChunkCoord { x, y }))
+            .find(|c| {
+                terrain_for(seed, *c) == Terrain::Coast
+                    && (1..=20).any(|d| {
+                        inundation_severity_v12(Terrain::Coast, weather_for(seed, *c, d)) > 0
+                    })
+            })
+            .unwrap();
+        let pos = Position {
+            x: chunk.x * CHUNK_SIDE,
+            y: chunk.y * CHUNK_SIDE,
+        };
+        let mut w = WorldV3::synthetic_region_v11(seed, 1).unwrap();
+        let founder = w.spawn_synthetic(SpeciesId::Human, 24, pos).unwrap();
+        let id = w
+            .establish_settlement(founder, "Coastal test settlement")
+            .unwrap();
+        for _ in 1..actors {
+            let actor = w.spawn_synthetic(SpeciesId::Human, 25, pos).unwrap();
+            let _ = w.invite_member(id, actor).unwrap();
+        }
+        (w, id)
+    }
+    #[test]
+    fn inundation_scheduler_conserves_owned_food_and_replays_without_interest() {
+        let (mut w, c) = coastal_site_v12(1);
+        put_raw(&mut w, c, Resource::Food, 70);
+        // This site is empty, not deleted or moved; the unrelated original
+        // synthetic actor stays alive and keeps the shared world progressing.
+        let founder = w.settlement(c).unwrap().members().next().unwrap();
+        w.leave_settlement(founder).unwrap();
+        w.retire_synthetic(founder).unwrap();
+        w.gather(1, Resource::Food, 25).unwrap();
+        w.gather(1, Resource::Water, 25).unwrap();
+        w.enable_v12().unwrap();
+        let pos = w.settlement(c).unwrap().position();
+        let event_day = (1..=250)
+            .find(|d| w.inundation_at_v12(pos, *d).unwrap() > 0)
+            .unwrap();
+        let mut split = w.clone();
+        w.advance(event_day, u32::MAX).unwrap();
+        let mut p = split.advance(event_day, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_json(&split.to_json().unwrap()).unwrap();
+            p = split.advance(0, 137).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), split.hash().unwrap());
+        let record = w.inundation_record_v12(c).unwrap();
+        assert_eq!(record.last_day, event_day);
+        assert_eq!(record.affected_days, 1);
+        // Ordinary food aging might already have consumed stock before the
+        // first inundation; total spoilage is always real and conserved.
+        let spoiled = w.storage_metrics_v6(c).unwrap().2;
+        assert!(record.food_spoiled_total > 0);
+        assert!(record.food_spoiled_total <= spoiled);
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::OrganicWaste.index()] as u64,
+            spoiled
+        );
+        assert_eq!(
+            w.settlement(c).unwrap().stock(Resource::Food) as u64 + spoiled,
+            70
+        );
+        assert!(w.valid());
+        let mut forged = w.clone();
+        forged
+            .inundation_v12
+            .as_mut()
+            .unwrap()
+            .records
+            .get_mut(&c)
+            .unwrap()
+            .food_spoiled_total = spoiled + 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+    }
+    #[test]
+    fn inundation_damages_actual_structure_crop_and_releases_harvest_reservation() {
+        let (mut w, c) = coastal_site_v12(10);
+        let k = StructureKind::BasicShelter;
+        build_fixture(&mut w, c, k);
+        put_raw(&mut w, c, Resource::Food, 2);
+        put_raw(&mut w, c, Resource::Water, 20);
+        let select = w
+            .offer_processing_v6(actor_at(&w, c), c, RecipeV6::SelectSeed, 100)
+            .unwrap();
+        finish(&mut w, select);
+        let plant = w
+            .offer_processing_v6(actor_at(&w, c), c, RecipeV6::PlantCrop, 100)
+            .unwrap();
+        finish(&mut w, plant);
+        // Controlled damaged mature standing plot, with actual sown seed.
+        // No manufactured inventory/recipe/resource is forged.
+        let p = w.economy_v6.as_mut().unwrap().farms.get_mut(&c).unwrap();
+        p.growth = 20;
+        p.health = 1;
+        let job = w
+            .offer_processing_v6(actor_at(&w, c), c, RecipeV6::HarvestCrop, 100)
+            .unwrap();
+        put_raw(&mut w, c, Resource::Food, 20);
+        w.enable_v12().unwrap();
+        let pos = w.settlement(c).unwrap().position();
+        let day = (w.day + 1..=w.day + 250)
+            .find(|d| w.inundation_at_v12(pos, *d).unwrap() > 0)
+            .unwrap();
+        let before = w.condition_v6(c, k).unwrap().clone();
+        let food = w.settlement(c).unwrap().stock(Resource::Food);
+        let waste = w.goods_stock_v6(c).unwrap()[GoodV6::OrganicWaste.index()];
+        let structure_totals = w.structural_totals_v6().unwrap();
+        let fail_count = w.agriculture_totals_v6().unwrap().1;
+        let gathered = w.gathered;
+        // Isolated transaction test: actual forecast day, directly execute its
+        // economy hook without advancing competing worker/ordinary weather.
+        w.inundation_economy_tick_v12(c, day).unwrap();
+        let event = w.inundation_record_v12(c).unwrap().clone();
+        assert!(event.last_impact.crop_failed);
+        assert_eq!(event.last_impact.crop_health_lost, 1);
+        assert!(event.last_impact.structure_wear > 0);
+        assert_eq!(
+            w.condition_v6(c, k).unwrap().durability,
+            before.durability - event.last_impact.structure_wear as u8
+        );
+        assert_eq!(w.condition_v6(c, k).unwrap().material, before.material);
+        assert_eq!(w.structural_totals_v6().unwrap(), structure_totals);
+        assert_eq!(w.agriculture_totals_v6().unwrap().1, fail_count + 1);
+        assert_eq!(
+            w.processing_job_v6(job).unwrap().state,
+            ProcessingStateV6::Cancelled
+        );
+        assert!(w.farm_plot_v6(c).is_none());
+        assert_eq!(w.gathered, gathered);
+        assert_eq!(
+            w.settlement(c).unwrap().stock(Resource::Food),
+            food - event.last_impact.food_spoiled
+        );
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::OrganicWaste.index()],
+            waste + event.last_impact.food_spoiled
+        );
+        let hash = w.hash().unwrap();
+        w.inundation_economy_tick_v12(c, day).unwrap();
+        assert_eq!(w.hash().unwrap(), hash);
+    }
+    #[test]
+    fn flood_terrain_weather_and_legacy_version_remain_explicit() {
+        let (mut w, c) = coastal_site_v12(1);
+        let seed = w.seed;
+        let pos = w.settlement(c).unwrap().position();
+        let day = (1..=365)
+            .find(|d| {
+                inundation_severity_v12(Terrain::Coast, weather_for(seed, pos.chunk(), *d)) > 0
+            })
+            .unwrap();
+        let wx = weather_for(seed, pos.chunk(), day);
+        assert_eq!(inundation_severity_v12(Terrain::Plains, wx), 0);
+        assert_eq!(w.inundation_level_v12(pos, day), 0);
+        assert_eq!(w.inundation_at_v12(pos, day), Err(V3Error::Invalid));
+        let original = w.to_json().unwrap();
+        let original_hash = w.hash().unwrap();
+        let mut old = WorldV3::from_json(&original).unwrap();
+        old.inundation_economy_tick_v12(c, day).unwrap();
+        assert_eq!(old.hash().unwrap(), original_hash);
+        w.enable_v12().unwrap();
+        assert!(w.inundation_at_v12(pos, day).unwrap() > 0);
+        assert_eq!(
+            WorldV3::from_json(&original).unwrap().hash().unwrap(),
+            original_hash
+        );
+        assert_eq!(w.spatial_version(), 12);
     }
 }

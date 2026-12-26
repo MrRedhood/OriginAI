@@ -111,3 +111,6 @@ include/originai_dictionary_v11.h exposes eight new explicitly named functions f
 
 ## ABI11/spatial11 (package v0.12)
 Separate include/originai_v11.h, opaque world11, prior ABI1–10 and format11 spatial10 APIs unchanged. Explicit optional domain state enabled by new constructor/migration; compact magic OAI12D, independent checkpoint-a/b.oai12d. New public settlement autonomy switch/query, lifecycle snapshot with optional dates and counts, stable IDs. Source migration preserves old records and stores only actual observed empty date, no invented prior history. Prior OAI11D remains exclusive spatial10, explicit migration to new state. Four new lifecycle interfaces with checked existing handle ownership, no mutable internal pointer or forced worker/consent. Canonical scenario still exactly five founders.
+
+## ABI12/spatial12 (v0.14)
+See include/originai_v12.h. Separate opaque world12 handle; old ABI and formats still supported. Explicit boundary migration from spatial11 preserves all earlier state; new record ledger starts with no invented historical event. OAI13D compact save format and independent OAI13CK checkpoints. Queries copy severity and actual settlement loss/affected-day records into caller-owned bounded structs; no arbitrary hazard, resource or health setters. Local severity is fictional game balancing, not measured water depth.

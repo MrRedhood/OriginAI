@@ -74,6 +74,7 @@ pub(super) struct HealthInputs {
     pub has_medicine: bool,
     pub water_risk: u8,
     pub disease_illness: u8,
+    pub inundation: u8,
 }
 impl HealthState {
     /// One deterministic health transition per actor/day. Returns new general
@@ -109,6 +110,8 @@ impl HealthState {
             0
         };
         let new_illness = new_illness.saturating_add(i.disease_illness).min(20);
+        let extra_injury = i.inundation.min(3) * if i.sheltered { 1 } else { 3 };
+        let new_injury = new_injury.saturating_add(extra_injury).min(24);
         self.injury = self.injury.saturating_add(new_injury).min(100);
         self.illness = self.illness.saturating_add(new_illness).min(100);
         let treated = i.has_medicine && self.needs_treatment() && i.health > 0;
@@ -199,10 +202,49 @@ mod tests {
             has_medicine: true,
             water_risk: 0,
             disease_illness: 0,
+            inundation: 0,
         });
         assert_eq!(hp, 0);
         assert_eq!(s.last_effects().health_recovered, 0);
         assert_eq!(s.last_effects().hunger_damage, 12);
         assert_eq!(s.last_effects().thirst_damage, 16);
+    }
+    #[test]
+    fn local_inundation_actually_injures_and_shelter_reduces_extra_damage() {
+        let i = HealthInputs {
+            seed: 7,
+            actor: 1,
+            day: 1,
+            health: 100,
+            hunger: 0,
+            thirst: 0,
+            fatigue: 0,
+            skill: 0,
+            terrain: Terrain::Coast,
+            weather: weather_for(7, Position::ORIGIN.chunk(), 1),
+            sheltered: true,
+            has_medicine: false,
+            water_risk: 0,
+            disease_illness: 0,
+            inundation: 0,
+        };
+        let mut a = HealthState::default();
+        let mut b = a.clone();
+        a.update(i);
+        b.update(HealthInputs { inundation: 3, ..i });
+        assert_eq!(a.last_effects().new_injury, 0);
+        assert_eq!(b.last_effects().new_injury, 3);
+        let mut open = HealthState::default();
+        let mut flood = open.clone();
+        open.update(HealthInputs {
+            sheltered: false,
+            ..i
+        });
+        flood.update(HealthInputs {
+            sheltered: false,
+            inundation: 3,
+            ..i
+        });
+        assert!(flood.last_effects().new_injury > open.last_effects().new_injury);
     }
 }

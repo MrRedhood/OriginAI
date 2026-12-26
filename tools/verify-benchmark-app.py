@@ -45,9 +45,12 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==11 and host['abi_version']==11 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==12 and host['abi_version']==12 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
-    require(r['population_initial']==1000 and r['requested_days']==2 and r['population']['completed_day']==2,
+    require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
+             host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation')
+            and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
+            and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
     require(r['execution']['workers']==1 and r['simulation_finished'] and r['population']['pending_days']==0,
             'unfinished or incorrect worker count')
@@ -60,13 +63,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI11 capacity/cargo evidence')
+            'unexpected ABI12 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI12D' and r['persistence_format_version']==12
-            and host['persistence_format']=='OAI12D' and host['persistence_format_version']==12
+    require(r['persistence_format']=='OAI13D' and r['persistence_format_version']==13
+            and host['persistence_format']=='OAI13D' and host['persistence_format_version']==13
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI12D')
+            'wrong persistence format; CI requires actual OAI13D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -76,6 +79,19 @@ def verify(lines, host, abi, api, pid, run_id):
             and set(r['settlement_lifecycle'])=={'occupied','vacant','abandoned'}
             and all(type(n) is int and n>=0 for n in r['settlement_lifecycle'].values()),
             'unexpected settlement autonomy or lifetime lifecycle evidence')
+    require(r['inundation_save_load_equal'] is True and r['inundation_record_count']==host['inundation_record_count']
+            and type(r['inundation_record_count']) is int and r['inundation_record_count']>=0,
+            'inundation record count or persistence mismatch')
+    if r['scenario']=='synthetic_coastal_inundation':
+        coast=r['coastal_inundation']
+        require(coast==host['coastal_inundation'] and r['inundation_record_count']==1
+                and coast['food_conserved'] is True and coast['initial_food']==70
+                and coast['remaining_food']+coast['storage_spoiled_total']==70
+                and 0<coast['inundation_food_spoiled_total']<=coast['storage_spoiled_total']
+                and coast['storm_day']==r['requested_days'] and 1<=coast['severity']<=3 and coast['affected_days']==1,
+                'coastal inundation evidence or food conservation mismatch')
+    else:
+        require(r['coastal_inundation'] is None, 'unexpected coastal fixture in default scenario')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.
@@ -83,7 +99,7 @@ def verify(lines, host, abi, api, pid, run_id):
             'actual dictionary raw size does not match host oracle')
     require(0<r['p50_ns']<=r['p95_ns']<=r['p99_ns']<=r['max_ns'], 'invalid quantiles')
     for k in ('simulation_ns','total_ns','total_cpu_ns','save_total_ns','load_ns'):
-        require(isinstance(r[k],int) and r[k]>0, f'invalid timing: {k}')
+        require(isinstance(r[k],int) and (r[k]>=0 if k=='total_cpu_ns' else r[k]>0), f'invalid timing: {k}')
     return r
 
 

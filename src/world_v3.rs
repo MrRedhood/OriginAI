@@ -59,7 +59,9 @@ pub use footprint_v9::{CompactPreflightV10, CompactPreflightV9, FootprintV10, Fo
 pub use retained_buffers::{BufferUsage, HistoricalBufferUsage, HistoricalReclaimReport};
 mod migration_v10;
 mod migration_v11;
+mod migration_v12;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
+pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -91,7 +93,9 @@ pub use compact_v4::COMPACT_MAGIC_V9;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
-pub use compact_v4::{COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11};
+pub use compact_v4::{
+    COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
+};
 mod spatial_v4;
 pub use spatial_v4::{
     MigrationOffer, MigrationReply, MigrationStatus, MigrationV4, RegionCoord, REGION_CELLS,
@@ -104,7 +108,11 @@ pub use cognition_v4::{
     SpatialGoal, SpatialPlan,
 };
 mod health;
+mod inundation_v12;
 pub use directives::{TravelDecision, TravelReply};
+pub use inundation_v12::{
+    inundation_severity_v12, InundationImpactV12, InundationRecordV12, InundationV12,
+};
 mod migration;
 pub use migration::{migrate_pristine_arrival, MigrationError, MigrationReceipt};
 mod persistence;
@@ -552,6 +560,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     settlement_autonomy_v11: Option<SettlementAutonomyV11>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    inundation_v12: Option<InundationV12>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -692,6 +702,7 @@ impl WorldV3 {
             cargo_v10: None,
             record_budget_v10: None,
             settlement_autonomy_v11: None,
+            inundation_v12: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1138,6 +1149,8 @@ impl WorldV3 {
         let water_risk = self.water_risk_v6(id, day, fresh_raw_water);
         let sheltered = self.sheltered(id);
         let birthday = self.birthday_v5(id, day);
+        let inundation = self.inundation_level_v12(old_position, day);
+        let inundation_active = self.inundation_v12.is_some();
         let e = self.entities.get_mut(&id).ok_or(V3Error::BadSave)?;
         if e.last_update >= day || e.life != Life::Alive {
             return Err(V3Error::BadSave);
@@ -1193,6 +1206,7 @@ impl WorldV3 {
             has_medicine: e.inventory[Resource::Medicine.index()] > 0,
             water_risk,
             disease_illness,
+            inundation,
         });
         if treated {
             let i = Resource::Medicine.index();
@@ -1221,7 +1235,15 @@ impl WorldV3 {
                 e.route.clear();
                 break;
             };
-            let cost = cost.saturating_add(weather_for(self.seed, p.chunk(), day).travel_penalty());
+            let destination_weather = weather_for(self.seed, p.chunk(), day);
+            let flood_penalty = if inundation_active {
+                inundation_severity_v12(terrain_for(self.seed, p.chunk()), destination_weather)
+            } else {
+                0
+            };
+            let cost = cost
+                .saturating_add(destination_weather.travel_penalty())
+                .saturating_add(flood_penalty);
             if cost > allowance || e.health == 0 {
                 break;
             }
@@ -1615,6 +1637,7 @@ impl WorldV3 {
             && self.validate_resilience_v9(latest)
             && self.validate_cargo_v10(latest, &mut inventories)
             && self.validate_settlement_autonomy_v11(latest)
+            && self.validate_inundation_v12(latest)
             && self
                 .transport_v8
                 .as_ref()

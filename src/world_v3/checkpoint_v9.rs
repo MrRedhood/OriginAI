@@ -22,6 +22,7 @@ enum CheckpointCodec {
     Plain10,
     Dictionary11,
     Spatial11Dictionary12,
+    Spatial12Dictionary13,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -53,6 +54,12 @@ const FORMAT12_SPATIAL11: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Spatial11Dictionary12,
     magic: *b"OAI12CK\x01",
     slots: ["checkpoint-a.oai12d", "checkpoint-b.oai12d"],
+};
+const FORMAT13_SPATIAL12: CheckpointFormat = CheckpointFormat {
+    version: 12,
+    codec: CheckpointCodec::Spatial12Dictionary13,
+    magic: *b"OAI13CK\x01",
+    slots: ["checkpoint-a.oai13d", "checkpoint-b.oai13d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -232,6 +239,7 @@ fn read_slot(
         CheckpointCodec::Plain10 => WorldV3::from_compact_v10(&bytes[HEADER..end]),
         CheckpointCodec::Dictionary11 => WorldV3::from_compact_dictionary_v11(&bytes[HEADER..end]),
         CheckpointCodec::Spatial11Dictionary12 => WorldV3::from_compact_v11(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial12Dictionary13 => WorldV3::from_compact_v12(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -358,6 +366,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Plain10 => world.write_compact_v10(&mut sink),
             CheckpointCodec::Dictionary11 => world.write_compact_dictionary_v11(&mut sink),
             CheckpointCodec::Spatial11Dictionary12 => world.write_compact_v11(&mut sink),
+            CheckpointCodec::Spatial12Dictionary13 => world.write_compact_v12(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -454,6 +463,16 @@ impl WorldV3 {
     }
     pub fn load_checkpoint_v11(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT12_SPATIAL11)
+    }
+    pub fn inspect_checkpoint_v12(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT13_SPATIAL12)
+    }
+    pub fn save_checkpoint_v12(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT13_SPATIAL12, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v12(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT13_SPATIAL12)
     }
     fn load_checkpoint_for(
         dir: &Path,
@@ -1032,6 +1051,47 @@ mod spatial11_checkpoint_tests {
                 .hash()
                 .unwrap(),
             old_hash
+        );
+    }
+    // Append within checkpoint_v9.rs existing tests module, reuses its TempDir fixture.
+    // If TempDir::new signature changed, copy exact prior v11 fixture constructor.
+    #[test]
+    fn inundation_spatial12_checkpoint_is_version_isolated_and_recovers_previous() {
+        let d = Temp::new();
+        let old = WorldV3::canonical_v11(7);
+        old.save_checkpoint_v11(&d.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v12(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        let mut w = WorldV3::canonical_v12(7);
+        let h = w.hash().unwrap();
+        w.save_checkpoint_v12(&d.0).unwrap();
+        w.advance(2, 1).unwrap();
+        let s = w.save_checkpoint_v12(&d.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v12(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        std::fs::write(
+            d.0.join(FORMAT13_SPATIAL12.slots[s.slot as usize]),
+            b"damaged",
+        )
+        .unwrap();
+        let (prior, r) = WorldV3::load_checkpoint_v12(&d.0).unwrap();
+        assert!(r.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), h);
+        assert_eq!(
+            WorldV3::load_checkpoint_v11(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old.hash().unwrap()
         );
     }
 }

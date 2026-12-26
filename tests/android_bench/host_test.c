@@ -31,11 +31,19 @@ int main(void){
     assert(autonomy.lifecycle.occupied==autonomy_sliced.lifecycle.occupied&&autonomy.lifecycle.vacant==autonomy_sliced.lifecycle.vacant&&autonomy.lifecycle.abandoned==autonomy_sliced.lifecycle.abandoned);
     Result wrong_autonomy=run(1000,2,4096,12345,0,2,(Observer){0});
     assert(!strcmp(wrong_autonomy.status,"error")&&!wrong_autonomy.initialized);
-    assert(a.version==11&&b.version==11&&founder.version==11&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
-    assert(a.persistence_format==12&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
-    printf("OAI12D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
+    assert(a.version==12&&b.version==12&&founder.version==12&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
+    assert(a.persistence_format==13&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
+    printf("OAI13D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
         a.save_bytes,a.raw_payload_bytes,a.lifecycle.occupied,a.lifecycle.vacant,a.lifecycle.abandoned,
         autonomy.lifecycle.occupied,autonomy.lifecycle.vacant,autonomy.lifecycle.abandoned);
-    printf("ABI11 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
+    Result coast=run(1,1,4096,12345,0,0,(Observer){0});
+    Result coast_sliced=run(1,1,256,12345,0,0,(Observer){0});
+    assert(!strcmp(coast.status,"passed")&&coast.hash_verified&&coast.have_coast_record&&coast.inundation_reload_equal&&coast.inundation_count==1);
+    assert(!strcmp(coast_sliced.status,"passed")&&coast_sliced.hash_verified&&coast_sliced.inundation_reload_equal);
+    assert(!strcmp(coast.hash,coast_sliced.hash)&&same_inundation(&coast.coast_record,&coast_sliced.coast_record));
+    assert(coast.coast_record.food_spoiled_total>0&&coast.coast_food_remaining+coast.coast_total_spoiled==70);
+    printf("Coastal inundation day %u, severity %u, food %" PRIu64 " lost by inundation, stock %u + total spoilage %" PRIu64 " = 70, hash %s.\n",
+        coast.coast_day,coast.coast_severity,coast.coast_record.food_spoiled_total,coast.coast_food_remaining,coast.coast_total_spoiled,coast.hash);
+    printf("ABI12 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
     return 0;
 }

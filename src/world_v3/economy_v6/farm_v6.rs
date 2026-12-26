@@ -144,6 +144,34 @@ impl WorldV3 {
         j.result_units = result;
         Ok(())
     }
+    pub(super) fn fail_farm_v6(&mut self, id: u64) -> Result<(), V3Error> {
+        // Losing a standing crop does not delete any inventory. A previously
+        // reserved harvest has no materials to return; cancel it and release its worker.
+        let pending = self
+            .economy_v6
+            .as_ref()
+            .unwrap()
+            .local
+            .get(&id)
+            .and_then(|ids| {
+                ids.iter().find(|k| {
+                    self.economy_v6.as_ref().unwrap().jobs[k].recipe == RecipeV6::HarvestCrop
+                })
+            })
+            .copied();
+        let e = self.economy_v6.as_mut().unwrap();
+        let failed_crops = e.failed_crops.checked_add(1).ok_or(V3Error::Overflow)?;
+        e.farms.remove(&id);
+        e.failed_crops = failed_crops;
+        if let Some(job) = pending {
+            e.remove_open(job);
+            let j = e.jobs.get_mut(&job).unwrap();
+            j.state = ProcessingStateV6::Cancelled;
+            j.raw = [0; 6];
+            j.goods = [0; GOODS_COUNT];
+        }
+        Ok(())
+    }
     pub(super) fn farm_tick_v6(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
         let Some(mut p) = self.farm_plot_v6(id).cloned() else {
             return Ok(());
@@ -202,30 +230,7 @@ impl WorldV3 {
             }
         }
         if p.health == 0 {
-            // Losing a standing crop does not delete any inventory. A previously
-            // reserved harvest has no materials to return; cancel it and release its worker.
-            let pending = self
-                .economy_v6
-                .as_ref()
-                .unwrap()
-                .local
-                .get(&id)
-                .and_then(|ids| {
-                    ids.iter().find(|k| {
-                        self.economy_v6.as_ref().unwrap().jobs[k].recipe == RecipeV6::HarvestCrop
-                    })
-                })
-                .copied();
-            let e = self.economy_v6.as_mut().unwrap();
-            e.farms.remove(&id);
-            e.failed_crops = e.failed_crops.checked_add(1).ok_or(V3Error::Overflow)?;
-            if let Some(job) = pending {
-                e.remove_open(job);
-                let j = e.jobs.get_mut(&job).unwrap();
-                j.state = ProcessingStateV6::Cancelled;
-                j.raw = [0; 6];
-                j.goods = [0; GOODS_COUNT];
-            }
+            self.fail_farm_v6(id)?;
         } else {
             self.economy_v6.as_mut().unwrap().farms.insert(id, p);
         }

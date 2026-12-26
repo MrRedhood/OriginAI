@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
-    static final int[] POPULATIONS={5,100,1000,10000,100000};
+    static final int[] POPULATIONS={5,100,1000,10000,100000,1};
     static final long SEED=12345;
     static final String TAG="OriginAIBench";
     static native String runNative(int population,int days,int budget,long seed,int recordLimit,int settlementAutonomy,Object callback);
@@ -72,10 +72,10 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));
         scroll.addView(root);setContentView(scroll);
-        text(root,"OriginAI • ABI 11 native benchmark • OAI12D",25);
+        text(root,"OriginAI • ABI 12 native benchmark • OAI13D",25);
         text(root,"Offline engine benchmark only. No rendering or FPS measurement. One worker; deterministic seed 12345. RSS is the app process lifetime high-water mark; restart the app process for a clean comparison.",14);
         text(root,"Shared-world scenario",16);
-        population=new Spinner(this);String[] labels={"5 — canonical founders","100 — synthetic","1,000 — synthetic","10,000 — synthetic","100,000 — stretch (may exhaust RAM)"};
+        population=new Spinner(this);String[] labels={"5 — canonical founders","100 — synthetic","1,000 — synthetic","10,000 — synthetic","100,000 — stretch (may exhaust RAM)","Coastal inundation check — fixed synthetic event"};
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         population.setAdapter(adapter);population.setSelection(2);root.addView(population);
@@ -86,20 +86,28 @@ public final class MainActivity extends Activity {
             public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int pos,long id){
                 if(pos!=4)reserve.setChecked(false);
                 reserve.setEnabled(active==null&&pos==4);
+                if(days!=null)days.setEnabled(active==null&&pos!=5);
+                if(settlementAutonomy!=null){
+                    if(pos==5)settlementAutonomy.setChecked(false);
+                    settlementAutonomy.setEnabled(active==null&&pos!=5);
+                }
             }
             public void onNothingSelected(android.widget.AdapterView<?> parent){reserve.setChecked(false);reserve.setEnabled(false);}
         });
-        text(root,"Persistence: OAI12D compact dictionary (spatial 11)",16);
+        text(root,"Persistence: OAI13D compact dictionary (spatial 12)",16);
         settlementAutonomy=new CheckBox(this);
         settlementAutonomy.setText("Enable autonomous settlement founding and local joining (NPC choices remain independent)");
         root.addView(settlementAutonomy);
         days=number(root,"Simulation days (1–365)","10");budget=number(root,"Work units per call (256–65,536)","4096");
         run=button(root,"Run benchmark",()->{
             try{
-                int p=POPULATIONS[population.getSelectedItemPosition()],d=Integer.parseInt(days.getText().toString()),b=Integer.parseInt(budget.getText().toString());
+                int p=POPULATIONS[population.getSelectedItemPosition()];
+                // The coastal check discovers the fixed seed7 storm day (<=20)
+                // during native initialization rather than taking user days.
+                int d=p==1?1:Integer.parseInt(days.getText().toString()),b=Integer.parseInt(budget.getText().toString());
                 if(d<1||d>365||b<256||b>65536)throw new NumberFormatException();
                 int recordLimit=p==100000&&reserve.isChecked()?110000:0;
-                int autonomy=settlementAutonomy.isChecked()?1:0;
+                int autonomy=p!=1&&settlementAutonomy.isChecked()?1:0;
                 if(p==100000)new AlertDialog.Builder(this).setTitle("Stretch scenario").setMessage("May take a long time or exhaust available memory. The OS may terminate this app. Start with 1,000 or 10,000 on low-memory devices. The optional reserve raises the lifetime record limit only; it does not guarantee a longer successful simulation or save.").setNegativeButton("Cancel",null).setPositiveButton("Continue",(dialog,w)->start(p,d,b,recordLimit,autonomy,false)).show();
                 else start(p,d,b,recordLimit,autonomy,false);
             }catch(NumberFormatException e){status.setText("Enter days 1–365 and work units 256–65,536.");}
@@ -118,7 +126,10 @@ public final class MainActivity extends Activity {
             try{startActivity(Intent.createChooser(send,"Share benchmark JSON"));}catch(android.content.ActivityNotFoundException e){status.setText("No sharing app available; use Copy.");}
         });
         loadPrevious();controls(false);
-        if(getIntent().getBooleanExtra("originai_benchmark_autorun",false))start(1000,2,4096,0,0,true);
+        if(getIntent().getBooleanExtra("originai_benchmark_autorun",false)){
+            if("coastal".equals(getIntent().getStringExtra("originai_benchmark_scenario")))start(1,1,4096,0,0,true);
+            else start(1000,2,4096,0,0,true);
+        }
     }
     private void loadPrevious(){
         try(FileInputStream in=reportFile.openRead()){
@@ -130,7 +141,7 @@ public final class MainActivity extends Activity {
     }
     private void controls(boolean running){
         run.setEnabled(!running&&nativeError==null);cancel.setEnabled(running);
-        population.setEnabled(!running);days.setEnabled(!running);budget.setEnabled(!running);reserve.setEnabled(!running&&population.getSelectedItemPosition()==4);settlementAutonomy.setEnabled(!running);
+        population.setEnabled(!running);days.setEnabled(!running&&population.getSelectedItemPosition()!=5);budget.setEnabled(!running);reserve.setEnabled(!running&&population.getSelectedItemPosition()==4);settlementAutonomy.setEnabled(!running&&population.getSelectedItemPosition()!=5);
         copy.setEnabled(!running&&!lastReport.isEmpty());share.setEnabled(!running&&!lastReport.isEmpty());
         if(running)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -168,7 +179,17 @@ public final class MainActivity extends Activity {
                 Log.i(TAG,"ORIGINAI_BENCHMARK_REPORT "+result.toString());
                 JSONObject pop=result.optJSONObject("population");
                 JSONObject execution=result.optJSONObject("execution");
-                boolean ok="passed".equals(result.optString("status"))&&pop!=null&&pop.optInt("completed_day")==2&&execution!=null&&execution.optInt("workers")==1&&result.optInt("population_initial")==1000&&result.optInt("abi_version")==11&&result.optInt("requested_record_limit",-1)==0&&result.optInt("persistence_format_version")==12&&"OAI12D".equals(result.optString("persistence_format"))&&result.optInt("settlement_autonomy_enabled",-1)==0&&result.optBoolean("lifecycle_save_load_equal")&&result.optBoolean("save_load_hash_equal");
+                boolean scenarioOk=p==1?
+                    "synthetic_coastal_inundation".equals(result.optString("scenario"))&&
+                    result.optInt("population_initial")==1&&result.optInt("inundation_record_count")==1&&
+                    result.optJSONObject("coastal_inundation")!=null&&result.optJSONObject("coastal_inundation").optBoolean("food_conserved"):
+                    result.optInt("population_initial")==1000&&result.optInt("requested_days")==2;
+                boolean ok="passed".equals(result.optString("status"))&&scenarioOk&&pop!=null&&
+                    pop.optInt("completed_day")==result.optInt("requested_days")&&execution!=null&&execution.optInt("workers")==1&&
+                    result.optInt("abi_version")==12&&result.optInt("requested_record_limit",-1)==0&&
+                    result.optInt("persistence_format_version")==13&&"OAI13D".equals(result.optString("persistence_format"))&&
+                    result.optInt("settlement_autonomy_enabled",-1)==0&&result.optBoolean("lifecycle_save_load_equal")&&
+                    result.optBoolean("inundation_save_load_equal")&&result.optBoolean("save_load_hash_equal");
                 Log.i(TAG,(ok?"ORIGINAI_BENCHMARK_OK":"ORIGINAI_BENCHMARK_FAIL")+" run_id="+control.runId+" abi="+result.optString("abi")+" hash="+result.optString("state_hash"));
             }
             final JSONObject finished=result;final String suffix=writeError;

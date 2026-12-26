@@ -97,3 +97,6 @@ Optional, disabled-by-default founding and joining, with actual existing local r
 
 ## v0.13 behavior-preserving memory improvements
 Spatial11/ABI11/OAI12D unchanged. Releases only unused buffer capacity when an actor reaches nonliving state or after validated load, retaining every actual memory, relationship, name, identity, inventory, event and historical value. Allocation-free living index validation checks same ordered IDs and human count. Paired 100k/365 host benchmark retained exact hash and save bytes; historical spare capacity 41,272,063→0, actual live Rust requested bytes down 41.27 MB, process high-water down ~32.1 MiB. CPU tradeoff measured [report](docs/benchmarks/v0130-local-historical-buffer-pair.json); this is not proof of low-end physical phone memory or million-person support.
+
+## v0.14 development candidate — local storm inundation
+Explicit spatial12/ABI12 preserves earlier world domains. Local seeded storm/terrain exposure affects actual health/movement and settlement stocks, crops and structure wear. Food losses become existing organic-waste ledger entries, not disappearing inventory. See [bounded hazard scope](docs/local-inundation.md) and [measured shared-world cases](docs/benchmarks/v0140-local-inundation.json). No hydraulic or physical-device claim.

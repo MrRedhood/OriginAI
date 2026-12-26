@@ -33,6 +33,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/dictionary_v11.c -Ltarget/rele
 LD_LIBRARY_PATH="$PWD/target/release" build/dictionary_v11
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v11.c -Ltarget/release -loriginai -o build/session_v11
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v11
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v12.c -Ltarget/release -loriginai -o build/session_v12
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v12
 python3 tools/test-benchmark-app-parser.py
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
 LD_LIBRARY_PATH="$PWD/target/release" build/benchmark_v4 1000 10 4096 1 | tee reports/v4-native-benchmark.json
@@ -71,3 +73,6 @@ python3 tools/settlement_autonomy_bench.py
 cargo build --release --locked --example historical_memory_world
 target/release/examples/historical_memory_world 1000 30 12345 --reserve --save > reports/v13-memory-smoke.json
 python3 -c 'import json; a=json.load(open("reports/v13-memory-smoke.json")); assert a["save_load_hash_equal"] and not a["historical_spare_bytes"] and not a["allocator_account_errors"]'
+
+cargo build --release --locked --example inundation_world
+python3 tools/inundation_bench.py
