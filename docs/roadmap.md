@@ -28,3 +28,5 @@ Package v0.13: measured non-semantic historical-memory reclaim and allocation-fr
 Package v0.14 adds a bounded local storm inundation slice influencing actual individual survival, crop failure, structure wear and food/waste transactions. It is not a regional hydraulic, flood-defense, evacuation, landslide or full disaster-response system. Next dependent slice: modern spatial headless CLI and voluntary local care; broad systems still require implementation and measurement.
 
 v0.15 adds the real modern headless CLI and regression coverage; no new simulation domain, no claimed completion of integration ABI or all 200 modules.
+
+v0.16 local voluntary adult aid uses real ownership and actual existing treatment, without attempting a full health service, maternal/child care, clinical diagnosis, disease research or unsupported species medicine. Next targeted dependency is optional autonomous initiation of existing reciprocal barter, not a speculative universal market.

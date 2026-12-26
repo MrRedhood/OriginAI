@@ -60,8 +60,10 @@ pub use retained_buffers::{BufferUsage, HistoricalBufferUsage, HistoricalReclaim
 mod migration_v10;
 mod migration_v11;
 mod migration_v12;
+mod migration_v13;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
+pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -95,6 +97,7 @@ pub use compact_v4::{
 };
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
+    COMPACT_MAGIC_V13,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -108,6 +111,10 @@ pub use cognition_v4::{
     SpatialGoal, SpatialPlan,
 };
 mod health;
+mod medical_aid_v13;
+pub use medical_aid_v13::{
+    MedicalAidEventV13, MedicalAidSummaryV13, MedicalAidV13, MedicalDonorV13,
+};
 mod inundation_v12;
 pub use directives::{TravelDecision, TravelReply};
 pub use inundation_v12::{
@@ -562,6 +569,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     inundation_v12: Option<InundationV12>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    medical_aid_v13: Option<MedicalAidV13>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -703,6 +712,7 @@ impl WorldV3 {
             record_budget_v10: None,
             settlement_autonomy_v11: None,
             inundation_v12: None,
+            medical_aid_v13: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1113,16 +1123,20 @@ impl WorldV3 {
                 }
             }
         }
+        let mut aid_candidate = None;
         if !dependent
             && self.entities[&id].medical.needs_treatment()
             && self.entities[&id].inventory(Resource::Medicine) == 0
         {
-            match self.gather_at_day(id, Resource::Medicine, 1, day) {
-                Ok(()) => (),
-                Err(V3Error::Capacity | V3Error::Insufficient) => {
-                    missing.get_or_insert(Resource::Medicine);
+            aid_candidate = self.choose_medical_aid_v13(id, day);
+            if aid_candidate.is_none() {
+                match self.gather_at_day(id, Resource::Medicine, 1, day) {
+                    Ok(()) => (),
+                    Err(V3Error::Capacity | V3Error::Insufficient) => {
+                        missing.get_or_insert(Resource::Medicine);
+                    }
+                    Err(e) => return Err(e),
                 }
-                Err(e) => return Err(e),
             }
         }
         self.prepare_expedition_v8(id, day, missing)?;
@@ -1189,7 +1203,25 @@ impl WorldV3 {
             water_risk,
             potable,
         );
-        let e = self.entities.get_mut(&id).ok_or(V3Error::BadSave)?;
+        // A candidate is only a prospect, not a persistent reservation.
+        // Recheck after other decisions, then commit only if existing treatment
+        // really consumes the unit. No donor resource was moved before here.
+        let prepared_aid = if let Some(donor) = aid_candidate {
+            let p = self.prepare_medical_aid_v13(id, donor, day)?;
+            if p.is_none()
+                && self.entities[&id].medical.needs_treatment()
+                && self.entities[&id].inventory(Resource::Medicine) == 0
+            {
+                match self.gather_at_day(id, Resource::Medicine, 1, day) {
+                    Ok(()) | Err(V3Error::Capacity | V3Error::Insufficient) => (),
+                    Err(e) => return Err(e),
+                }
+            }
+            p
+        } else {
+            None
+        };
+        let e = self.entities.get(&id).ok_or(V3Error::BadSave)?;
         let mut medical = e.medical.clone();
         let (hp, treated) = medical.update(HealthInputs {
             seed: self.seed,
@@ -1203,22 +1235,39 @@ impl WorldV3 {
             terrain: terrain_for(self.seed, old_position.chunk()),
             weather: local_weather,
             sheltered,
-            has_medicine: e.inventory[Resource::Medicine.index()] > 0,
+            has_medicine: e.inventory[Resource::Medicine.index()] > 0 || prepared_aid.is_some(),
             water_risk,
             disease_illness,
             inundation,
         });
-        if treated {
+        let aid_event = if treated {
             let i = Resource::Medicine.index();
-            self.consumed[i] = self.consumed[i].checked_add(1).ok_or(V3Error::Overflow)?;
-            e.inventory[i] -= 1;
-        }
+            let total = self.consumed[i].checked_add(1).ok_or(V3Error::Overflow)?;
+            if let Some(p) = prepared_aid {
+                Some(self.commit_medical_aid_v13(p, total))
+            } else {
+                self.entities
+                    .get_mut(&id)
+                    .expect("validated patient")
+                    .inventory[i] -= 1;
+                self.consumed[i] = total;
+                None
+            }
+        } else {
+            None
+        };
+        let e = self.entities.get_mut(&id).ok_or(V3Error::BadSave)?;
         e.medical = medical;
         if self.cognition_v4 {
             e.mind
                 .react_vitals_v4(id, day, e.medical.last_effects(), sheltered);
         }
         e.health = hp;
+        if let Some(aid) = aid_event {
+            self.social_event_v4(aid.donor, aid.patient, day, SocialOutcome::Aid);
+            self.social_event_v4(aid.patient, aid.donor, day, SocialOutcome::Aid);
+        }
+        let e = self.entities.get_mut(&id).expect("validated patient");
         // Daily movement capacity accounts for health, fatigue, injuries and illness.
         let mut allowance = (12u8.saturating_sub(e.fatigue / 12))
             .min(1 + e.health / 10)
@@ -1638,6 +1687,7 @@ impl WorldV3 {
             && self.validate_cargo_v10(latest, &mut inventories)
             && self.validate_settlement_autonomy_v11(latest)
             && self.validate_inundation_v12(latest)
+            && self.validate_medical_aid_v13(latest)
             && self
                 .transport_v8
                 .as_ref()

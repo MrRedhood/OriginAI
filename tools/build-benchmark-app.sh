@@ -51,6 +51,8 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -Iinclude "$src/host_test.c" -Ltarget/rele
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-test"
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 1000 2 4096 > "$out/host-fixture.json"
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 1 1 4096 > "$out/host-fixture-coastal.json"
+LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 64 1 4096 > "$out/host-fixture-medical.json"
+python3 -m json.tool "$out/host-fixture-medical.json" >/dev/null
 python3 -m json.tool "$out/host-fixture.json" >/dev/null
 python3 -m json.tool "$out/host-fixture-coastal.json" >/dev/null
 (cd "$out" && sha256sum OriginAI-Bench-*.apk host-fixture*.json > SHA256SUMS)

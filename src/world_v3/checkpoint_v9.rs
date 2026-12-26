@@ -23,6 +23,7 @@ enum CheckpointCodec {
     Dictionary11,
     Spatial11Dictionary12,
     Spatial12Dictionary13,
+    Spatial13Dictionary14,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -60,6 +61,12 @@ const FORMAT13_SPATIAL12: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Spatial12Dictionary13,
     magic: *b"OAI13CK\x01",
     slots: ["checkpoint-a.oai13d", "checkpoint-b.oai13d"],
+};
+const FORMAT14_SPATIAL13: CheckpointFormat = CheckpointFormat {
+    version: 13,
+    codec: CheckpointCodec::Spatial13Dictionary14,
+    magic: *b"OAI14CK\x01",
+    slots: ["checkpoint-a.oai14d", "checkpoint-b.oai14d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -240,6 +247,7 @@ fn read_slot(
         CheckpointCodec::Dictionary11 => WorldV3::from_compact_dictionary_v11(&bytes[HEADER..end]),
         CheckpointCodec::Spatial11Dictionary12 => WorldV3::from_compact_v11(&bytes[HEADER..end]),
         CheckpointCodec::Spatial12Dictionary13 => WorldV3::from_compact_v12(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial13Dictionary14 => WorldV3::from_compact_v13(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -367,6 +375,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Dictionary11 => world.write_compact_dictionary_v11(&mut sink),
             CheckpointCodec::Spatial11Dictionary12 => world.write_compact_v11(&mut sink),
             CheckpointCodec::Spatial12Dictionary13 => world.write_compact_v12(&mut sink),
+            CheckpointCodec::Spatial13Dictionary14 => world.write_compact_v13(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -473,6 +482,16 @@ impl WorldV3 {
     }
     pub fn load_checkpoint_v12(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT13_SPATIAL12)
+    }
+    pub fn inspect_checkpoint_v13(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT14_SPATIAL13)
+    }
+    pub fn save_checkpoint_v13(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT14_SPATIAL13, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v13(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT14_SPATIAL13)
     }
     fn load_checkpoint_for(
         dir: &Path,
@@ -1087,6 +1106,46 @@ mod spatial11_checkpoint_tests {
         assert_eq!(prior.hash().unwrap(), h);
         assert_eq!(
             WorldV3::load_checkpoint_v11(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old.hash().unwrap()
+        );
+    }
+    // Insert into last spatial11_checkpoint_tests module (existing Temp helper).
+    #[test]
+    fn medical_aid_checkpoint_v13_recovery_is_separate_from_spatial12() {
+        let d = Temp::new();
+        let old = WorldV3::canonical_v12(7);
+        old.save_checkpoint_v12(&d.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v13(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        let mut w = WorldV3::canonical_v13(7);
+        let h = w.hash().unwrap();
+        w.save_checkpoint_v13(&d.0).unwrap();
+        w.advance(2, 1).unwrap();
+        let s = w.save_checkpoint_v13(&d.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v13(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        std::fs::write(
+            d.0.join(FORMAT14_SPATIAL13.slots[s.slot as usize]),
+            b"damaged",
+        )
+        .unwrap();
+        let (prior, r) = WorldV3::load_checkpoint_v13(&d.0).unwrap();
+        assert!(r.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), h);
+        assert_eq!(
+            WorldV3::load_checkpoint_v12(&d.0)
                 .unwrap()
                 .0
                 .hash()

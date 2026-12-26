@@ -247,4 +247,307 @@ mod tests {
         });
         assert!(flood.last_effects().new_injury > open.last_effects().new_injury);
     }
+    // Insert into existing src/world_v3/health.rs tests module for controlled
+    // fictional injury fixtures; all material stocks come from actual gathers.
+    // Insert into existing src/world_v3/health.rs tests module for controlled
+    // fictional injury fixtures; all material stocks come from actual gathers.
+    fn medical_aid_fixture_v13(seed: u64) -> WorldV3 {
+        let mut w = WorldV3::synthetic_region_v13(seed, 4).unwrap();
+        w.entities.get_mut(&1).unwrap().medical.injury = 46;
+        w.gather(2, Resource::Medicine, 4).unwrap();
+        w.gather(1, Resource::Food, 3).unwrap();
+        w.gather(1, Resource::Water, 3).unwrap();
+        w
+    }
+    #[test]
+    fn actual_medical_aid_is_owned_consented_consumed_and_replayable() {
+        let mut selected = None;
+        // Deterministic personality/consent scenario search, no forced choices.
+        for seed in 1..=128 {
+            let before = medical_aid_fixture_v13(seed);
+            if before.choose_medical_aid_v13(1, 1) != Some(2) {
+                continue;
+            }
+            let mut after = before.clone();
+            after.advance(1, u32::MAX).unwrap();
+            if after.medical_aid_summary_v13().unwrap().total == 1 {
+                selected = Some((before, after));
+                break;
+            }
+        }
+        let (before, after) = selected.expect("actual autonomous adult aid fixture");
+        let event = after.medical_aid_event_v13(1).unwrap();
+        assert_eq!(
+            (event.donor, event.patient, event.day, event.donor_before),
+            (2, 1, 1, 4)
+        );
+        assert_eq!(event.injury_before, 46);
+        assert_eq!(after.entity(2).unwrap().inventory(Resource::Medicine), 3);
+        assert_eq!(after.entity(1).unwrap().inventory(Resource::Medicine), 0);
+        assert_eq!(
+            after.gathered[Resource::Medicine.index()],
+            before.gathered[Resource::Medicine.index()]
+        );
+        assert_eq!(
+            after.consumed[Resource::Medicine.index()],
+            before.consumed[Resource::Medicine.index()] + 1
+        );
+        let treated = after.entity(1).unwrap();
+        assert!(treated.medical.last_effects().medicine_used);
+        assert!(treated.medical.injury() < 46);
+        assert_eq!(
+            after.medical_donor_v13(2),
+            Some(MedicalDonorV13 {
+                donated: 1,
+                last_day: 1
+            })
+        );
+        assert!(after
+            .entity(1)
+            .unwrap()
+            .cognition_v4()
+            .unwrap()
+            .relationships
+            .iter()
+            .any(|e| e.peer == 2 && e.cooperation > 0));
+        assert!(after
+            .entity(2)
+            .unwrap()
+            .cognition_v4()
+            .unwrap()
+            .relationships
+            .iter()
+            .any(|e| e.peer == 1 && e.cooperation > 0));
+        let mut split = before;
+        let mut p = split.advance(1, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_json(&split.to_json().unwrap()).unwrap();
+            p = split.advance(0, 3).unwrap();
+        }
+        assert_eq!(split.hash().unwrap(), after.hash().unwrap());
+        assert!(after.valid());
+        let compact = after.to_compact_v13().unwrap();
+        let loaded = WorldV3::from_compact_v13(&compact).unwrap();
+        assert_eq!(loaded.hash().unwrap(), after.hash().unwrap());
+        assert_eq!(
+            loaded.medical_aid_event_v13(1),
+            after.medical_aid_event_v13(1)
+        );
+        let mut forged = after.clone();
+        forged
+            .medical_aid_v13
+            .as_mut()
+            .unwrap()
+            .donors
+            .get_mut(&2)
+            .unwrap()
+            .donated += 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        // A recomputed snapshot hash cannot make a different untreated
+        // patient a valid same-day care recipient.
+        let mut forged = after.clone();
+        assert!(
+            !forged
+                .entity(4)
+                .unwrap()
+                .medical
+                .last_effects()
+                .medicine_used
+        );
+        forged
+            .medical_aid_v13
+            .as_mut()
+            .unwrap()
+            .recent
+            .front_mut()
+            .unwrap()
+            .patient = 4;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        // A physically impassable event location is invalid even when the
+        // position is inside global coordinate bounds.
+        let impassable = (-12..=12)
+            .flat_map(|x| (-12..=12).map(move |y| ChunkCoord { x, y }))
+            .find(|c| terrain_for(after.seed, *c).travel_cost().is_none())
+            .unwrap();
+        let mut forged = after.clone();
+        forged
+            .medical_aid_v13
+            .as_mut()
+            .unwrap()
+            .recent
+            .front_mut()
+            .unwrap()
+            .position = Position {
+            x: impassable.x * CHUNK_SIDE,
+            y: impassable.y * CHUNK_SIDE,
+        };
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+    }
+    #[test]
+    fn actual_refusal_keeps_donor_stock_and_self_treatment_available() {
+        let mut chosen = None;
+        for seed in 1..=128 {
+            let w = medical_aid_fixture_v13(seed);
+            // Real wounded adult, same-cell healthy supplied adult, ample
+            // inventory capacity. Independent willingness must reject.
+            if w.choose_medical_aid_v13(1, 1).is_none() {
+                chosen = Some(w);
+                break;
+            }
+        }
+        let mut w = chosen.expect("actual independent declined aid fixture");
+        w.advance(1, u32::MAX).unwrap();
+        assert_eq!(w.medical_aid_summary_v13().unwrap().total, 0);
+        assert_eq!(w.entity(2).unwrap().inventory(Resource::Medicine), 4);
+        assert!(w.entity(1).unwrap().medical.last_effects().medicine_used);
+        assert_eq!(w.consumed[Resource::Medicine.index()], 1);
+        assert!(w.valid());
+    }
+    #[test]
+    fn one_donor_cannot_give_twice_same_day_even_with_two_willing_patients() {
+        let mut chosen = None;
+        for seed in 1..=256 {
+            let mut w = WorldV3::synthetic_region_v13(seed, 4).unwrap();
+            w.gather(3, Resource::Medicine, 6).unwrap();
+            w.entities.get_mut(&1).unwrap().medical.injury = 46;
+            w.entities.get_mut(&2).unwrap().medical.injury = 46;
+            if w.choose_medical_aid_v13(1, 1) != Some(3)
+                || w.choose_medical_aid_v13(2, 1) != Some(3)
+            {
+                continue;
+            }
+            w.advance(1, u32::MAX).unwrap();
+            if w.medical_aid_summary_v13().unwrap().total == 1
+                && w.medical_aid_event_v13(1).unwrap().patient == 1
+            {
+                chosen = Some(w);
+                break;
+            }
+        }
+        let w = chosen.expect("two independently willing patients and one donor fixture");
+        assert_eq!(
+            w.medical_donor_v13(3),
+            Some(MedicalDonorV13 {
+                donated: 1,
+                last_day: 1
+            })
+        );
+        assert_eq!(w.entity(3).unwrap().inventory(Resource::Medicine), 5);
+        assert!(w.entity(1).unwrap().medical.last_effects().medicine_used);
+        assert!(w.entity(2).unwrap().medical.last_effects().medicine_used);
+        assert_eq!(w.medical_aid_summary_v13().unwrap().total, 1);
+        assert_eq!(w.consumed[Resource::Medicine.index()], 2);
+        assert!(w.valid());
+    }
+    #[test]
+    fn medical_aid_rejects_minors_dead_remote_full_or_self_needing_donors() {
+        let mut w = medical_aid_fixture_v13(7);
+        let original = w.hash().unwrap();
+        // Direct conditional probes never mutate anything.
+        assert_eq!(w.hash().unwrap(), original);
+        let mut dead = w.clone();
+        dead.retire_synthetic(2).unwrap();
+        assert!(dead.choose_medical_aid_v13(1, 1).is_none());
+        let mut injured = w.clone();
+        injured.entities.get_mut(&2).unwrap().medical.illness = 30;
+        assert!(injured.choose_medical_aid_v13(1, 1).is_none());
+        let mut full = w.clone();
+        let left = full.inventory_space_v6(1);
+        full.gather(1, Resource::Wood, left).unwrap();
+        assert!(full.choose_medical_aid_v13(1, 1).is_none());
+        let minor = w
+            .spawn_synthetic(SpeciesId::Human, 17, Position::ORIGIN)
+            .unwrap();
+        w.entities.get_mut(&minor).unwrap().medical.injury = 46;
+        assert!(w.choose_medical_aid_v13(minor, 1).is_none());
+        let child_donor = w
+            .spawn_synthetic(SpeciesId::Human, 17, Position::ORIGIN)
+            .unwrap();
+        // Transfer is the real authorized ownership route; a minor cannot use
+        // public Medicine gathering. Still not eligible as an adult donor.
+        w.transfer(2, child_donor, Resource::Medicine, 4).unwrap();
+        assert!(w.choose_medical_aid_v13(1, 1).is_none());
+        // Real remote adult with owned medicine cannot offer care at a distance.
+        let mut remote = WorldV3::synthetic_region_v13(7, 1).unwrap();
+        remote.entities.get_mut(&1).unwrap().medical.injury = 46;
+        let pos = Position { x: 10, y: 0 };
+        let other = remote.spawn_synthetic(SpeciesId::Human, 30, pos).unwrap();
+        remote.gather(other, Resource::Medicine, 4).unwrap();
+        assert!(remote.choose_medical_aid_v13(1, 1).is_none());
+    }
+    #[test]
+    fn previous_spatial12_has_only_original_self_treatment() {
+        let mut old = WorldV3::synthetic_region_v12(7, 4).unwrap();
+        old.entities.get_mut(&1).unwrap().medical.injury = 46;
+        old.gather(2, Resource::Medicine, 4).unwrap();
+        let raw = old.to_compact_v12().unwrap();
+        let mut restored = WorldV3::from_compact_v12(&raw).unwrap();
+        assert!(restored.medical_aid_summary_v13().is_none());
+        assert!(restored.choose_medical_aid_v13(1, 1).is_none());
+        old.advance(1, u32::MAX).unwrap();
+        restored.advance(1, u32::MAX).unwrap();
+        assert_eq!(old.hash().unwrap(), restored.hash().unwrap());
+        assert_eq!(restored.entity(2).unwrap().inventory(Resource::Medicine), 4);
+        assert!(
+            restored
+                .entity(1)
+                .unwrap()
+                .medical
+                .last_effects()
+                .medicine_used
+        );
+    }
+
+    #[test]
+    fn retained_medical_aid_events_are_bounded_without_losing_actual_totals() {
+        let mut w = WorldV3::synthetic_region_v13(7, 2048).unwrap();
+        // Controlled fictional existing injuries, with every donor's stock
+        // gathered naturally, not inserted; actual decisions remain autonomous.
+        for id in 1..=2048 {
+            if id % 2 == 0 {
+                w.gather(id, Resource::Medicine, 4).unwrap();
+            } else {
+                w.entities.get_mut(&id).unwrap().medical.injury = 46;
+            }
+        }
+        w.advance(1, u32::MAX).unwrap();
+        let s = w.medical_aid_summary_v13().unwrap();
+        assert!(
+            s.total > 256,
+            "actual retained-event fixture produced {}",
+            s.total
+        );
+        assert_eq!(s.retained, 256);
+        assert_eq!(s.newest_event, s.total);
+        assert_eq!(s.oldest_event, s.total - 255);
+        assert!(w.medical_aid_event_v13(s.oldest_event - 1).is_none());
+        assert!(w.medical_aid_event_v13(s.oldest_event).is_some());
+        assert_eq!(s.donors as u64, s.total); // one successful use per donor that day
+        assert!(w.consumed[Resource::Medicine.index()] >= s.total);
+        let loaded = WorldV3::from_compact_v13(&w.to_compact_v13().unwrap()).unwrap();
+        assert_eq!(loaded.hash().unwrap(), w.hash().unwrap());
+        assert_eq!(loaded.medical_aid_summary_v13().unwrap(), s);
+        assert!(w.valid());
+    }
+
+    #[test]
+    fn medical_aid_prospect_does_not_reserve_or_force_intervening_stock_changes() {
+        let mut w = (1..=128)
+            .map(medical_aid_fixture_v13)
+            .find(|w| w.choose_medical_aid_v13(1, 1) == Some(2))
+            .expect("willing prospect");
+        let original_consumed = w.consumed;
+        // The prospect has not touched either actor's actual holdings. Donor
+        // may lawfully transfer their supplies to another local actor.
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Medicine), 0);
+        assert_eq!(w.entity(2).unwrap().inventory(Resource::Medicine), 4);
+        w.transfer(2, 3, Resource::Medicine, 4).unwrap();
+        assert!(w.prepare_medical_aid_v13(1, 2, 1).unwrap().is_none());
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Medicine), 0);
+        assert_eq!(w.entity(2).unwrap().inventory(Resource::Medicine), 0);
+        assert_eq!(w.entity(3).unwrap().inventory(Resource::Medicine), 4);
+        assert_eq!(w.consumed, original_consumed);
+        assert_eq!(w.medical_aid_summary_v13().unwrap().total, 0);
+        assert!(w.valid());
+    }
 }

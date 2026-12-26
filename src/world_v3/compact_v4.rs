@@ -108,6 +108,7 @@ impl<'a, W: Write> Encoder<'a, W> {
                 || magic == &COMPACT_DICTIONARY_MAGIC_V11
                 || magic == &COMPACT_MAGIC_V11
                 || magic == &COMPACT_MAGIC_V12
+                || magic == &COMPACT_MAGIC_V13
             {
                 2
             } else {
@@ -648,6 +649,7 @@ mod tests {
 pub const COMPACT_DICTIONARY_MAGIC_V11: [u8; 8] = *b"OAI11D\0\x01";
 pub const COMPACT_MAGIC_V11: [u8; 8] = *b"OAI12D\0\x01";
 pub const COMPACT_MAGIC_V12: [u8; 8] = *b"OAI13D\0\x01";
+pub const COMPACT_MAGIC_V13: [u8; 8] = *b"OAI14D\0\x01";
 impl WorldV3 {
     /// Bounded dictionary wire encoding with the existing compressed/raw caps.
     /// Canonical state hash is unchanged; encoder checksum covers dictionary JSON.
@@ -682,6 +684,29 @@ impl WorldV3 {
     }
     pub fn compact_preflight_spatial_v12(&self) -> Result<CompactPreflightV10, V3Error> {
         self.dictionary_preflight_for(12, &COMPACT_MAGIC_V12)
+    }
+    pub fn write_compact_v13(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
+        self.write_dictionary_version(sink, 13, &COMPACT_MAGIC_V13)
+    }
+    pub fn to_compact_v13(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 13 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_v13(&mut bytes).map_err(encode_error)?;
+        Ok(bytes)
+    }
+    pub fn from_compact_v13(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::from_dictionary_version(bytes, 13, &COMPACT_MAGIC_V13)
+    }
+    pub fn save_compact_atomic_v13(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_dictionary_atomic_for(path, 13, &COMPACT_MAGIC_V13)
+    }
+    pub fn load_compact_file_v13(path: &Path) -> io::Result<Self> {
+        Self::load_dictionary_file_for(path, 13, &COMPACT_MAGIC_V13)
+    }
+    pub fn compact_preflight_spatial_v13(&self) -> Result<CompactPreflightV10, V3Error> {
+        self.dictionary_preflight_for(13, &COMPACT_MAGIC_V13)
     }
     fn write_dictionary_version(
         &self,

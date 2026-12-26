@@ -449,6 +449,8 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("EconomyV6", "jobs") => 20_000,
         ("SettlementAutonomyV11", "sites") => 10_000,
         ("InundationV12", "records") => 10_000,
+        ("MedicalAidV13", "donors") => super::MAX_SYNTHETIC_RECORDS_V10,
+        ("MedicalAidV13", "recent") => 256,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }

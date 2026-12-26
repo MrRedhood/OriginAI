@@ -45,10 +45,11 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==12 and host['abi_version']==12 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==13 and host['abi_version']==13 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
-             host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation')
+             host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
+             host['population_initial']==76 and 1<=host['requested_days']<=100 and host['scenario']=='synthetic_medical_aid')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -63,13 +64,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI12 capacity/cargo evidence')
+            'unexpected ABI13 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI13D' and r['persistence_format_version']==13
-            and host['persistence_format']=='OAI13D' and host['persistence_format_version']==13
+    require(r['persistence_format']=='OAI14D' and r['persistence_format_version']==14
+            and host['persistence_format']=='OAI14D' and host['persistence_format_version']==14
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI13D')
+            'wrong persistence format; CI requires actual OAI14D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -92,6 +93,19 @@ def verify(lines, host, abi, api, pid, run_id):
                 'coastal inundation evidence or food conservation mismatch')
     else:
         require(r['coastal_inundation'] is None, 'unexpected coastal fixture in default scenario')
+    require(r['medical_aid_save_load_equal'] is True and r['medical_aid']==host['medical_aid']
+            and all(type(r['medical_aid'][k]) is int and r['medical_aid'][k]>=0 for k in ('total','retained','donors','oldest_event','newest_event')),
+            'medical aid summary or persistence mismatch')
+    if r['scenario']=='synthetic_medical_aid':
+        aid=r['medical_aid_event']
+        require(aid==host['medical_aid_event'] and r['medical_aid']['total']>0 and r['medical_aid']['retained']>0
+                and aid['id']==r['medical_aid']['newest_event'] and aid['day']==r['requested_days']
+                and aid['donor']!=aid['patient'] and aid['medicine_owned_before']>=2
+                and (aid['injury_before']>=24 or aid['illness_before']>=24)
+                and aid['donor_total_aid']>0 and aid['medicine_used']>0,
+                'medical aid event differs from actual host fixture or lacks a real medicine-use record')
+    else:
+        require(r['medical_aid_event'] is None, 'unexpected detailed medical fixture in default/coastal scenario')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

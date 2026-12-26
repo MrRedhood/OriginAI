@@ -143,3 +143,6 @@ v0.13 exact CI all four jobs passed (51998717693): actual ABI11 APKs on API24 x8
 
 ### v0.15 CLI candidate
 Five actual independent process tests passed for spatial domain selection and serialization, bounded work and cursor resume, invalid input protection, old commands and explicit synthetic-only flags. No new world state or ABI changes. Host tests do not imply physical-device performance.
+
+### v0.16 candidate
+Spatial13 actual voluntary local adult assistance, exclusive ABI13/OAI14D with separate checkpoint slots, hardened queue and malformed-save validation, preserved historical domains. Initial local 10k/30 1,003 actual aid events/620 donors, hash 478b16b0fc1997236024a3b01a952d6fc6cbc2a32401a098b96e3046b9259454; 100k/30 15,104 actual events/9337 donors, hash 2cef5cd6136f7e3e4e94aa898a56d872ae18b67b30b0bf0b4aa82c5db1fcdf92. Both exact save/load. Native ABI13 and separate Android harness host actual positive day13 passed. Existing minor mechanisms untouched. Next optional autonomous local reciprocal barter initiation, preserving existing manual exchanges and no market/price claim. Full health/disease, maternal care, multispecies and physical Android remain partial or blocked.

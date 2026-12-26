@@ -103,3 +103,6 @@ Explicit spatial12/ABI12 preserves earlier world domains. Local seeded storm/ter
 
 ## v0.15 development candidate — modern spatial CLI
 The standalone CLI now supports explicit spatial domains 3–12 through bounded create/advance/validate/summary commands, atomic snapshot files, explicit formats and no implicit migration. Previous legacy commands remain compatible. See [headless spatial CLI](docs/headless-spatial-cli.md).
+
+## v0.16 development candidate — voluntary local medical aid
+Explicit spatial13/ABI13 adds a missing autonomous social-care action using the existing fictional Medicine ledger and actual treatment effects. Independent adult consent, genuine owned surplus, same-cell interaction and one donation/day; no forced care, medical formulas for real people, free resources or child mechanism. See [bounded scope](docs/local-medical-aid.md).

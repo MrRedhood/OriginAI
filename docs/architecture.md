@@ -174,3 +174,6 @@ An opt-in new domain extends the existing seeded terrain and weather, not a seco
 
 ### Headless process boundary (package v0.15)
 The CLI is a consumer of the same WorldV3 authority, not a competing simulation. Explicit domain, validated input, bounded calls, documented compact/JSON format and atomic output allow automation without bypassing ownership or simulation work budgets.
+
+### Spatial13 local voluntary care
+The existing actor health phase may consult at most eight same-cell candidates under the existing indexed authority. Independent deterministic votes precede a rechecked owned transfer. Successful transfer is committed only when the existing treatment consumes the unit, and the shared consumption ledger and sparse donor/event totals are updated. No new clinical simulator, no automatic global assignment, and no change to older domains. Recent window 256, exact cumulative totals.

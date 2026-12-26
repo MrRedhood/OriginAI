@@ -18,6 +18,7 @@ v8hash=""
 v8agendahash=""
 v8trailhash=""
 v12hash=""
+v13hash=""
 v11hash=""
 dictionary11hash=""
 v10hash0=""
@@ -36,12 +37,14 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     echo "Running $abi probe"
     device install --abi "$abi" "build/probes/$abi.apk"
     device logcat -c
+    device logcat -b crash -c
     # A headless NativeActivity can finish before its first frame. Wait for
     # the probe's own completion record instead of the ActivityManager draw.
     device shell am start -n org.originai.probe/android.app.NativeActivity
     for i in {1..30}; do
-        device logcat -d -s OriginAI:I > "reports/$abi.txt"
-        if grep -qE 'PASS|FAIL' "reports/$abi.txt"; then break; fi
+        device logcat -d -s OriginAI:I > "reports/$abi-raw.txt"
+        bash tools/filter-native-probe-log.sh "$abi" "reports/$abi-raw.txt" > "reports/$abi.txt"
+        if grep -Fq "PASS abi=$abi " "reports/$abi.txt" || grep -Fq 'FAIL' "reports/$abi.txt"; then break; fi
         sleep 1
     done
     cat "reports/$abi.txt" | tee -a reports/android.txt
@@ -50,6 +53,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "MEDICAL_AID_V13_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "INUNDATION_V12_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "V11_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "DICTIONARY11_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
@@ -131,6 +135,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current12=$(sed -n 's/.*INUNDATION_V12_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current12"
     if [[ -n "$v12hash" ]]; then test "$current12" = "$v12hash"; else v12hash=$current12; fi
+    current13=$(sed -n 's/.*MEDICAL_AID_V13_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current13"
+    if [[ -n "$v13hash" ]]; then test "$current13" = "$v13hash"; else v13hash=$current13; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

@@ -2,8 +2,8 @@
 use originai::{
     world_v3::{
         WorldV3, COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11,
-        COMPACT_MAGIC_V12, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7,
-        COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
+        COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6,
+        COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
     },
     Scenario, World,
 };
@@ -84,6 +84,7 @@ fn canonical(v: u32) -> WorldV3 {
         10 => WorldV3::canonical_v10(7),
         11 => WorldV3::canonical_v11(7),
         12 => WorldV3::canonical_v12(7),
+        13 => WorldV3::canonical_v13(7),
         _ => unreachable!(),
     }
 }
@@ -100,8 +101,9 @@ fn cli_creates_and_validates_each_supported_spatial_domain() {
         COMPACT_MAGIC_V10,
         COMPACT_MAGIC_V11,
         COMPACT_MAGIC_V12,
+        COMPACT_MAGIC_V13,
     ];
-    for version in 3..=12 {
+    for version in 3..=13 {
         let v = version.to_string();
         let p = d.path(&format!("v{version}.snapshot"));
         let format = if version == 3 { "json" } else { "compact" };
