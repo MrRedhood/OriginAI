@@ -394,7 +394,7 @@ impl SpatialIndex {
             .take(8)
             .collect()
     }
-    fn neighbor(&self, p: Position, id: u64) -> Option<u64> {
+    pub(super) fn neighbor(&self, p: Position, id: u64) -> Option<u64> {
         let ids = self.cells.get(&cell_key(p))?;
         ids.range((Excluded(id), Unbounded))
             .next()

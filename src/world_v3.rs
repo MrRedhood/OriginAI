@@ -8,6 +8,11 @@ mod genetics_v5;
 pub use family_v5::CommitmentChoice;
 pub use genetics_v5::HumanGenomeV5;
 mod cargo_v10;
+mod settlement_autonomy_v11;
+pub use settlement_autonomy_v11::{
+    SettlementAutonomyV11, SettlementLifecycleInfoV11, SettlementLifecycleRecordV11,
+    SettlementLifecycleV11,
+};
 mod economy_v6;
 mod governance_v7;
 mod resilience_v9;
@@ -51,6 +56,8 @@ mod checkpoint_v9;
 mod footprint_v9;
 pub use footprint_v9::{CompactPreflightV10, CompactPreflightV9, FootprintV10, FootprintV9};
 mod migration_v10;
+mod migration_v11;
+pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -82,7 +89,7 @@ pub use compact_v4::COMPACT_MAGIC_V9;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
-pub use compact_v4::{COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10};
+pub use compact_v4::{COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11};
 mod spatial_v4;
 pub use spatial_v4::{
     MigrationOffer, MigrationReply, MigrationStatus, MigrationV4, RegionCoord, REGION_CELLS,
@@ -541,6 +548,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     record_budget_v10: Option<RecordBudgetV10>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    settlement_autonomy_v11: Option<SettlementAutonomyV11>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -680,6 +689,7 @@ impl WorldV3 {
             resilience_v9: None,
             cargo_v10: None,
             record_budget_v10: None,
+            settlement_autonomy_v11: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1109,6 +1119,7 @@ impl WorldV3 {
         } else {
             self.v4_resource_recovered(id, day);
             self.discover_settlement_v4(id);
+            self.consider_settlement_autonomy_v11(id, day);
             self.consider_cargo_v10(id, day);
             if !self.cargo_active_v10(id) {
                 self.consider_autonomous_migration_v4(id, day);
@@ -1612,6 +1623,7 @@ impl WorldV3 {
             && self.validate_science_v8(latest, &mut inventories)
             && self.validate_resilience_v9(latest)
             && self.validate_cargo_v10(latest, &mut inventories)
+            && self.validate_settlement_autonomy_v11(latest)
             && self
                 .transport_v8
                 .as_ref()

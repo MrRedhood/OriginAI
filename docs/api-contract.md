@@ -108,3 +108,6 @@ See include/originai_v10.h. Exclusive opaque version10 handle; v1–v9 existing 
 
 ## Additive dictionary persistence format 11
 include/originai_dictionary_v11.h exposes eight new explicitly named functions for format identity, wire raw count, bounded preflight, dictionary save/load and the independent two-generation checkpoint methods. Handles remain ABI10 spatial10; old ordinary OAI10Z methods retain exact behavior. Size-only save streams to discard sink; caller-owned buffers and explicit bounded capacities, short buffer untouched. Checkpoint-a/b.oai11d independent of plain slots; see [format](dictionary-save-format.md).
+
+## ABI11/spatial11 (package v0.12)
+Separate include/originai_v11.h, opaque world11, prior ABI1–10 and format11 spatial10 APIs unchanged. Explicit optional domain state enabled by new constructor/migration; compact magic OAI12D, independent checkpoint-a/b.oai12d. New public settlement autonomy switch/query, lifecycle snapshot with optional dates and counts, stable IDs. Source migration preserves old records and stores only actual observed empty date, no invented prior history. Prior OAI11D remains exclusive spatial10, explicit migration to new state. Four new lifecycle interfaces with checked existing handle ownership, no mutable internal pointer or forced worker/consent. Canonical scenario still exactly five founders.

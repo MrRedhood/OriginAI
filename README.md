@@ -1,4 +1,4 @@
-# OriginAI v0.11.0 — lossless dictionary persistence candidate
+# OriginAI v0.12.0 — voluntary settlement lifecycle candidate
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
 
@@ -91,3 +91,6 @@ One Rust-authoritative offline world supports the progressively verified spatial
 
 ## v0.11 current format-only improvement
 OAI11D is a new optional lossless bounded save container, retaining the exact spatial10 authoritative state and canonical JSON hash. Only typed struct keys have short frozen aliases; ordinary map keys, values, identities, relationships and history untouched. Existing OAI10Z and ABI10 remain usable. Actual 100000-person single shared world/365-day state that exceeded raw save capacity now saved and loaded exactly: wire383935890 vs original575964687 bytes, compact39312653, hash matched. [Format and measured proof](docs/dictionary-save-format.md). Not a million-person or physical Android guarantee; integration not authorized.
+
+## v0.12 spatial11 candidate: autonomous local settlement choice
+Optional, disabled-by-default founding and joining, with actual existing local resource knowledge, owned food/water, terrain/weather, bounded site spacing and personality-based independent choice. A visitor and physically co-located host independently consent to occupied-site membership; real empty membership triggers vacancy, 30 observed days empty marks abandonment. Same historical settlement ID, stock and structures remain and may be reoccupied voluntarily. No forced movement, instant resources, automatic births or erased site. New ABI11 and OAI12D carry spatial11; old OAI11D remains exclusively spatial10. Verified 100/1000/10000 real shared worlds 30/90 days, exact repeats and save/load. [Actual report](docs/benchmarks/v0120-local-settlement-autonomy.json). Broad urban planning/government/economy remain partial.

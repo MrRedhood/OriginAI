@@ -13,13 +13,13 @@ OLD='2'*32
 HASH='a'*64
 PID=1234
 INPUT={
-    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":10,"device":{"api":30},
+    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":11,"device":{"api":30},
     "run_id":NONCE,"status":"passed","save_load_hash_equal":True,"population_initial":1000,
     "requested_days":2,"population":{"records":1000,"completed_day":2,"pending_days":0,"tiers":[80,192,0,728,0],
     "living_entities":1000,"living_humans":1000},"fictional_disease_stages":[996,4,0,0],
     "requested_record_limit":0,"record_capacity":{"lifetime_limit":100000,"initial_limit":100000,"living_limit":100000,"opted_in":False,"records":1000,"living":1000},"cargo_job_records":0,
     "execution":{"workers":1},"simulation_finished":True,"work_units":4084,"actor_steps":2000,
-    "call_count":1,"save_bytes":343887,"persistence_format":"OAI11D","persistence_format_version":11,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"dictionary_preflight":{"result":0,"wire_raw_bytes":600000,"compressed_payload_bytes":343831,"container_bytes":343887},"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
+    "call_count":1,"save_bytes":343887,"persistence_format":"OAI12D","persistence_format_version":12,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
     "max_ns":10,"simulation_ns":12,"total_ns":100,"total_cpu_ns":80,"save_total_ns":60,"load_ns":20
 }
 
@@ -33,7 +33,7 @@ def marker(pid=PID,nonce=NONCE,abi='armeabi-v7a',time='00:00:01.002',kind='OK'):
 
 
 def verify(lines):
-    return mod.verify(lines,{"state_hash":HASH,"abi_version":10,"persistence_format":"OAI11D","persistence_format_version":11,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887},'armeabi-v7a',30,PID,NONCE)
+    return mod.verify(lines,{"state_hash":HASH,"abi_version":11,"persistence_format":"OAI12D","persistence_format_version":12,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0}},'armeabi-v7a',30,PID,NONCE)
 
 
 class TestParser(unittest.TestCase):
@@ -70,21 +70,26 @@ class TestParser(unittest.TestCase):
             verify([report(),marker(),marker(time='00:00:01.003')])
 
     def test_wrong_abi_version_rejected(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=9)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=10)),marker()])
 
     def test_wrong_capacity_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,requested_record_limit=110000)),marker()])
 
     def test_legacy_format_rejected_for_ci(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI10Z",persistence_format_version=10)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI11D",persistence_format_version=11)),marker()])
 
     def test_conflicting_dictionary_metrics_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,raw_payload_bytes=600001)),marker()])
 
     def test_valid_compression_variation_accepted(self):
-        varied=dict(INPUT,save_bytes=343888,compressed_payload_bytes=343832,
-                    dictionary_preflight={"result":0,"wire_raw_bytes":600000,"compressed_payload_bytes":343832,"container_bytes":343888})
+        varied=dict(INPUT,save_bytes=343888,compressed_payload_bytes=343832)
         self.assertEqual(verify([report(varied),marker()]),varied)
+
+    def test_unexpected_settlement_autonomy_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,settlement_autonomy_enabled=1)),marker()])
+
+    def test_lifecycle_conflict_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,settlement_lifecycle={"occupied":9,"vacant":1,"abandoned":0})),marker()])
 
     def test_fail_rejected(self):
         with self.assertRaises(ValueError): verify([report(),marker(kind='FAIL')])

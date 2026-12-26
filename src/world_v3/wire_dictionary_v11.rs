@@ -447,6 +447,7 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("ScienceV8", "expeditions") => 20_000,
         ("ScienceV8", "research") => 10_000,
         ("EconomyV6", "jobs") => 20_000,
+        ("SettlementAutonomyV11", "sites") => 10_000,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }
@@ -865,11 +866,17 @@ impl super::WorldV3 {
     /// Exact encoded dictionary JSON bytes; debug/benchmark only, no mutation.
     /// No retained serialized buffer, no change to canonical state hash.
     pub fn dictionary_raw_bytes_v11(&self) -> Result<u64, super::V3Error> {
-        if self.spatial_version() != 10 {
+        self.dictionary_bytes_for(10)
+    }
+    pub fn dictionary_raw_bytes_spatial_v11(&self) -> Result<u64, super::V3Error> {
+        self.dictionary_bytes_for(11)
+    }
+    fn dictionary_bytes_for(&self, version: u32) -> Result<u64, super::V3Error> {
+        if self.spatial_version() != version {
             return Err(super::V3Error::Invalid);
         }
         let s = super::SnapshotV3Ref {
-            version: 10,
+            version,
             state: self,
             hash: self.hash()?,
         };

@@ -104,7 +104,10 @@ struct Encoder<'a, W: Write> {
 impl<'a, W: Write> Encoder<'a, W> {
     fn new(sink: &'a mut W, magic: &[u8; 8]) -> io::Result<Self> {
         let engine = Engine::new(
-            if magic == &COMPACT_MAGIC_V10 || magic == &COMPACT_DICTIONARY_MAGIC_V11 {
+            if magic == &COMPACT_MAGIC_V10
+                || magic == &COMPACT_DICTIONARY_MAGIC_V11
+                || magic == &COMPACT_MAGIC_V11
+            {
                 2
             } else {
                 0
@@ -642,6 +645,7 @@ mod tests {
 // OAI11D is a persistence container version; it intentionally carries the
 // original spatial-10 authoritative schema and its exact canonical JSON hash.
 pub const COMPACT_DICTIONARY_MAGIC_V11: [u8; 8] = *b"OAI11D\0\x01";
+pub const COMPACT_MAGIC_V11: [u8; 8] = *b"OAI12D\0\x01";
 impl WorldV3 {
     /// Bounded dictionary wire encoding with the existing compressed/raw caps.
     /// Canonical state hash is unchanged; encoder checksum covers dictionary JSON.
@@ -649,18 +653,29 @@ impl WorldV3 {
         &self,
         sink: &mut impl Write,
     ) -> io::Result<CompactMetricsV4> {
-        if self.spatial_version() != 10 {
+        self.write_dictionary_version(sink, 10, &COMPACT_DICTIONARY_MAGIC_V11)
+    }
+    pub fn write_compact_v11(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
+        self.write_dictionary_version(sink, 11, &COMPACT_MAGIC_V11)
+    }
+    fn write_dictionary_version(
+        &self,
+        sink: &mut impl Write,
+        version: u32,
+        magic: &[u8; 8],
+    ) -> io::Result<CompactMetricsV4> {
+        if self.spatial_version() != version {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "dictionary format requires spatial version 10",
+                "dictionary format requires matching spatial version",
             ));
         }
         let snapshot = SnapshotV3Ref {
-            version: 10,
+            version,
             state: self,
             hash: self.hash().map_err(|_| bad())?,
         };
-        let mut enc = Encoder::new(sink, &COMPACT_DICTIONARY_MAGIC_V11)?;
+        let mut enc = Encoder::new(sink, magic)?;
         {
             let mut buffered = BufWriter::with_capacity(BUFFER * 2, &mut enc);
             if let Err(e) =
@@ -684,8 +699,26 @@ impl WorldV3 {
             .map_err(encode_error)?;
         Ok(bytes)
     }
+    pub fn to_compact_v11(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 11 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_v11(&mut bytes).map_err(encode_error)?;
+        Ok(bytes)
+    }
     pub fn from_compact_dictionary_v11(bytes: &[u8]) -> Result<Self, V3Error> {
-        let reader = Decoder::new(bytes, &COMPACT_DICTIONARY_MAGIC_V11).map_err(encode_error)?;
+        Self::from_dictionary_version(bytes, 10, &COMPACT_DICTIONARY_MAGIC_V11)
+    }
+    pub fn from_compact_v11(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::from_dictionary_version(bytes, 11, &COMPACT_MAGIC_V11)
+    }
+    fn from_dictionary_version(
+        bytes: &[u8],
+        version: u32,
+        magic: &[u8; 8],
+    ) -> Result<Self, V3Error> {
+        let reader = Decoder::new(bytes, magic).map_err(encode_error)?;
         let mut buffered = BufReader::with_capacity(BUFFER * 2, reader);
         let snapshot: SnapshotV3 = super::wire_dictionary_v11::read_dictionary_json(&mut buffered)
             .map_err(|e| {
@@ -698,7 +731,7 @@ impl WorldV3 {
         let mut trailing = [0u8; 1];
         if buffered.read(&mut trailing).map_err(encode_error)? != 0
             || !buffered.get_ref().finished
-            || snapshot.version != 10
+            || snapshot.version != version
         {
             return Err(V3Error::BadSave);
         }
@@ -707,13 +740,24 @@ impl WorldV3 {
     /// Atomic single-file replacement; use two-generation checkpoint API for
     /// explicit durability-uncertain reporting and previous-generation recovery.
     pub fn save_compact_dictionary_atomic_v11(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_dictionary_atomic_for(path, 10, &COMPACT_DICTIONARY_MAGIC_V11)
+    }
+    pub fn save_compact_atomic_v11(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_dictionary_atomic_for(path, 11, &COMPACT_MAGIC_V11)
+    }
+    fn save_dictionary_atomic_for(
+        &self,
+        path: &Path,
+        version: u32,
+        magic: &[u8; 8],
+    ) -> io::Result<CompactMetricsV4> {
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let (temp, mut file) = super::persistence::create_temp(dir)?;
         let result = (|| {
-            let m = self.write_compact_dictionary_v11(&mut file)?;
+            let m = self.write_dictionary_version(&mut file, version, magic)?;
             file.sync_all()?;
             drop(file);
             std::fs::rename(&temp, path)?;
@@ -726,6 +770,12 @@ impl WorldV3 {
         result
     }
     pub fn load_compact_dictionary_file_v11(path: &Path) -> io::Result<Self> {
+        Self::load_dictionary_file_for(path, 10, &COMPACT_DICTIONARY_MAGIC_V11)
+    }
+    pub fn load_compact_file_v11(path: &Path) -> io::Result<Self> {
+        Self::load_dictionary_file_for(path, 11, &COMPACT_MAGIC_V11)
+    }
+    fn load_dictionary_file_for(path: &Path, version: u32, magic: &[u8; 8]) -> io::Result<Self> {
         let mut bytes = Vec::new();
         File::open(path)?
             .take(MAX_COMPACT_BYTES_V4 as u64 + 1)
@@ -733,27 +783,39 @@ impl WorldV3 {
         if bytes.len() > MAX_COMPACT_BYTES_V4 {
             return Err(too_large());
         }
-        Self::from_compact_dictionary_v11(&bytes)
+        Self::from_dictionary_version(&bytes, version, magic)
             .map_err(|e| io::Error::other(format!("dictionary snapshot rejected: {e:?}")))
     }
     pub fn dictionary_preflight_v11(&self) -> Result<CompactPreflightV10, V3Error> {
-        if self.spatial_version() != 10 {
+        self.dictionary_preflight_for(10, &COMPACT_DICTIONARY_MAGIC_V11)
+    }
+    pub fn compact_preflight_spatial_v11(&self) -> Result<CompactPreflightV10, V3Error> {
+        self.dictionary_preflight_for(11, &COMPACT_MAGIC_V11)
+    }
+    fn dictionary_preflight_for(
+        &self,
+        version: u32,
+        magic: &[u8; 8],
+    ) -> Result<CompactPreflightV10, V3Error> {
+        if self.spatial_version() != version {
             return Err(V3Error::Invalid);
         }
-        Ok(match self.write_compact_dictionary_v11(&mut io::sink()) {
-            Ok(m) => CompactPreflightV10::Fits(m),
-            Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
-                let msg = e.to_string();
-                if msg.starts_with("compact raw") {
-                    CompactPreflightV10::RawLimit
-                } else if msg.starts_with("compact compressed") {
-                    CompactPreflightV10::CompressedLimit
-                } else {
-                    CompactPreflightV10::OtherLimit
+        Ok(
+            match self.write_dictionary_version(&mut io::sink(), version, magic) {
+                Ok(m) => CompactPreflightV10::Fits(m),
+                Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
+                    let msg = e.to_string();
+                    if msg.starts_with("compact raw") {
+                        CompactPreflightV10::RawLimit
+                    } else if msg.starts_with("compact compressed") {
+                        CompactPreflightV10::CompressedLimit
+                    } else {
+                        CompactPreflightV10::OtherLimit
+                    }
                 }
-            }
-            Err(_) => CompactPreflightV10::EncodingFailure,
-        })
+                Err(_) => CompactPreflightV10::EncodingFailure,
+            },
+        )
     }
 }
 #[cfg(test)]

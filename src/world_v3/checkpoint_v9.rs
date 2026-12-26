@@ -21,6 +21,7 @@ enum CheckpointCodec {
     Plain9,
     Plain10,
     Dictionary11,
+    Spatial11Dictionary12,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -46,6 +47,12 @@ const FORMAT11_DICTIONARY: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Dictionary11,
     magic: *b"OAI11CK\x01",
     slots: ["checkpoint-a.oai11d", "checkpoint-b.oai11d"],
+};
+const FORMAT12_SPATIAL11: CheckpointFormat = CheckpointFormat {
+    version: 11,
+    codec: CheckpointCodec::Spatial11Dictionary12,
+    magic: *b"OAI12CK\x01",
+    slots: ["checkpoint-a.oai12d", "checkpoint-b.oai12d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -224,6 +231,7 @@ fn read_slot(
         CheckpointCodec::Plain9 => WorldV3::from_compact_v9(&bytes[HEADER..end]),
         CheckpointCodec::Plain10 => WorldV3::from_compact_v10(&bytes[HEADER..end]),
         CheckpointCodec::Dictionary11 => WorldV3::from_compact_dictionary_v11(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial11Dictionary12 => WorldV3::from_compact_v11(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -349,6 +357,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Plain9 => world.write_compact_v9(&mut sink),
             CheckpointCodec::Plain10 => world.write_compact_v10(&mut sink),
             CheckpointCodec::Dictionary11 => world.write_compact_dictionary_v11(&mut sink),
+            CheckpointCodec::Spatial11Dictionary12 => world.write_compact_v11(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -435,6 +444,16 @@ impl WorldV3 {
         dir: &Path,
     ) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT11_DICTIONARY)
+    }
+    pub fn inspect_checkpoint_v11(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT12_SPATIAL11)
+    }
+    pub fn save_checkpoint_v11(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT12_SPATIAL11, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v11(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT12_SPATIAL11)
     }
     fn load_checkpoint_for(
         dir: &Path,
@@ -923,6 +942,96 @@ mod dictionary_checkpoint_tests {
                 .hash()
                 .unwrap(),
             second
+        );
+    }
+}
+#[cfg(test)]
+mod spatial11_checkpoint_tests {
+    use super::*;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    struct Temp(PathBuf);
+    impl Temp {
+        fn new() -> Self {
+            loop {
+                let p = std::env::temp_dir().join(format!(
+                    "originai-spatial11-checkpoint-{}-{}",
+                    std::process::id(),
+                    NEXT.fetch_add(1, Ordering::Relaxed)
+                ));
+                match fs::create_dir(&p) {
+                    Ok(()) => return Self(p),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("{e}"),
+                }
+            }
+        }
+    }
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    #[test]
+    fn spatial11_checkpoint_preserves_actual_vacancy_and_recovery_separate_from_old_dictionary() {
+        let d = Temp::new();
+        let old = WorldV3::synthetic_region_v10(7, 5).unwrap();
+        let old_hash = old.hash().unwrap();
+        old.save_checkpoint_dictionary_v11(&d.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v11(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        let mut w = WorldV3::synthetic_region_v11(7, 5).unwrap();
+        let site = w.establish_settlement(1, "Site").unwrap();
+        w.gather(1, Resource::Wood, 8).unwrap();
+        w.deposit(1, site, Resource::Wood, 8).unwrap();
+        w.leave_settlement(1).unwrap();
+        let h = w.hash().unwrap();
+        w.save_checkpoint_v11(&d.0).unwrap();
+        w.advance(3, u32::MAX).unwrap();
+        let h2 = w.hash().unwrap();
+        let s = w.save_checkpoint_v11(&d.0).unwrap();
+        assert_eq!(s.saved.generation, 2);
+        assert_eq!(
+            WorldV3::load_checkpoint_v11(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            h2
+        );
+        assert_eq!(
+            WorldV3::load_checkpoint_dictionary_v11(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old_hash
+        );
+        let path = d.0.join(FORMAT12_SPATIAL11.slots[1]);
+        let mut bytes = fs::read(&path).unwrap();
+        let i = bytes.len() / 2;
+        bytes[i] ^= 1;
+        fs::write(path, bytes).unwrap();
+        let (prior, r) = WorldV3::load_checkpoint_v11(&d.0).unwrap();
+        assert!(r.invalid_peer && r.loaded.generation == 1);
+        assert_eq!(prior.hash().unwrap(), h);
+        assert_eq!(prior.spatial_version(), 11);
+        let l = prior.settlement_lifecycle_v11(site).unwrap();
+        assert_eq!(l.status, SettlementLifecycleV11::Vacant);
+        assert_eq!(l.record.empty_since, Some(0));
+        assert_eq!(prior.settlement(site).unwrap().stock(Resource::Wood), 8);
+        assert_eq!(
+            WorldV3::load_checkpoint_dictionary_v11(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old_hash
         );
     }
 }

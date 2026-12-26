@@ -1,8 +1,7 @@
-/* Standalone Android benchmark. All simulation is through the stable v10 C ABI.
+/* Standalone Android benchmark. All simulation is through the stable v11 C ABI.
  * The same measurement core can be exercised by a host CLI in CI. */
 #define _POSIX_C_SOURCE 200809L
-#include "originai_v10.h"
-#include "originai_dictionary_v11.h"
+#include "originai_v11.h"
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -21,18 +20,17 @@
 #define MAX_CALLS 2000000u
 #define MAX_SAVE (64u * 1024u * 1024u)
 #define REPORT_SIZE 8192u
-#define LEGACY_FORMAT 10u
-#define DICTIONARY_FORMAT ORIGINAI_DICTIONARY_FORMAT_V11
+#define DICTIONARY_FORMAT 12u
 
 typedef bool (*cancel_fn)(void *);
 typedef void (*progress_fn)(void *, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t);
 typedef struct { void *ctx; cancel_fn cancelled; progress_fn progress; } Observer;
 typedef struct {
     const char *status, *stage;
-    uint32_t api_status, version, population, days, budget, save_bytes, requested_record_limit, cargo_jobs, persistence_format;
-    OriginAIDictionaryPreflightV11 preflight;
+    uint32_t api_status, version, population, days, budget, save_bytes, requested_record_limit, cargo_jobs, persistence_format, settlement_autonomy_requested, settlement_autonomy;
+    OriginAISettlementLifecycleCountsV11 lifecycle;
     uint64_t raw_payload_bytes, compressed_payload_bytes;
-    bool preflight_done, payload_metrics;
+    bool payload_metrics, have_lifecycle, have_settlement_autonomy, lifecycle_reload_equal;
     unsigned workers;
     uint64_t seed, init_ns, init_cpu_ns, sim_ns, sim_cpu_ns, save_query_ns,
         save_write_ns, load_ns, close_before_load_ns, work, actor_steps,
@@ -42,11 +40,11 @@ typedef struct {
     bool initialized, sim_started, sim_complete, save_query_done, save_write_done,
         load_done, hash_verified, have_hash, have_population, have_execution,
         have_ecology, have_disease, have_rss_before, have_rss_after, have_capacity, have_cargo_jobs;
-    OriginAIPopulationV10 pop;
-    OriginAIExecutionV10 exec;
+    OriginAIPopulationV11 pop;
+    OriginAIExecutionV11 exec;
     uint32_t ecology_cells;
-    OriginAIDiseasePopulationV10 disease;
-    OriginAIRecordCapacityV10 capacity;
+    OriginAIDiseasePopulationV11 disease;
+    OriginAIRecordCapacityV11 capacity;
     char hash[65];
 } Result;
 
@@ -78,7 +76,8 @@ static uint64_t read_u64le(const uint8_t *p){
     uint64_t v=0;for(unsigned i=0;i<8;i++)v|=(uint64_t)p[i]<<(8*i);return v;
 }
 static bool payload_metrics(const uint8_t *buf,uint32_t n,uint32_t format,uint64_t *raw,uint64_t *compressed){
-    const char *magic=format==DICTIONARY_FORMAT?"OAI11D":"OAI10Z";
+    const char *magic="OAI12D";
+    if(format!=DICTIONARY_FORMAT)return false;
     if(n<=56||memcmp(buf,magic,6)||buf[6]!=0||buf[7]!=1)return false;
     *raw=read_u64le(buf+n-48);*compressed=read_u64le(buf+n-40);
     return *raw>0&&*raw<=UINT64_C(536870912)&&*compressed==(uint64_t)n-56;
@@ -93,27 +92,30 @@ static void seterr(Result *r,const char *stage,uint32_t status) {
 static void setcancel(Result *r,const char *stage) {
     r->status="cancelled";r->stage=stage;
 }
-static void finish_observations(OriginAIWorldV10 *w, Result *r) {
+static void finish_observations(OriginAIWorldV11 *w, Result *r) {
     if (!w) return;
-    r->have_population = originai_v10_population(w,&r->pop)==ORIGINAI_V10_OK;
-    r->have_execution = originai_v10_execution(w,&r->exec)==ORIGINAI_V10_OK;
-    r->have_ecology = originai_v10_ecology_cells(w,&r->ecology_cells)==ORIGINAI_V10_OK;
-    r->have_disease = originai_v10_disease_population(w,&r->disease)==ORIGINAI_V10_OK;
-    r->have_capacity = originai_v10_record_capacity(w,&r->capacity)==ORIGINAI_V10_OK;
-    r->have_cargo_jobs = originai_v10_cargo_count(w,&r->cargo_jobs)==ORIGINAI_V10_OK;
+    r->have_population = originai_v11_population(w,&r->pop)==ORIGINAI_V11_OK;
+    r->have_execution = originai_v11_execution(w,&r->exec)==ORIGINAI_V11_OK;
+    r->have_ecology = originai_v11_ecology_cells(w,&r->ecology_cells)==ORIGINAI_V11_OK;
+    r->have_disease = originai_v11_disease_population(w,&r->disease)==ORIGINAI_V11_OK;
+    r->have_capacity = originai_v11_record_capacity(w,&r->capacity)==ORIGINAI_V11_OK;
+    r->have_cargo_jobs = originai_v11_cargo_count(w,&r->cargo_jobs)==ORIGINAI_V11_OK;
+    r->have_lifecycle = originai_v11_settlement_lifecycle_counts(w,&r->lifecycle)==ORIGINAI_V11_OK;
+    r->have_settlement_autonomy = originai_v11_settlement_autonomy(w,&r->settlement_autonomy)==ORIGINAI_V11_OK;
 }
 
 /* No retained world pointers, global benchmark state or fabricated metrics. */
-static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uint32_t record_limit,uint32_t persistence_format,Observer o) {
+static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uint32_t record_limit,uint32_t settlement_autonomy,Observer o) {
     Result r={0};r.status="error";r.stage="parameters";
     r.population=count;r.days=days;r.budget=budget;r.seed=seed;r.requested_record_limit=record_limit;
-    r.version=originai_v10_version();
-    r.persistence_format=persistence_format;
+    r.version=originai_v11_version();
+    r.persistence_format=DICTIONARY_FORMAT;
+    r.settlement_autonomy_requested=settlement_autonomy;
     r.workers=1;
-    OriginAIWorldV10 *w=NULL,*copy=NULL;
+    OriginAIWorldV11 *w=NULL,*copy=NULL;
     uint8_t *save=NULL, h[64], restored[64];
     uint64_t *times=NULL;
-    OriginAIProgressV10 p={0};
+    OriginAIProgressV11 p={0};
     struct rusage usage;
     const uint64_t total_started=now(CLOCK_MONOTONIC), cpu_started=now(CLOCK_PROCESS_CPUTIME_ID);
     uint64_t sim_started=0,sim_cpu=0,t=0,c=0,report_time=0;
@@ -121,25 +123,25 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     if (getrusage(RUSAGE_SELF,&usage)==0) {
         r.have_rss_before=true;r.rss_before=usage.ru_maxrss;
     }
-    if (!is_population(count)||days<1||days>365||budget<256||budget>65536||r.version!=10||originai_v10_dictionary_format_v11()!=DICTIONARY_FORMAT||
-        (persistence_format!=LEGACY_FORMAT&&persistence_format!=DICTIONARY_FORMAT)||
-        (record_limit&&(count==5||record_limit<=100000||record_limit>ORIGINAI_V10_MAX_SYNTHETIC_RECORDS))) {
+    if (!is_population(count)||days<1||days>365||budget<256||budget>65536||r.version!=11||settlement_autonomy>1||
+        (record_limit&&(count==5||record_limit<=100000||record_limit>ORIGINAI_V11_MAX_SYNTHETIC_RECORDS))) {
         seterr(&r,"parameters",0);goto done;
     }
     times=calloc(MAX_SAMPLES,sizeof(*times));
     if (!times) {seterr(&r,"latency_allocation",0);goto done;}
     if (stopped(o)) {setcancel(&r,"before_create");goto done;}
 #define ABI_TRY(expr,stage_name) do { \
-    uint32_t code=(expr);if(code!=ORIGINAI_V10_OK){seterr(&r,stage_name,code);goto done;} \
+    uint32_t code=(expr);if(code!=ORIGINAI_V11_OK){seterr(&r,stage_name,code);goto done;} \
 } while(0)
     t=now(CLOCK_MONOTONIC);c=now(CLOCK_PROCESS_CPUTIME_ID);
     if(record_limit){
-        ABI_TRY(originai_v10_create_reserved(seed,count,record_limit,&w),"create_reserved");
+        ABI_TRY(originai_v11_create_reserved(seed,count,record_limit,&w),"create_reserved");
     }else{
-        ABI_TRY(originai_v10_create(seed,count==5?ORIGINAI_V10_CANONICAL:ORIGINAI_V10_SYNTHETIC_REGION,count,&w),"create");
+        ABI_TRY(originai_v11_create(seed,count==5?ORIGINAI_V11_CANONICAL:ORIGINAI_V11_SYNTHETIC_REGION,count,&w),"create");
     }
-    ABI_TRY(originai_v10_set_workers(w,1),"set_workers");
-    ABI_TRY(originai_v10_interest(w,1,0,0,32,64,320,720),"configure_interest");
+    ABI_TRY(originai_v11_set_workers(w,1),"set_workers");
+    ABI_TRY(originai_v11_set_settlement_autonomy(w,settlement_autonomy),"settlement_autonomy");
+    ABI_TRY(originai_v11_interest(w,1,0,0,32,64,320,720),"configure_interest");
     r.init_ns=diff(t,now(CLOCK_MONOTONIC));
     r.init_cpu_ns=diff(c,now(CLOCK_PROCESS_CPUTIME_ID));r.initialized=true;
     sim_started=now(CLOCK_MONOTONIC);sim_cpu=now(CLOCK_PROCESS_CPUTIME_ID);r.sim_started=true;
@@ -148,12 +150,12 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
         if(stopped(o)){setcancel(&r,"simulation");goto done;}
         if(r.calls>=MAX_CALLS){seterr(&r,"step_limit",0);goto done;}
         t=now(CLOCK_MONOTONIC);
-        uint32_t code=originai_v10_advance(w,queued,budget,&p);
+        uint32_t code=originai_v11_advance(w,queued,budget,&p);
         uint64_t elapsed=diff(t,now(CLOCK_MONOTONIC));
         r.calls++;
         if(r.samples<MAX_SAMPLES)times[r.samples++]=elapsed;
         if(elapsed>r.max_ns)r.max_ns=elapsed;
-        if(code!=ORIGINAI_V10_OK){seterr(&r,"advance",code);goto done;}
+        if(code!=ORIGINAI_V11_OK){seterr(&r,"advance",code);goto done;}
         queued=0;
         r.work+=p.core.work_used;r.actor_steps+=p.core.actor_steps;
         r.aggregate_work+=p.core.aggregate_work;r.births+=p.births;
@@ -169,7 +171,7 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     r.sim_complete=true;
     r.sim_ns=diff(sim_started,now(CLOCK_MONOTONIC));r.sim_cpu_ns=diff(sim_cpu,now(CLOCK_PROCESS_CPUTIME_ID));
     finish_observations(w,&r);
-    if(!r.have_population||!r.have_execution||!r.have_ecology||!r.have_disease||!r.have_capacity||!r.have_cargo_jobs){
+    if(!r.have_population||!r.have_execution||!r.have_ecology||!r.have_disease||!r.have_capacity||!r.have_cargo_jobs||!r.have_lifecycle||!r.have_settlement_autonomy){
         seterr(&r,"summary",0);goto done;
     }
     if(r.exec.workers!=1||r.pop.pending_days||
@@ -183,30 +185,17 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
         if(tiers!=r.pop.living_entities||disease!=r.pop.living_humans||
            r.capacity.total_records!=r.pop.total_records||r.capacity.living!=r.pop.living_entities||
            r.capacity.initial_limit!=100000||r.capacity.living_limit!=100000||
-           r.capacity.lifetime_limit!=(record_limit?record_limit:100000)||r.capacity.opted_in!=(record_limit!=0)){
+           r.capacity.lifetime_limit!=(record_limit?record_limit:100000)||r.capacity.opted_in!=(record_limit!=0)||r.settlement_autonomy!=settlement_autonomy){
             seterr(&r,"population_reconciliation",0);goto done;
         }
     }
     if(stopped(o)){setcancel(&r,"before_hash");goto done;}
-    ABI_TRY(originai_v10_hash(w,h),"state_hash");
+    ABI_TRY(originai_v11_hash(w,h),"state_hash");
     if(!valid_hash(h)){seterr(&r,"invalid_hash",0);goto done;}
     memcpy(r.hash,h,64);r.hash[64]='\0';r.have_hash=true;
     if(stopped(o)){setcancel(&r,"before_save");goto done;}
     t=now(CLOCK_MONOTONIC);
-    if(persistence_format==DICTIONARY_FORMAT){
-        /* Preflight streams the real encoded payload and provides exact counts
-         * without constructing expanded canonical JSON or allocating a save. */
-        ABI_TRY(originai_v10_dictionary_preflight_v11(w,&r.preflight),"dictionary_preflight");
-        r.preflight_done=true;
-        r.save_query_ns=diff(t,now(CLOCK_MONOTONIC));
-        if(r.preflight.result!=0){seterr(&r,"dictionary_preflight_limit",r.preflight.result==4?ORIGINAI_V10_BAD_SAVE:ORIGINAI_V10_CAPACITY);goto done;}
-        if(r.preflight.container_bytes>MAX_SAVE||r.preflight.container_bytes>UINT32_MAX){
-            seterr(&r,"save_capacity",ORIGINAI_V10_CAPACITY);goto done;
-        }
-        r.save_bytes=(uint32_t)r.preflight.container_bytes;
-    }else{
-        ABI_TRY(originai_v10_save(w,ORIGINAI_V10_COMPACT,NULL,0,&r.save_bytes),"save_size");
-    }
+    ABI_TRY(originai_v11_save(w,ORIGINAI_V11_COMPACT,NULL,0,&r.save_bytes),"save_size");
     r.save_query_ns=diff(t,now(CLOCK_MONOTONIC));r.save_query_done=true;
     if(!r.save_bytes||r.save_bytes>MAX_SAVE){seterr(&r,"save_capacity",0);goto done;}
     if(stopped(o)){setcancel(&r,"before_save_write");goto done;}
@@ -214,16 +203,10 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     if(!save){seterr(&r,"save_allocation",0);goto done;}
     t=now(CLOCK_MONOTONIC);
     uint32_t expected_size=r.save_bytes;
-    if(persistence_format==DICTIONARY_FORMAT){
-        ABI_TRY(originai_v10_dictionary_save_v11(w,save,expected_size,&r.save_bytes),"dictionary_save");
-    }else{
-        ABI_TRY(originai_v10_save(w,ORIGINAI_V10_COMPACT,save,expected_size,&r.save_bytes),"save_write");
-    }
+    ABI_TRY(originai_v11_save(w,ORIGINAI_V11_COMPACT,save,expected_size,&r.save_bytes),"save_write");
     if(r.save_bytes!=expected_size||
-       !payload_metrics(save,r.save_bytes,persistence_format,&r.raw_payload_bytes,&r.compressed_payload_bytes)||
-       (persistence_format==DICTIONARY_FORMAT&&
-        (r.raw_payload_bytes!=r.preflight.raw_bytes||r.compressed_payload_bytes!=r.preflight.compressed_bytes))){
-        seterr(&r,"invalid_save_metrics",ORIGINAI_V10_BAD_SAVE);goto done;
+       !payload_metrics(save,r.save_bytes,DICTIONARY_FORMAT,&r.raw_payload_bytes,&r.compressed_payload_bytes)){
+        seterr(&r,"invalid_save_metrics",ORIGINAI_V11_BAD_SAVE);goto done;
     }
     r.payload_metrics=true;
     r.save_write_ns=diff(t,now(CLOCK_MONOTONIC));r.save_write_done=true;
@@ -232,21 +215,28 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
        simulation memory on a constrained device. Keep only its checked hash. */
     t=now(CLOCK_MONOTONIC);
     {
-        uint32_t code=originai_v10_close(w);
+        uint32_t code=originai_v11_close(w);
         w=NULL; /* exclusive handle may never be closed twice */
-        if(code!=ORIGINAI_V10_OK){seterr(&r,"close_before_load",code);goto done;}
+        if(code!=ORIGINAI_V11_OK){seterr(&r,"close_before_load",code);goto done;}
     }
     r.close_before_load_ns=diff(t,now(CLOCK_MONOTONIC));
     t=now(CLOCK_MONOTONIC);
-    if(persistence_format==DICTIONARY_FORMAT){
-        ABI_TRY(originai_v10_dictionary_load_v11(save,r.save_bytes,&copy),"dictionary_load");
-    }else{
-        ABI_TRY(originai_v10_load(save,r.save_bytes,&copy),"load");
-    }
+    ABI_TRY(originai_v11_load(save,r.save_bytes,&copy),"load");
     r.load_ns=diff(t,now(CLOCK_MONOTONIC));r.load_done=true;
     if(stopped(o)){setcancel(&r,"before_reload_hash");goto done;}
-    ABI_TRY(originai_v10_hash(copy,restored),"reload_hash");
+    ABI_TRY(originai_v11_hash(copy,restored),"reload_hash");
     if(!valid_hash(restored)||memcmp(h,restored,64)!=0){seterr(&r,"save_load_hash_mismatch",0);goto done;}
+    {
+        OriginAISettlementLifecycleCountsV11 reloaded={0};
+        uint32_t enabled=0;
+        ABI_TRY(originai_v11_settlement_lifecycle_counts(copy,&reloaded),"reload_lifecycle");
+        ABI_TRY(originai_v11_settlement_autonomy(copy,&enabled),"reload_autonomy");
+        if(reloaded.occupied!=r.lifecycle.occupied||reloaded.vacant!=r.lifecycle.vacant||
+           reloaded.abandoned!=r.lifecycle.abandoned||enabled!=r.settlement_autonomy){
+            seterr(&r,"reload_lifecycle_mismatch",ORIGINAI_V11_BAD_SAVE);goto done;
+        }
+        r.lifecycle_reload_equal=true;
+    }
     r.hash_verified=true;r.status=r.pop.completed_day==days?"passed":"game_over";r.stage="finished";
  done:
     if(r.sim_started&&!r.sim_complete){
@@ -255,8 +245,8 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
            but it never claims that the state is a completed benchmark. */
         finish_observations(w,&r);
     }
-    if(copy){uint32_t e=originai_v10_close(copy);if(e&&r.hash_verified)seterr(&r,"close_reloaded",e);}
-    if(w){uint32_t e=originai_v10_close(w);if(e&&!strcmp(r.status,"passed"))seterr(&r,"close_world",e);}
+    if(copy){uint32_t e=originai_v11_close(copy);if(e&&r.hash_verified)seterr(&r,"close_reloaded",e);}
+    if(w){uint32_t e=originai_v11_close(w);if(e&&!strcmp(r.status,"passed"))seterr(&r,"close_world",e);}
     free(save);
     if(times&&r.samples){
         qsort(times,(size_t)r.samples,sizeof(*times),cmp_ns);
@@ -282,7 +272,7 @@ static void render(Result r,char out[REPORT_SIZE]) {
     char vals[28][32], hash[68];
     if(r.have_hash)snprintf(hash,sizeof(hash),"\"%s\"",r.hash);
     else strcpy(hash,"null");
-    char population[512],execution[256],disease[160],capacity[256],preflight[256];
+    char population[512],execution[256],disease[160],capacity[256],lifecycle[256];
     if(r.have_population)snprintf(population,sizeof(population),
         "{\"records\":%u,\"living_entities\":%u,\"living_humans\":%u,\"completed_day\":%u,\"pending_days\":%u,\"game_over\":%s,\"tiers\":[%u,%u,%u,%u,%u]}",
         r.pop.total_records,r.pop.living_entities,r.pop.living_humans,r.pop.completed_day,r.pop.pending_days,r.pop.game_over?"true":"false",
@@ -299,12 +289,10 @@ static void render(Result r,char out[REPORT_SIZE]) {
         r.capacity.total_records,r.capacity.living,r.capacity.ready_births,r.capacity.initial_limit,r.capacity.living_limit,
         r.capacity.lifetime_limit,r.capacity.opted_in?"true":"false");
     else strcpy(capacity,"null");
-    if(r.preflight_done)snprintf(preflight,sizeof(preflight),
-        "{\"result\":%u,\"wire_raw_bytes\":%s,\"compressed_payload_bytes\":%s,\"container_bytes\":%s}",
-        r.preflight.result,optional_u64(vals[18],r.preflight.result==0,r.preflight.raw_bytes),
-        optional_u64(vals[19],r.preflight.result==0,r.preflight.compressed_bytes),
-        optional_u64(vals[20],r.preflight.result==0,r.preflight.container_bytes));
-    else strcpy(preflight,"null");
+    if(r.have_lifecycle)snprintf(lifecycle,sizeof(lifecycle),
+        "{\"occupied\":%u,\"vacant\":%u,\"abandoned\":%u}",
+        r.lifecycle.occupied,r.lifecycle.vacant,r.lifecycle.abandoned);
+    else strcpy(lifecycle,"null");
     int n=snprintf(out,REPORT_SIZE,
         "{\"schema\":\"originai.android.benchmark.v1\",\"abi_version\":%u,\"abi\":\"%s\",\"status\":\"%s\",\"stage\":\"%s\",\"api_status\":%u,"
         "\"scenario\":\"%s\",\"population_initial\":%u,\"requested_days\":%u,\"work_budget\":%u,\"workers_requested\":%u,\"seed\":%"PRIu64","
@@ -314,7 +302,7 @@ static void render(Result r,char out[REPORT_SIZE]) {
         "\"work_units\":%"PRIu64",\"actor_steps\":%"PRIu64",\"aggregate_work\":%"PRIu64",\"births\":%"PRIu64","
         "\"peak_rss_before_kib\":%s,\"peak_rss_kib\":%s,\"rss_scope\":\"process_lifetime_high_water\",\"cpu_scope\":\"process_all_threads\","
         "\"save_bytes\":%s,\"save_size_query_ns\":%s,\"save_write_ns\":%s,\"save_total_ns\":%s,\"close_before_load_ns\":%s,\"load_ns\":%s,"
-        "\"persistence_format\":\"%s\",\"persistence_format_version\":%u,\"raw_payload_kind\":\"%s\",\"raw_payload_bytes\":%s,\"compressed_payload_bytes\":%s,\"dictionary_wire_raw_bytes\":%s,\"canonical_json_raw_bytes\":%s,\"dictionary_preflight\":%s,"
+        "\"persistence_format\":\"%s\",\"persistence_format_version\":%u,\"raw_payload_kind\":\"%s\",\"raw_payload_bytes\":%s,\"compressed_payload_bytes\":%s,\"dictionary_wire_raw_bytes\":%s,\"canonical_json_raw_bytes\":null,\"settlement_autonomy_requested\":%u,\"settlement_autonomy_enabled\":%s,\"settlement_lifecycle\":%s,\"lifecycle_save_load_equal\":%s,"
         "\"state_hash\":%s,\"save_load_hash_equal\":%s,\"population\":%s,\"execution\":%s,\"ecology_cells\":%s,\"fictional_disease_stages\":%s,"
         "\"requested_record_limit\":%u,\"record_capacity\":%s,\"cargo_job_records\":%s,\"total_ns\":%"PRIu64",\"total_cpu_ns\":%"PRIu64",\"engine_only_not_rendering\":true}",
         r.version,TEST_ABI,r.status,r.stage,r.api_status,r.population==5?"canonical_five":"synthetic_shared_region",
@@ -327,11 +315,11 @@ static void render(Result r,char out[REPORT_SIZE]) {
         optional_long(vals[8],r.have_rss_before,r.rss_before),optional_long(vals[9],r.have_rss_after,r.rss_after),
         optional_u64(vals[10],r.save_query_done,r.save_bytes),optional_u64(vals[11],r.save_query_done,r.save_query_ns),optional_u64(vals[12],r.save_write_done,r.save_write_ns),
         optional_u64(vals[13],r.save_query_done&&r.save_write_done,r.save_query_ns+r.save_write_ns),optional_u64(vals[14],r.load_done,r.close_before_load_ns),optional_u64(vals[15],r.load_done,r.load_ns),
-        r.persistence_format==DICTIONARY_FORMAT?"OAI11D":r.persistence_format==LEGACY_FORMAT?"OAI10Z":"invalid",
-        r.persistence_format,r.persistence_format==DICTIONARY_FORMAT?"dictionary_json":r.persistence_format==LEGACY_FORMAT?"canonical_json":"invalid",
+        "OAI12D",r.persistence_format,"dictionary_json",
         optional_u64(vals[21],r.payload_metrics,r.raw_payload_bytes),optional_u64(vals[22],r.payload_metrics,r.compressed_payload_bytes),
-        optional_u64(vals[23],r.payload_metrics&&r.persistence_format==DICTIONARY_FORMAT,r.raw_payload_bytes),
-        optional_u64(vals[24],r.payload_metrics&&r.persistence_format==LEGACY_FORMAT,r.raw_payload_bytes),preflight,
+        optional_u64(vals[23],r.payload_metrics,r.raw_payload_bytes),
+        r.settlement_autonomy_requested,optional_u64(vals[24],r.have_settlement_autonomy,r.settlement_autonomy),lifecycle,
+        r.lifecycle_reload_equal?"true":r.load_done?"false":"null",
         hash,r.hash_verified?"true":r.load_done?"false":"null",population,execution,optional_u64(vals[16],r.have_ecology,r.ecology_cells),disease,r.requested_record_limit,capacity,optional_u64(vals[17],r.have_cargo_jobs,r.cargo_jobs),r.total_ns,r.total_cpu_ns);
     if(n<0||(size_t)n>=REPORT_SIZE)strcpy(out,"{\"schema\":\"originai.android.benchmark.v1\",\"status\":\"error\",\"stage\":\"report_overflow\"}");
 }
@@ -351,7 +339,7 @@ static void jprogress(void *ctx,uint32_t completed,uint32_t pending,uint32_t in_
 }
 /* No native handle reaches Java; one exclusive world lives within this call. */
 JNIEXPORT jstring JNICALL Java_org_originai_benchmark_MainActivity_runNative(
-    JNIEnv *env,jclass cls,jint population,jint days,jint budget,jlong seed,jint record_limit,jint persistence_format,jobject callback) {
+    JNIEnv *env,jclass cls,jint population,jint days,jint budget,jlong seed,jint record_limit,jint settlement_autonomy,jobject callback) {
     (void)cls;
     if(!callback)return NULL;
     jclass k=(*env)->GetObjectClass(env,callback);
@@ -360,7 +348,7 @@ JNIEXPORT jstring JNICALL Java_org_originai_benchmark_MainActivity_runNative(
     if(j.cancel)j.progress=(*env)->GetMethodID(env,k,"onProgress","(IIIJJ)V");
     (*env)->DeleteLocalRef(env,k);
     if(!j.cancel||!j.progress||(*env)->ExceptionCheck(env))return NULL;
-    Result r=run((uint32_t)population,(uint32_t)days,(uint32_t)budget,(uint64_t)seed,(uint32_t)record_limit,(uint32_t)persistence_format,(Observer){&j,jcancel,jprogress});
+    Result r=run((uint32_t)population,(uint32_t)days,(uint32_t)budget,(uint64_t)seed,(uint32_t)record_limit,(uint32_t)settlement_autonomy,(Observer){&j,jcancel,jprogress});
     if((*env)->ExceptionCheck(env))return NULL;
     char report[REPORT_SIZE];render(r,report);
     return (*env)->NewStringUTF(env,report);
@@ -368,11 +356,11 @@ JNIEXPORT jstring JNICALL Java_org_originai_benchmark_MainActivity_runNative(
 #else
 /* The host fixture uses exactly the same core and JSON writer, not a mock. */
 int main(int argc,char **argv) {
-    if(argc!=4&&argc!=5&&argc!=6){fprintf(stderr,"usage: %s POPULATION DAYS BUDGET [RECORD_LIMIT] [FORMAT_10_OR_11]\n",argv[0]);return 2;}
+    if(argc!=4&&argc!=5&&argc!=6){fprintf(stderr,"usage: %s POPULATION DAYS BUDGET [RECORD_LIMIT] [SETTLEMENT_AUTONOMY_0_OR_1]\n",argv[0]);return 2;}
     uint32_t population=(uint32_t)strtoul(argv[1],NULL,10),days=(uint32_t)strtoul(argv[2],NULL,10),budget=(uint32_t)strtoul(argv[3],NULL,10);
     uint32_t record_limit=argc>=5?(uint32_t)strtoul(argv[4],NULL,10):0;
-    uint32_t persistence_format=argc==6?(uint32_t)strtoul(argv[5],NULL,10):DICTIONARY_FORMAT;
-    Result r=run(population,days,budget,12345,record_limit,persistence_format,(Observer){0});
+    uint32_t settlement_autonomy=argc==6?(uint32_t)strtoul(argv[5],NULL,10):0;
+    Result r=run(population,days,budget,12345,record_limit,settlement_autonomy,(Observer){0});
     char report[REPORT_SIZE];render(r,report);puts(report);
     return strcmp(r.status,"passed")?1:0;
 }

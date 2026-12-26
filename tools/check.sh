@@ -31,6 +31,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v10.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v10
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/dictionary_v11.c -Ltarget/release -loriginai -o build/dictionary_v11
 LD_LIBRARY_PATH="$PWD/target/release" build/dictionary_v11
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v11.c -Ltarget/release -loriginai -o build/session_v11
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v11
 python3 tools/test-benchmark-app-parser.py
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
 LD_LIBRARY_PATH="$PWD/target/release" build/benchmark_v4 1000 10 4096 1 | tee reports/v4-native-benchmark.json
@@ -64,3 +66,5 @@ python3 tools/cargo_bench.py
 cargo build --release --locked --example resilience_dictionary_v11
 target/release/examples/resilience_dictionary_v11 1000 30 12345 > reports/v11-dictionary-smoke.json
 python3 -c 'import json; d=json.load(open("reports/v11-dictionary-smoke.json")); assert d["save_load_hash_equal"] and d["completed_day"]==30 and d["dictionary_wire_raw_bytes"]<d["serialized_footprint"]["base"]["full_snapshot_json_bytes"]'
+cargo build --release --locked --example settlement_autonomy_world
+python3 tools/settlement_autonomy_bench.py

@@ -2,7 +2,7 @@
 //! All stock reservations live in Rust; no actor is forced to work.
 use super::*;
 
-const MAX_SETTLEMENTS: usize = 10_000;
+pub(super) const MAX_SETTLEMENTS: usize = 10_000;
 const BASE_STORAGE: u32 = 100;
 const BUILT_STORAGE: u32 = 500;
 
@@ -125,6 +125,15 @@ impl WorldV3 {
     /// consents by definition; no other actor is enrolled automatically.
     pub fn establish_settlement(&mut self, actor: u64, name: &str) -> Result<u64, V3Error> {
         self.ensure_boundary()?;
+        self.establish_settlement_at_v11(actor, name, self.day, false)
+    }
+    pub(super) fn establish_settlement_at_v11(
+        &mut self,
+        actor: u64,
+        name: &str,
+        day: u32,
+        autonomous: bool,
+    ) -> Result<u64, V3Error> {
         let e = self.entities.get(&actor).ok_or(V3Error::Invalid)?;
         if e.life != Life::Alive
             || e.species != SpeciesId::Human
@@ -163,6 +172,7 @@ impl WorldV3 {
         self.spatial_index.add_settlement(id, pos);
         self.memberships.insert(actor, id);
         self.next_settlement_id = next;
+        self.record_settlement_founded_v11(id, day, autonomous);
         Ok(id)
     }
 
@@ -174,6 +184,8 @@ impl WorldV3 {
             .members
             .insert(child);
         self.memberships.insert(child, settlement);
+        let day = self.cursor.as_ref().map_or(self.day, |c| c.day);
+        self.record_settlement_occupied_v11(settlement, day);
     }
     /// A migrant already consented to relocation and is admitted to an open
     /// settlement only after physically arriving; no remote membership transfer.
@@ -192,6 +204,8 @@ impl WorldV3 {
             .members
             .insert(actor);
         self.memberships.insert(actor, settlement);
+        let day = self.cursor.as_ref().map_or(self.day, |c| c.day);
+        self.record_settlement_occupied_v11(settlement, day);
         Ok(())
     }
     /// Offer membership. The actor can refuse based on current well-being and a
@@ -199,6 +213,14 @@ impl WorldV3 {
     /// An ordinary refusal is Ok(false), not an API error, and changes no state.
     pub fn invite_member(&mut self, settlement: u64, actor: u64) -> Result<bool, V3Error> {
         self.ensure_boundary()?;
+        self.invite_member_at_v11(settlement, actor, self.day)
+    }
+    pub(super) fn invite_member_at_v11(
+        &mut self,
+        settlement: u64,
+        actor: u64,
+        day: u32,
+    ) -> Result<bool, V3Error> {
         let e = self.entities.get(&actor).ok_or(V3Error::Invalid)?;
         let s = self.settlements.get(&settlement).ok_or(V3Error::Invalid)?;
         if e.life != Life::Alive
@@ -220,6 +242,7 @@ impl WorldV3 {
             .members
             .insert(actor);
         self.memberships.insert(actor, settlement);
+        self.record_settlement_occupied_v11(settlement, day);
         Ok(true)
     }
 
@@ -252,6 +275,9 @@ impl WorldV3 {
             self.council_departure_v7(actor, id, day);
             if let Some(s) = self.settlements.get_mut(&id) {
                 s.members.remove(&actor);
+                if s.members.is_empty() {
+                    self.record_settlement_vacant_v11(id, day);
+                }
             }
         }
     }

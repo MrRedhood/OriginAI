@@ -450,6 +450,7 @@ impl WorldV3 {
                     self.sanitation_settlement_tick_v9(id, day)?;
                     self.council_settlement_tick_v7(id, day);
                     self.diplomacy_settlement_tick_v7(id, day);
+                    self.settlement_lifecycle_tick_v11(id, day);
                     let settlement = &self.settlements[&id];
                     let pos = settlement.position();
                     let stock = [

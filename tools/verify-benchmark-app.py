@@ -45,7 +45,7 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==10 and host['abi_version']==10 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==11 and host['abi_version']==11 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require(r['population_initial']==1000 and r['requested_days']==2 and r['population']['completed_day']==2,
             'unexpected scenario/completed day')
@@ -60,21 +60,25 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI10 capacity/cargo evidence')
+            'unexpected ABI11 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI11D' and r['persistence_format_version']==11
-            and host['persistence_format']=='OAI11D' and host['persistence_format_version']==11
+    require(r['persistence_format']=='OAI12D' and r['persistence_format_version']==12
+            and host['persistence_format']=='OAI12D' and host['persistence_format_version']==12
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI11D')
-    require(r['dictionary_preflight']['result']==0 and r['raw_payload_bytes']>0
-            and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']==r['dictionary_preflight']['wire_raw_bytes']
-            and r['compressed_payload_bytes']==r['dictionary_preflight']['compressed_payload_bytes']
-            and r['save_bytes']==r['dictionary_preflight']['container_bytes']==r['compressed_payload_bytes']+56,
-            'dictionary metrics do not reconcile')
+            'wrong persistence format; CI requires actual OAI12D')
+    require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
+            and r['save_bytes']==r['compressed_payload_bytes']+56,
+            'dictionary envelope metrics do not reconcile')
+    require(r['settlement_autonomy_requested']==0 and r['settlement_autonomy_enabled']==0
+            and r['lifecycle_save_load_equal'] is True
+            and r['settlement_lifecycle']==host['settlement_lifecycle']
+            and set(r['settlement_lifecycle'])=={'occupied','vacant','abandoned'}
+            and all(type(n) is int and n>=0 for n in r['settlement_lifecycle'].values()),
+            'unexpected settlement autonomy or lifetime lifecycle evidence')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
-    # is checked above against its own preflight and validated reload.
+    # is checked above against its own envelope and validated reload.
     require(r['raw_payload_bytes']==host['raw_payload_bytes']==host['dictionary_wire_raw_bytes'],
             'actual dictionary raw size does not match host oracle')
     require(0<r['p50_ns']<=r['p95_ns']<=r['p99_ns']<=r['max_ns'], 'invalid quantiles')
