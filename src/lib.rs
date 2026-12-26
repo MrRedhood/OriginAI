@@ -1,8 +1,10 @@
 //! Deterministic, offline survival simulation. One owner per world.
 pub mod abi;
 mod decision;
+pub mod mind;
 mod persistence;
 mod resources;
+pub mod session;
 use resources::Ledger;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -119,6 +121,8 @@ struct State {
     food: Ledger,
     water: Ledger,
     event_counts: Counts,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    society: Option<Box<mind::Society>>,
 }
 impl State {
     // SplitMix64 stream. Only this generator uses wrapping arithmetic.
@@ -168,47 +172,52 @@ impl State {
             self.water.renew();
             self.emit(&mut events, Event::Renewal);
         } else {
-            for (index, (_, _, _, initiative)) in FOUNDERS.iter().enumerate() {
-                let f = &self.founders[index];
-                if !f.alive {
-                    continue;
-                }
-                let id = f.id;
-                let need = f.hunger_days.max(f.thirst_days);
-                let order = orders.iter().find(|d| d.founder == id).map(|d| d.action);
-                let reserve = self.food.stock.min(self.water.stock).min(10);
-                let action =
-                    decision::choose(reserve, need, *initiative, self.draw() % 100, order)?;
-                if let Some(request) = order {
-                    self.emit(
-                        &mut events,
-                        if request == action {
-                            Event::Accepted(id)
-                        } else {
-                            Event::Refused(id)
-                        },
-                    );
-                }
-                match action {
-                    Action::Gather => {
-                        let food_yield = 1 + self.draw() % 3;
-                        let water_yield = 1 + self.draw() % 3;
-                        let food = self.food.transfer(food_yield);
-                        let water = if self.scenario == Scenario::Drought {
-                            0
-                        } else {
-                            self.water.transfer(water_yield)
-                        };
+            if let Some(mut society) = self.society.take() {
+                society.act(self, orders, &mut events)?;
+                self.society = Some(society);
+            } else {
+                for (index, (_, _, _, initiative)) in FOUNDERS.iter().enumerate() {
+                    let f = &self.founders[index];
+                    if !f.alive {
+                        continue;
+                    }
+                    let id = f.id;
+                    let need = f.hunger_days.max(f.thirst_days);
+                    let order = orders.iter().find(|d| d.founder == id).map(|d| d.action);
+                    let reserve = self.food.stock.min(self.water.stock).min(10);
+                    let action =
+                        decision::choose(reserve, need, *initiative, self.draw() % 100, order)?;
+                    if let Some(request) = order {
                         self.emit(
                             &mut events,
-                            Event::Gathered {
-                                founder: id,
-                                food,
-                                water,
+                            if request == action {
+                                Event::Accepted(id)
+                            } else {
+                                Event::Refused(id)
                             },
                         );
                     }
-                    Action::Rest => self.emit(&mut events, Event::Rested(id)),
+                    match action {
+                        Action::Gather => {
+                            let food_yield = 1 + self.draw() % 3;
+                            let water_yield = 1 + self.draw() % 3;
+                            let food = self.food.transfer(food_yield);
+                            let water = if self.scenario == Scenario::Drought {
+                                0
+                            } else {
+                                self.water.transfer(water_yield)
+                            };
+                            self.emit(
+                                &mut events,
+                                Event::Gathered {
+                                    founder: id,
+                                    food,
+                                    water,
+                                },
+                            );
+                        }
+                        Action::Rest => self.emit(&mut events, Event::Rested(id)),
+                    }
                 }
             }
             // Everyone contributes before anyone consumes.
@@ -230,12 +239,18 @@ impl State {
                 if f.thirst_days >= 3 || f.hunger_days >= 7 {
                     f.alive = false;
                     let id = f.id;
+                    if let Some(society) = &mut self.society {
+                        society.loss(self.day, id);
+                    }
                     self.emit(&mut events, Event::Died(id));
                 }
             }
         }
         if self.founders.iter().all(|f| !f.alive) {
             self.emit(&mut events, Event::Extinction);
+            if let Some(society) = &mut self.society {
+                society.pending = 0;
+            }
         }
         if !self.food.valid() || !self.water.valid() {
             return Err(Error::Module);
@@ -248,6 +263,11 @@ impl State {
 pub struct World {
     state: State,
     directives: Vec<Directive>,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub advanced: u32,
+    pub pending: u32,
 }
 impl World {
     pub fn new(seed: u64, scenario: Scenario) -> Self {
@@ -274,8 +294,24 @@ impl World {
                 food: Ledger::new(100_000),
                 water: Ledger::new(100_000),
                 event_counts: Counts::default(),
+                society: None,
             },
             directives: Vec::new(),
+        }
+    }
+    pub fn autonomous(seed: u64, scenario: Scenario) -> Self {
+        let mut w = Self::new(seed, scenario);
+        w.state.society = Some(Box::new(mind::Society::new(seed)));
+        w
+    }
+    pub fn society(&self) -> Option<&mind::Society> {
+        self.state.society.as_deref()
+    }
+    pub fn version(&self) -> u32 {
+        if self.society().is_some() {
+            2
+        } else {
+            1
         }
     }
     pub fn day(&self) -> u32 {
@@ -317,10 +353,41 @@ impl World {
         let start = self.directives.partition_point(|d| d.day <= self.day());
         let len = self.directives[start..].partition_point(|d| d.day == self.day() + 1);
         let events = next.tick(&self.directives[start..start + len])?;
+        if let Some(s) = &mut next.society {
+            s.pending = s.pending.saturating_sub(1);
+        }
         self.state = next;
         Ok(events)
     }
+    /// Queue additional days, then commit at most budget whole region-days.
+    /// Pass zero additional days to drain the existing queue.
+    pub fn advance_budgeted(&mut self, days: u32, budget: u32) -> Result<Progress, Error> {
+        let before = self.day();
+        let extinct = self.extinct();
+        let society = self.state.society.as_mut().ok_or(Error::Invalid)?;
+        let requested = society.pending.checked_add(days).ok_or(Error::Invalid)?;
+        if requested > ASCENSION_DAY - before {
+            return Err(Error::Invalid);
+        }
+        if !extinct {
+            society.pending = requested;
+        }
+        for _ in 0..budget.min(requested) {
+            if self.extinct() {
+                break;
+            }
+            self.step()?;
+        }
+        Ok(Progress {
+            advanced: self.day() - before,
+            pending: self.society().ok_or(Error::Invalid)?.pending,
+        })
+    }
     pub fn advance(&mut self, days: u32) -> Result<(), Error> {
+        if self.society().is_some() {
+            self.advance_budgeted(days, u32::MAX)?;
+            return Ok(());
+        }
         if days > ASCENSION_DAY - self.day() {
             return Err(Error::Invalid);
         }
@@ -333,7 +400,7 @@ impl World {
         Ok(())
     }
     pub fn hash(&self) -> Result<[u8; 32], Error> {
-        let bytes = serde_json::to_vec(&(1u32, &self.state, &self.directives))
+        let bytes = serde_json::to_vec(&(self.version(), &self.state, &self.directives))
             .map_err(|_| Error::Persistence)?;
         Ok(Sha256::digest(bytes).into())
     }

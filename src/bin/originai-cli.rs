@@ -31,7 +31,12 @@ fn run() -> Result<(), Failure> {
                 Some("drought") => Scenario::Drought,
                 _ => return Err("expected --scenario five_founders or drought".into()),
             };
-            World::new(
+            let create = match flags.remove("--model").as_deref() {
+                Some("2") => World::autonomous,
+                None | Some("1") => World::new,
+                _ => return Err("expected --model 1 or 2".into()),
+            };
+            create(
                 flags.remove("--seed").ok_or("missing --seed")?.parse()?,
                 scenario,
             )
@@ -55,7 +60,16 @@ fn run() -> Result<(), Failure> {
                 world.schedule(d)?;
             }
         }
-        world.advance(flags.remove("--days").ok_or("missing --days")?.parse()?)?;
+        let days = flags.remove("--days").ok_or("missing --days")?.parse()?;
+        if let Some(budget) = flags.remove("--budget") {
+            let progress = world.advance_budgeted(days, budget.parse()?)?;
+            eprintln!(
+                "advanced={} pending={}",
+                progress.advanced, progress.pending
+            );
+        } else {
+            world.advance(days)?;
+        }
     }
     let output = flags.remove("--output");
     if !flags.is_empty() {

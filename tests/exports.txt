@@ -1,2 +1,8 @@
 originai_abi_version
+originai_advance_v2
+originai_close_v2
+originai_init_v2
+originai_load_v2
+originai_order_v2
+originai_save_v2
 originai_simulate_v1

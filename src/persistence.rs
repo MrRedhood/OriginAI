@@ -21,7 +21,7 @@ struct Save {
 impl World {
     pub fn to_json(&self) -> Result<Vec<u8>, Error> {
         let save = Save {
-            version: 1,
+            version: self.version(),
             state: self.state.clone(),
             directives: self.directives.clone(),
             living_humans: self.living(),
@@ -29,7 +29,12 @@ impl World {
             state_hash: self.hash_hex()?,
             validation: "valid".into(),
         };
-        let bytes = serde_json::to_vec_pretty(&save).map_err(|_| Error::Persistence)?;
+        let bytes = if save.version == 2 {
+            serde_json::to_vec(&save)
+        } else {
+            serde_json::to_vec_pretty(&save)
+        }
+        .map_err(|_| Error::Persistence)?;
         if bytes.len() > MAX_BYTES {
             return Err(Error::Persistence);
         }
@@ -78,18 +83,25 @@ fn verify(bytes: &[u8]) -> Result<(World, World), Error> {
         return Err(Error::Persistence);
     }
     let save: Save = serde_json::from_slice(bytes).map_err(|_| Error::Persistence)?;
-    if save.version != 1
+    if save.version != if save.state.society.is_some() { 2 } else { 1 }
         || save.validation != "valid"
         || save.state.day > ASCENSION_DAY
         || save.directives.len() > MAX_DIRECTIVES
     {
         return Err(Error::Invalid);
     }
-    let mut replay = World::new(save.state.seed, save.state.scenario);
+    let mut replay = if save.version == 2 {
+        World::autonomous(save.state.seed, save.state.scenario)
+    } else {
+        World::new(save.state.seed, save.state.scenario)
+    };
     for &d in &save.directives {
         replay.schedule(d)?;
     }
     replay.advance(save.state.day)?;
+    if let Some(s) = &save.state.society {
+        replay.advance_budgeted(s.pending, 0)?;
+    }
     if replay.state != save.state
         || replay.directives != save.directives
         || replay.living() != save.living_humans

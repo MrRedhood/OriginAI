@@ -1,13 +1,9 @@
-# Roadmap
+# Roadmap after v0.2.0
 
-## Next milestone
+1. Run the probe on physical API 24 and newer ARM devices near 3 GB RAM. Compare the replay vector and profile thermal behavior, process death, peak memory and tail latency.
+2. Replace independent benchmark worlds with one variable-size population. Introduce stable region-qualified identity, bounded neighborhood lookup, migration and fair rationing tests. Preserve both replay formats.
+3. Add persistent procedural chunks and multiple detail levels. Test that resources, knowledge, queued work and social edges survive promotion and demotion.
+4. Measure snapshot load costs. Add checkpoint validation, backup recovery, migration and fault injection before making persistence incremental.
+5. Calibrate emotion, skill saturation, repeated projects and social behavior on diverse scarcity scenarios. Add richer planning only where the observed outcomes warrant it.
 
-1. Build a standalone Android execution harness, run both ABIs against Linux replay vectors and measure low-memory devices. Keep OriginFall independent until verified.
-2. Add persistence fault injection, explicit backup recovery and version migration tests. Measure replay cost before designing incremental validation.
-3. Introduce a tested, versioned step and snapshot interface for native consumers. Retain Rust ownership and bounded caller data.
-4. Add a scarce-resource fixture with staggered losses and measure how fixed ID ordering affects ration distribution. Make any policy changes explicit and version replay changes.
-5. Resolve pre-Ascension founder losses and the genetic bottleneck with the canon owner before implementing dependent systems.
-
-## Beyond v1
-
-Prototype procedural chunks with persistent changes and detail levels. Test aggregate and individual resource conservation during transitions. Extend agency, relationships and life cycles only with the constraints in canon.md. Add economic, ecological, exploration and civilization modules incrementally when they have concrete inputs, validated outputs and test scenarios. A module count is a planning target, not a reason to create empty interfaces.
+The Year 32 partial-loss rule and founder genetic bottleneck require canon decisions. Romance, consent-based parenthood, pregnancy and childbirth remain separate future work. Keep OriginFall independent until device validation and integration contracts are ready.

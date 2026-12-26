@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
+  android:
+    uses: ./.github/workflows/android-runtime.yml
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -14,12 +16,10 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup component add clippy rustfmt
-      - name: Rust, C++20, FFI, C ABI, canon, replay, persistence and CLI
+      - name: Rust, C++20, ABI, cognition, social behavior, budgets, replay and CLI
         run: bash tools/check.sh
       - name: Native address, leak and undefined behavior checks
         run: bash tools/sanitize.sh
-      - name: Android NDK r28c, API 24 and ABI export checks
-        run: bash tools/ci-android.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -8,12 +8,31 @@ rustup target add aarch64-linux-android armv7-linux-androideabi
 bash tools/android.sh
 ```
 
-Cargo links through the NDK API 24 Clang wrappers. CMake uses the matching NDK toolchain and ABI. The decision module needs no C++ standard library. The shared libraries expose the v1 batch interface. Python is absent from Android runtime code.
+Cargo links through the NDK API 24 Clang wrappers. CMake uses the matching NDK toolchain and ABI. The decision module needs no C++ standard library. The shared libraries expose both batch and session interfaces. Python is absent from Android runtime code.
 
-## Device checks still required
+## Physical device checks still required
 
 1. Load each library on matching Android hardware or emulator, including API 24. Exercise the C ABI through a dedicated harness. Compare the 365-day digest against the Linux fixture and verify error handling.
 2. On a device with about 3 GB RAM, record start-up cost, peak RSS, allocation churn, typical and tail tick time, heat and battery impact. Test backgrounding, process death and save recovery before integration. Linux timings do not establish these results.
 3. Profile the per-day state clone and replay-on-load cost. Set budgets with the game before increasing entity counts.
 
 The current simulation stores five people, fixed ledgers and a bounded log. There is no planetary grid. A planet of at least 10 trillion km² requires procedurally addressed chunks, persisted changes, capped active regions and aggregate simulation of distant populations. Design promotion and demotion tests for identity and conservation before adding terrain. Those systems are future work.
+
+## Android runtime harness
+
+The CI emulator uses API 30 Google APIs on x86-64. Separate NativeActivity APKs package one ABI each, including an NDK C probe linked to liboriginai.so. The workflow exercises every advertised supported ABI, requires at least one run and fails on missing success output, digest mismatch, native crashes or nonzero exits. Unsupported ABIs are recorded separately. An ARM run on this emulator uses translation. It cannot establish physical ARM performance. API 24 is a build target until a matching device is tested.
+
+The Android result log includes the compile-time ABI, steady-clock duration of the complete C probe, process peak RSS and state hash. The save/load exercise is in memory. The harness does not test filesystem durability under OS process death. See continuity.md for execution evidence.
+
+## Linux measurements for v0.2.0
+
+Local release build on Linux x86-64. Three fresh processes per size, 120 warm-up days, median elapsed time for the following 30 days. Peak RSS is the maximum Linux VmHWM across the three complete processes. Times exclude initialization, warm-up, save and load. Shared-host timings vary.
+
+| Active NPCs | Independent five-person worlds | Median ms for 30 days | Peak RSS KiB |
+| ---: | ---: | ---: | ---: |
+| 5 | 1 | 0.762 | 1,268 |
+| 100 | 20 | 6.170 | 1,424 |
+| 1,000 | 200 | 57.013 | 2,544 |
+| 10,000 | 2,000 | 561.991 | 13,036 |
+
+This measures a batch of isolated simulations. IDs, food, knowledge and relationships are local to each world. No connected 10,000-person graph or million-person scaling result is implied. Extended checks time 365 days after warm-up. They enforce retained memory and edge limits and flag process RSS growth of 4,096 KiB plus one KiB per actor or more. This regression guard complements native sanitizers.

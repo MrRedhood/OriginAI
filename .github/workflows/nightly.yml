@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
+  android:
+    uses: ./.github/workflows/android-runtime.yml
   extended:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -16,7 +18,9 @@ jobs:
       - run: rustup component add clippy rustfmt
       - run: bash tools/check.sh
       - name: Full horizon, randomized directives, resource checks, persistence stress and timing
-        run: python3 tools/scenarios.py --extended
+        run: |
+          python3 tools/scenarios.py --extended
+          python3 tools/behavior.py --extended
       - name: Native ASan, LSan and UBSan
         run: bash tools/sanitize.sh
       - uses: actions/upload-artifact@v4

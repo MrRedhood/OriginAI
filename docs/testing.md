@@ -8,20 +8,30 @@ Run from the repository root on Linux x86-64. Use Rust stable with rustfmt and C
 | `bash tools/sanitize.sh` | C++ unit suite under ASan, LSan and UBSan, JUnit in reports/native.xml |
 | `python3 tools/scenarios.py --extended` | Uses the release CLI built by check.sh. Writes reports/extended.json |
 | `bash tools/android.sh` | API 24 NDK builds, machine types and export lists for both ARM ABIs |
-| `bash tools/package.sh v0.1.0` | After all builds, enforces Cargo version, verifies an extracted payload and archive checksum |
+| `bash tools/package.sh v0.2.0` | After all builds, enforces Cargo version, verifies an extracted payload and archive checksum |
 
 A traced sandbox can prevent LSan from examining threads. Run with ASAN_OPTIONS=detect_leaks=0 only when necessary and report that leak detection was skipped. CI runs with leak detection enabled. The sanitizer target covers C++ and its native test driver. Rust and the cross-language path are covered by functional tests.
 
 ## Reference and stress checks
 
-Seed 12345, five_founders, no directives, 365 days gives SHA-256 `11096ee2957d05f7434e73ce435a28c0f2d9d1dfba023a434b83ca735b83cb11`. Rust and C consumers assert this vector. Python independently recomputes the digest from the emitted JSON. Investigate drift before accepting new vectors.
+Model 1 seed 12345, five_founders, no directives, 365 days gives SHA-256 `11096ee2957d05f7434e73ce435a28c0f2d9d1dfba023a434b83ca735b83cb11`. Rust and C consumers assert this vector. Python independently recomputes the digest from the emitted JSON. Investigate drift before accepting new vectors.
 
-The extended suite uses generator seed 4486 and 16 full 32-year runs with 256 distinct directives and 24 checkpoint reloads each. It compares identical reruns, continuous execution, resume, validation and replay. It checks accounting at every checkpoint, invalid input rejection and a drought extinction fixture. Median wall time in nanoseconds includes CLI launch and JSON output for each direct full-horizon run. Treat this as a host trend metric only.
+The model 1 extended suite uses generator seed 4486 and 16 full 32-year runs with 256 distinct directives and 24 checkpoint reloads each. It compares identical reruns, continuous execution, resume, validation and replay. It checks accounting at every checkpoint, invalid input rejection and a drought extinction fixture. Median wall time in nanoseconds includes CLI launch and JSON output for each direct full-horizon run. Treat this as a host trend metric only.
 
 ## GitHub Actions
 
-- CI runs on every main push and supports manual dispatch. It also builds both Android targets with the same NDK setup used by the release job.
+- CI runs on every main push and supports manual dispatch. The reusable Android job builds the ARM targets and runs the test app for supported ABIs.
 - Nightly runs at 02:37 UTC and supports manual dispatch. It extends the current founder simulation through the available horizon. No civilization-scale population model is present.
 - Verify release candidate runs on version tags matching the Cargo version. It repeats mandatory checks and packages a private Actions artifact. No publication step exists.
 
 A local pass does not establish a hosted pass. Check workflow conclusions for the exact commit. CI and nightly upload reports even after failures when available.
+
+## Model 2 verification
+
+The autonomous Linux reference for seed 12345 at 365 days is `bc3f1d0937e963a949235ecda05aac0c83dedeaefdb0ac99ab7ae8d2cca3d09b`. The C harness compares a continuous run and a save at day 31 followed by 334 queued days. It checks truncated input, buffer bounds, scheduling and duplicate rejection. Android compiles the same consumer into the probe.
+
+The Rust suite contains 15 baseline tests and 13 additions covering trait-only differences, emotion and goal changes, fatigue, experience, protected memories, directed ties, local knowledge transfer, grief, forged IDs, conservation, ascension and extinction. A 512-command stream must match across budgets of 1, 7, 50 and 365, including serialization while paused. CTest checks copied input and output layouts and native priorities.
+
+After check.sh, run `python3 tools/behavior.py --extended` for eight seeded autonomous 32-year runs with 128 orders and 12 incremental checkpoints each. Python recomputes the hash, checks both ledgers and response counts, compares continuous and resumed results, validates the final replay and writes reports/behavior-stress.json. Normal checks run three one-year scenarios. Reports also include Linux cohort measurements.
+
+For a local Android run, build the ARM targets with tools/android.sh, add the Rust x86_64-linux-android target, then run `bash tools/build-probes.sh` with ANDROID_HOME, ANDROID_NDK_HOME, JDK 17 and Android build tools available. On an isolated test emulator run `bash tools/runtime.sh`. It clears emulator logs, installs the temporary probes, checks their output and uninstalls each successful probe. This script is for disposable test devices only.

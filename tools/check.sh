@@ -10,4 +10,8 @@ cargo build --release --locked
 nm -D --defined-only target/release/liboriginai.so | awk '{print $NF}' | LC_ALL=C sort | diff -u tests/exports.txt -
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/consumer.c -Ltarget/release -loriginai -o build/consumer
 LD_LIBRARY_PATH="$PWD/target/release" build/consumer
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session.c -Ltarget/release -loriginai -o build/session
+LD_LIBRARY_PATH="$PWD/target/release" build/session
 python3 tools/scenarios.py
+cargo build --locked --release --example cohorts
+python3 tools/behavior.py

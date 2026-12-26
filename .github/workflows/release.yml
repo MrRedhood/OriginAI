@@ -5,7 +5,10 @@ on:
 permissions:
   contents: read
 jobs:
+  android:
+    uses: ./.github/workflows/android-runtime.yml
   candidate:
+    needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -18,6 +21,7 @@ jobs:
           bash tools/check.sh
           bash tools/sanitize.sh
           python3 tools/scenarios.py --extended
+          python3 tools/behavior.py --extended
       - name: Android NDK r28c, API 24 and ABI export checks
         run: bash tools/ci-android.sh
       - name: Package and check extracted payload

@@ -20,6 +20,7 @@ fn main() {
         let abi = match env::var("TARGET").unwrap().as_str() {
             "aarch64-linux-android" => "arm64-v8a",
             "armv7-linux-androideabi" => "armeabi-v7a",
+            "x86_64-linux-android" => "x86_64",
             _ => panic!("unsupported Android target"),
         };
         let ndk = env::var("ANDROID_NDK_HOME").expect("set ANDROID_NDK_HOME");

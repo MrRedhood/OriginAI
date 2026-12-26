@@ -1,35 +1,36 @@
-# OriginAI v0.1.0 continuity
+# OriginAI v0.2.0 continuity
 
-Private MrRedhood/OriginAI, main only. OriginFall remains separate. No version tag or public release has been created.
+Private MrRedhood/OriginAI, main only. OriginFall is untouched. No release tag or publication.
+
+## Verified baseline
+
+Commit 99d83f59ce15ba18e8ddd53e6e81a3923cc38823 and [CI 51948726417](https://github.com/MrRedhood/OriginAI/actions/runs/51948726417) were confirmed before development. A local rerun passed all 15 Rust tests, CTest, the C consumer, CLI, both ARM builds and 16 full-horizon scenarios. V1 JSON, batch ABI, command syntax and SHA-256 remain available.
 
 ## Implemented and tested locally
 
-- Rust authoritative state, stable founder IDs, one-day transactions, SplitMix64, bounded ordered requests, C++20 gather and rest decisions, response events, hunger and thirst, conservation, extinction and the intact-founder Year 32 transition.
-- Versioned JSON save/load, replay validation, deterministic SHA-256, CLI and independent Python validation. Linux reference seed 12345 ends day 365 with five living humans and 1,825 units consumed per resource.
-- Rust unit and integration tests (15), C++ CTest, linked C11 ABI fixture, Clippy and formatting. ASan and UBSan passed for native tests. Local LSan could not run under tracing.
-- Extended validation covered 16 full horizons, 4,096 randomized orders and 384 checkpoint reloads plus a one-year reference and a drought fixture.
-- NDK r28c cross-compilation at API 24 for ARM64 and ARMv7, ELF and symbol checks, and local Linux/Android candidate packaging with checksum verification.
+- Model 2 runs through World::autonomous or the CLI flag --model 2. It shares the existing Rust transaction, clock, ledger, extinction rule and intact-founder ascension. Only Rust commits state.
+- Seeded personality, ten emotions, bounded memory and sparse directed edges affect a C++20 utility planner. Decisions include purposes, reasons, competing scores and directive responses. Contact, warnings, tips, assistance, skill and shelter have simulation effects.
+- Budgeted session advancement, C storage lifecycle, snapshot validation, pending work and deterministic replay passed tests. The 365-day reference with seed 12345 has five survivors, 2,786 messages and 1,825 units consumed per resource.
+- All 28 Rust tests, C++ tests, both C consumers, Clippy, formatting and CLI checks passed. Local native ASan and UBSan passed. Local leak detection requires an untraced environment.
+- Eight 32-year autonomous runs passed with 1,024 randomized directives, 96 checkpoints and memory checks. The largest workload held 2,000 independent worlds. See docs/android-performance.md for measurements.
+- API 24 builds for ARM64, ARMv7 and x86-64, signed test-only APKs and private candidate packaging passed local checks.
 
-## Verified on GitHub Actions
+## Implemented but not yet verified
 
-[CI run 51948528713](https://github.com/MrRedhood/OriginAI/actions/runs/51948528713) passed on engine commit 97bebae1e3f84868a372ba1c43c3fb623b871e01. Logs confirmed 15 Rust tests, CTest, the linked C consumer, CLI scenarios, the native address, leak and undefined behavior checks, and report upload. The Android push check was added after that run.
-
-## Implemented but not verified
-
-For later pushes, check the CI conclusion for that exact commit. The scheduled nightly trigger and tag-triggered release workflow have not been exercised. Android runtime, cross-device replay and resource use are unverified.
+The reusable emulator job validates advertised ABIs. See the Actions run for the exact push. Scheduled nightly and version-tag release execution remain unverified.
 
 ## Partially implemented
 
-Basic needs and agency cover gather and rest only. The C ABI is batch-only. Saves use atomic replacement and full replay verification. There is no backup rotation or migration. Renewal starts bounded regeneration but the founder-only world immediately reaches zero biological humans. There are no later regeneration ticks in this scenario.
+World size stays fixed at five. Each work unit processes a full five-person day. Only the latest decision and communication round are retained in detail. Goals, discrete locations, skills and shelter use a simplified model. Full replay validation grows with elapsed days. Positive emotions and skills may saturate. No physical Android performance measurements are available.
 
 ## Not implemented
 
-Births, relationships, emotional simulation, genetics, additional generations, civilization-scale systems, map chunks, detail levels, Android integration and a persistent native session API.
+Connected large populations, procedural chunks, richer settlement systems, romance, reproduction, later generations and OriginFall integration.
 
 ## Blocked
 
-Canon does not specify what happens if only some founders survive to Year 32 or how the genetic bottleneck is overcome. Do not silently choose either outcome. Physical Android verification needs appropriate device access.
+No canonical resolution exists for partial founder losses before Ascension or the genetic bottleneck. Preserve the UnresolvedCanon guard. With no descendants, simultaneous Ascension leaves no biological humans and ends the simulation after the first Renewal regeneration step.
 
 ## Future work
 
-Follow docs/roadmap.md. Keep Rust as sole authority, C++ as bounded proposal logic, and Python as development tooling. Preserve the v1 ABI and hash fixtures. Test changes on main before considering integration.
+Follow docs/roadmap.md. Prioritize low-memory ARM hardware validation, variable-size neighborhoods and persistence fault tests before integration.
