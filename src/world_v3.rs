@@ -1,7 +1,14 @@
 //! Version 3 spatial-foundation candidate. Independent from legacy World/ABI.
 //! Rust owns all mutable state; caches are derived, not part of snapshots.
 use crate::environment_v3::{drought_days, weather_for, Weather};
+mod cognition_v4;
+mod taskboard_v4;
+pub use taskboard_v4::{TaskBoardV4, TaskKindV4, TaskStateV4, TaskV4, WorkerLease, WorkerPhase};
 mod directives;
+pub use cognition_v4::{
+    CognitionV4, DecisionCause, LongPurpose, PlanStatus, SocialEdge, SocialEvent, SocialOutcome,
+    SpatialGoal, SpatialPlan,
+};
 mod health;
 pub use directives::{TravelDecision, TravelReply};
 mod migration;
@@ -347,6 +354,8 @@ pub struct Entity {
     medical: HealthState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_travel_offer: Option<TravelDecision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cognition_v4: Option<CognitionV4>,
 }
 impl Entity {
     pub fn id(&self) -> u64 {
@@ -424,6 +433,10 @@ pub struct WorldV3 {
     settlements: BTreeMap<u64, Settlement>,
     memberships: BTreeMap<u64, u64>,
     lod_config: LodConfig,
+    #[serde(default, skip_serializing_if = "cognition_v4::is_false")]
+    cognition_v4: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tasks_v4: Option<TaskBoardV4>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
     #[serde(skip, default)]
@@ -549,6 +562,8 @@ impl WorldV3 {
             settlements: BTreeMap::new(),
             memberships: BTreeMap::new(),
             lod_config: LodConfig::default(),
+            cognition_v4: false,
+            tasks_v4: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
         }
@@ -599,6 +614,7 @@ impl WorldV3 {
             mind: SpatialMind::new(self.seed, id, self.scenario == ScenarioV3::Canonical),
             medical: HealthState::new(self.day),
             last_travel_offer: None,
+            cognition_v4: self.cognition_v4.then(CognitionV4::default),
         };
         if self.entities.contains_key(&id) {
             return Err(V3Error::BadSave);
@@ -900,6 +916,7 @@ impl WorldV3 {
                 Err(e) => return Err(e),
             }
         }
+        self.v4_resource_recovered(id, day);
         self.cognition_step(id, day, missing);
         let old_position = self.entities[&id].position;
         let local_weather = weather_for(self.seed, old_position.chunk(), day);
@@ -947,6 +964,10 @@ impl WorldV3 {
             e.inventory[i] -= 1;
         }
         e.medical = medical;
+        if self.cognition_v4 {
+            e.mind
+                .react_vitals_v4(id, day, e.medical.last_effects(), sheltered);
+        }
         e.health = hp;
         // Daily movement capacity accounts for health, fatigue, injuries and illness.
         let mut allowance = (12u8.saturating_sub(e.fatigue / 12))
@@ -986,7 +1007,14 @@ impl WorldV3 {
         if dead {
             self.finish_life(id, Life::Dead)?;
         } else {
-            self.construction_work(id, day)?;
+            let allowed = self.coordinate_work_v4(id, day)?;
+            let worked = if allowed {
+                self.construction_work(id, day)?
+            } else {
+                false
+            };
+            self.track_build_work_v4(id, worked);
+            self.v4_post_step(id, day, old_position, worked);
         }
         Ok(())
     }
@@ -1071,12 +1099,12 @@ impl WorldV3 {
         })
     }
     pub fn hash(&self) -> Result<String, V3Error> {
-        snapshot_io::hash_serializable(&(3, self))
+        snapshot_io::hash_serializable(&(self.spatial_version(), self))
     }
     pub fn to_json(&self) -> Result<Vec<u8>, V3Error> {
         snapshot_io::bounded_json(
             &SnapshotV3Ref {
-                version: 3,
+                version: self.spatial_version(),
                 state: self,
                 hash: self.hash()?,
             },
@@ -1089,7 +1117,7 @@ impl WorldV3 {
         }
         let mut snapshot: SnapshotV3 =
             serde_json::from_slice(bytes).map_err(|_| V3Error::BadSave)?;
-        if snapshot.version != 3
+        if snapshot.version != snapshot.state.spatial_version()
             || !snapshot.state.valid()
             || snapshot.state.hash()? != snapshot.hash
         {
@@ -1258,6 +1286,8 @@ impl WorldV3 {
         self.validate_settlements(&mut inventories)
             && self.valid_cognition(latest)
             && self.valid_travel_offers(latest)
+            && self.validate_v4(latest)
+            && self.valid_tasks_v4(latest)
             && chunks == self.gathered
             && (0..6)
                 .all(|i| inventories[i].checked_add(self.consumed[i]) == Some(self.gathered[i]))

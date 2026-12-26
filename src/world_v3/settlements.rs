@@ -202,6 +202,7 @@ impl WorldV3 {
 
     // Call at every non-Alive lifecycle transition, even in a partial day.
     pub(super) fn remove_membership(&mut self, actor: u64) {
+        self.release_worker_v4(actor);
         if let Some(id) = self.memberships.remove(&actor) {
             if let Some(s) = self.settlements.get_mut(&id) {
                 s.members.remove(&actor);
@@ -231,6 +232,15 @@ impl WorldV3 {
         amount: u32,
     ) -> Result<(), V3Error> {
         self.ensure_boundary()?;
+        self.deposit_owned_v4(actor, settlement, resource, amount)
+    }
+    pub(super) fn deposit_owned_v4(
+        &mut self,
+        actor: u64,
+        settlement: u64,
+        resource: Resource,
+        amount: u32,
+    ) -> Result<(), V3Error> {
         if amount == 0 || !self.member_at(actor, settlement) {
             return Err(V3Error::Invalid);
         }
@@ -298,6 +308,7 @@ impl WorldV3 {
         if !self.member_at(actor, settlement) {
             return Err(V3Error::Invalid);
         }
+        self.can_post_build_v4(settlement, kind)?;
         let s = self
             .settlements
             .get_mut(&settlement)
@@ -325,6 +336,7 @@ impl WorldV3 {
             accepted_work: 0,
             refused_work: 0,
         });
+        self.posted_build_v4(settlement, kind, kind.labor())?;
         Ok(())
     }
 
@@ -343,6 +355,7 @@ impl WorldV3 {
         for (stock, amount) in s.stock.iter_mut().zip(p.reserved) {
             *stock += amount;
         }
+        self.cancelled_build_v4(settlement, p.kind);
         Ok(())
     }
 
@@ -354,19 +367,29 @@ impl WorldV3 {
 
     /// Offer one labor action during a normal actor step. Ill, hungry, thirsty,
     /// distant or exhausted actors decline without losing supplies or agency.
-    pub(super) fn construction_work(&mut self, actor: u64, day: u32) -> Result<(), V3Error> {
+    pub(super) fn construction_work(&mut self, actor: u64, day: u32) -> Result<bool, V3Error> {
         let Some(&id) = self.memberships.get(&actor) else {
-            return Ok(());
+            return Ok(false);
         };
         if !self.member_at(actor, id) || self.settlements[&id].project.is_none() {
-            return Ok(());
+            return Ok(false);
         }
         let e = &self.entities[&actor];
         // Provisional deterministic cooperation disposition; later use v2 Mind's
         // real personality and goal evaluation once dynamic cognition is connected.
-        let disposition = mix(self.seed ^ actor ^ 0x9a0d_7721_2b7c_18e3) % 100;
+        let disposition = if self.cognition_v4 {
+            let p = e.mind.personality();
+            u64::from((u16::from(p.cooperation) + u16::from(p.ambition)) / 2)
+        } else {
+            mix(self.seed ^ actor ^ 0x9a0d_7721_2b7c_18e3) % 100
+        };
         let decision = mix(self.seed ^ actor.rotate_left(20) ^ u64::from(day)) % 100;
-        let accepts = e.health >= 60
+        let goal_allows = !self.cognition_v4
+            || e.cognition_v4().and_then(|c| c.plan).is_some_and(|p| {
+                p.goal == SpatialGoal::Contribute && p.status == PlanStatus::Active
+            });
+        let accepts = goal_allows
+            && e.health >= 60
             && e.fatigue <= 70
             && e.hunger == 0
             && e.thirst == 0
@@ -386,7 +409,7 @@ impl WorldV3 {
                 .as_mut()
                 .expect("checked project")
                 .refused_work = refusals;
-            return Ok(());
+            return Ok(false);
         }
         let completed = p.completed_work + 1;
         let accepted = p.accepted_work.checked_add(1).ok_or(V3Error::Overflow)?;
@@ -414,7 +437,7 @@ impl WorldV3 {
             p.completed_work = completed;
             p.accepted_work = accepted;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Add settlement stock/reservations to world conservation and verify every live

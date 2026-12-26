@@ -1,6 +1,9 @@
-# OriginAI v0.3.0 — spatial foundation candidate
+# OriginAI v0.4.0 — development candidate
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
+
+## Model 4 unified spatial cognition — initial development phase
+Model 4 extends the same authoritative spatial world with Rust-owned personal plans, goals, directed sparse relationships, bounded event memory and voluntary settlement task coordination. It calls a pure C++20 integer utility evaluator using copied traits, feelings and local conditions; Rust validates every returned score and owns movement, task reservations, health and transactions. Model 3 remains byte-compatible and a boundary upgrade explicitly enables model 4. The new model is an implementation in progress; no claim of complete v0.4, full S2–S4, 100,000-person performance or physical Android validation until those systems and gates are implemented and measured.
 
 ## Model 3 spatial foundation
 The separate `WorldV3` Rust engine and `include/originai_v3.h` expose dynamic identities, a shared lazy procedural world, movement, owned inventories, weather and injury, individual knowledge and teaching, basic settlement construction, and two working levels of individual simulation. The original model 1/2 engine, CLI, save readers and public C ABI remain available with their historical replay hashes. Model 3 is not an automatic replay conversion of a progressed historical save.

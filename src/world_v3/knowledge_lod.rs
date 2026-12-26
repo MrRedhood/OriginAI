@@ -117,6 +117,65 @@ impl SpatialMind {
         self.lessons_received
     }
 
+    pub(super) fn react_vitals_v4(
+        &mut self,
+        actor: u64,
+        day: u32,
+        medical: HealthEffects,
+        sheltered: bool,
+    ) {
+        if medical.hunger_damage > 0 || medical.thirst_damage > 0 {
+            self.emotions.react(Kind::Empty, &self.personality);
+        }
+        if medical.exposure_damage > 0 || medical.new_injury > 0 || medical.new_illness > 0 {
+            self.history
+                .remember(actor as u32, day, Kind::Warning, None, 0);
+            self.emotions.react(Kind::Warning, &self.personality);
+        }
+        if sheltered && medical.health_recovered > 0 {
+            self.emotions.hope = self.emotions.hope.saturating_add(1).min(100);
+        }
+    }
+    pub(super) fn react_goal_v4(&mut self, achieved: bool) {
+        if achieved {
+            self.emotions.confidence = self.emotions.confidence.saturating_add(2).min(100);
+            self.emotions.happiness = self.emotions.happiness.saturating_add(1).min(100);
+        } else {
+            self.emotions.stress = self.emotions.stress.saturating_add(2).min(100);
+            self.emotions.confidence = self.emotions.confidence.saturating_sub(1);
+        }
+    }
+    pub(super) fn practice_v4(&mut self) {
+        self.skill = self.skill.saturating_add(1).min(100);
+    }
+    pub(super) fn adapt_cooperation_v4(&mut self, delta: i16) {
+        self.personality.cooperation =
+            (i16::from(self.personality.cooperation) + delta).clamp(0, 100) as u8;
+    }
+    pub(super) fn record_social_v4(
+        &mut self,
+        actor: u64,
+        peer: u64,
+        day: u32,
+        kind: SocialOutcome,
+    ) {
+        self.last_contact = day;
+        let event = match kind {
+            SocialOutcome::Aid => Some(Kind::Aid),
+            SocialOutcome::Refusal => Some(Kind::Rejected),
+            _ => None,
+        };
+        if let Some(event) = event {
+            self.history
+                .remember(actor as u32, day, event, Some(peer as u32), 0);
+            self.emotions.react(event, &self.personality);
+        }
+    }
+    pub(super) fn record_loss_v4(&mut self, actor: u64, peer: u64, day: u32) {
+        self.history
+            .remember(actor as u32, day, Kind::Loss, Some(peer as u32), 0);
+        self.emotions.react(Kind::Loss, &self.personality);
+    }
     fn facts_match(a: &KnowledgeFact, b: &KnowledgeFact) -> bool {
         a.kind == b.kind && a.position == b.position
     }
@@ -351,6 +410,8 @@ impl WorldV3 {
             b.mind.lessons_received += 1;
             let a = self.entities.get_mut(&teacher).expect("live teacher");
             a.mind.last_contact = day;
+            self.social_event_v4(teacher, student, day, SocialOutcome::Lesson);
+            self.social_event_v4(student, teacher, day, SocialOutcome::Lesson);
         }
     }
 
@@ -390,8 +451,16 @@ impl WorldV3 {
         if !due {
             return;
         }
-        if let Some(peer) = self.spatial_index.neighbor(pos, actor) {
+        let peer = self.spatial_index.neighbor(pos, actor);
+        if let Some(peer) = peer {
             self.teach_one(actor, peer, day);
+            if self.cognition_v4 {
+                self.social_event_v4(actor, peer, day, SocialOutcome::Observed);
+            }
+        }
+        if self.cognition_v4 {
+            self.cognitive_v4(actor, day, missing, peer);
+            return;
         }
         if self.return_to_safety(actor, day) {
             return;

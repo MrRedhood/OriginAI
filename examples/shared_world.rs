@@ -11,17 +11,19 @@ fn peak_rss_kib() -> Option<u64> {
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
-    if args.len() != 4 {
-        return Err("usage: shared_world POPULATION DAYS SEED".into());
+    if args.len() != 4 && !(args.len() == 5 && args[4] == "v4") {
+        return Err("usage: shared_world POPULATION DAYS SEED [v4]".into());
     }
+    let v4 = args.len() == 5;
     let n: usize = args[1].parse()?;
     let days: u32 = args[2].parse()?;
     let seed: u64 = args[3].parse()?;
     let init = Instant::now();
-    let mut w = if n == 5 {
-        WorldV3::canonical(seed)
-    } else {
-        WorldV3::synthetic_region(seed, n).map_err(|e| format!("{e:?}"))?
+    let mut w = match (n == 5, v4) {
+        (true, true) => WorldV3::canonical_v4(seed),
+        (true, false) => WorldV3::canonical(seed),
+        (false, true) => WorldV3::synthetic_region_v4(seed, n).map_err(|e| format!("{e:?}"))?,
+        (false, false) => WorldV3::synthetic_region(seed, n).map_err(|e| format!("{e:?}"))?,
     };
     if n != 5 {
         w.configure_lod(LodConfig {
@@ -57,7 +59,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(restored.hash().map_err(|e| format!("{e:?}"))?, hash);
     let report = json!({
         "scenario":if n==5 {"canonical_founders"} else {"synthetic_connected_region"},
-        "seed":seed,"requested_population":n,"world_count":1,
+        "seed":seed,"requested_population":n,"world_count":1,"spatial_version":w.spatial_version(),
+        "settlement_count":w.settlements().count(),"task_count":w.tasks_v4().count(),
         "initialization_ms":init_ms,"requested_days":days,"completed_days":w.completed_day(),
         "elapsed_simulation_seconds":elapsed,"actor_updates":actor_updates,"scheduler_work_units":work_units,
         "scheduler_calls":calls,"max_work_units_per_call":1000,

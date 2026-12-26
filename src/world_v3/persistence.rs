@@ -18,7 +18,7 @@ impl CompatibleWorld {
     pub fn version(&self) -> u32 {
         match self {
             Self::Legacy(w) => w.version(),
-            Self::Spatial(_) => 3,
+            Self::Spatial(w) => w.spatial_version(),
         }
     }
     pub fn to_json(&self) -> Result<Vec<u8>, V3Error> {
@@ -45,7 +45,7 @@ pub fn load_compatible_json(bytes: &[u8]) -> Result<CompatibleWorld, V3Error> {
         1 | 2 => crate::World::from_json(bytes)
             .map(|w| CompatibleWorld::Legacy(Box::new(w)))
             .map_err(|_| V3Error::BadSave),
-        3 => WorldV3::from_json(bytes).map(|w| CompatibleWorld::Spatial(Box::new(w))),
+        3 | 4 => WorldV3::from_json(bytes).map(|w| CompatibleWorld::Spatial(Box::new(w))),
         _ => Err(V3Error::BadSave),
     }
 }
