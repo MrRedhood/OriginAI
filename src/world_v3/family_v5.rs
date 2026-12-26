@@ -168,6 +168,42 @@ pub struct HumanWorldV5 {
     event_counts: [u64; 12],
     recent: VecDeque<FamilyEventV5>,
 }
+impl HumanWorldV5 {
+    fn shrink_profile_buffers(p: &mut HumanProfileV5) {
+        p.guardians.shrink_to_fit();
+        p.former_guardians.shrink_to_fit();
+        p.romance.shrink_to_fit();
+    }
+    pub(super) fn shrink_retained_profile(&mut self, id: u64) {
+        if let Some(p) = self.profiles.get_mut(&id) {
+            Self::shrink_profile_buffers(p);
+        }
+    }
+    // Both maps are already ID-sorted; merge once without allocating or
+    // repeated BTreeMap lookups when restoring a historical-heavy world.
+    pub(super) fn shrink_all_retained_profiles(&mut self, entities: &BTreeMap<u64, Entity>) {
+        let mut actors = entities.iter().peekable();
+        for (&id, p) in &mut self.profiles {
+            while actors.peek().is_some_and(|(eid, _)| **eid < id) {
+                actors.next();
+            }
+            if actors
+                .peek()
+                .is_some_and(|(eid, e)| **eid == id && e.life != Life::Alive)
+            {
+                Self::shrink_profile_buffers(p);
+            }
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn reserve_retained_test_profile(&mut self, id: u64) {
+        if let Some(p) = self.profiles.get_mut(&id) {
+            p.guardians.reserve(32);
+            p.former_guardians.reserve(32);
+            p.romance.reserve(32);
+        }
+    }
+}
 impl Default for HumanWorldV5 {
     fn default() -> Self {
         Self {

@@ -1,0 +1,701 @@
+{
+  "scope": "controlled instrumented Linux x86_64 same shared spatial11 synthetic worlds, identical seed/work/record reserve, two-world save/load; Rust requested allocator bytes and OS RSS separately",
+  "results": [
+    {
+      "days": 365,
+      "reference": {
+        "actor_steps": 9725960,
+        "after_drop_restored_memory": {
+          "hwm_kib": 652616,
+          "rss_kib": 614752,
+          "rust_alloc_calls": 8442095,
+          "rust_dealloc_calls": 7787721,
+          "rust_live_requested_bytes": 304436657,
+          "rust_peak_requested_bytes": 673072244,
+          "rust_realloc_calls": 703224
+        },
+        "after_save_memory": {
+          "hwm_kib": 332928,
+          "rss_kib": 332928,
+          "rust_alloc_calls": 7467220,
+          "rust_dealloc_calls": 6812911,
+          "rust_live_requested_bytes": 304427092,
+          "rust_peak_requested_bytes": 304492719,
+          "rust_realloc_calls": 356279
+        },
+        "allocator": "Rust System requested bytes only; native allocations excluded",
+        "allocator_account_errors": 0,
+        "both_worlds_memory": {
+          "hwm_kib": 652616,
+          "rss_kib": 614752,
+          "rust_alloc_calls": 8442009,
+          "rust_dealloc_calls": 7233685,
+          "rust_live_requested_bytes": 605897798,
+          "rust_peak_requested_bytes": 673072244,
+          "rust_realloc_calls": 703215
+        },
+        "budget": 4096,
+        "calls": 5033,
+        "camps": 128,
+        "compact_bytes": 39314202,
+        "completed_day": 365,
+        "cpu_ticks_per_second": 100,
+        "days_requested": 365,
+        "historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 97726,
+          "knowledge_facts": {
+            "capacity_bytes": 50348480,
+            "used_bytes": 36329040
+          },
+          "known_settlements": {
+            "capacity_bytes": 30080,
+            "used_bytes": 7544
+          },
+          "memory_entries": {
+            "capacity_bytes": 38949888,
+            "used_bytes": 27180480
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 1954520,
+            "used_bytes": 1454985
+          },
+          "romantic_edges": {
+            "capacity_bytes": 15416000,
+            "used_bytes": 6126680
+          },
+          "routes": {
+            "capacity_bytes": 2626224,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 12305184,
+            "used_bytes": 9259584
+          }
+        },
+        "historical_spare_bytes": 41272063,
+        "historical_total": {
+          "capacity_bytes": 121630376,
+          "used_bytes": 80358313
+        },
+        "initial_memory": {
+          "hwm_kib": 165348,
+          "rss_kib": 165348,
+          "rust_alloc_calls": 209713,
+          "rust_dealloc_calls": 29815,
+          "rust_live_requested_bytes": 161930268,
+          "rust_peak_requested_bytes": 164285818,
+          "rust_realloc_calls": 276
+        },
+        "initialization_ms": 264.530626,
+        "lifetime_limit": 110000,
+        "living": 2274,
+        "load_cpu_ms": 14290.0,
+        "load_ms": 14426.770806,
+        "physical_device": false,
+        "population_initial": 100000,
+        "raw_wire_bytes": 383958514,
+        "ready_births": 0,
+        "reserve_opt_in": true,
+        "restored_historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 97726,
+          "knowledge_facts": {
+            "capacity_bytes": 50348480,
+            "used_bytes": 36329040
+          },
+          "known_settlements": {
+            "capacity_bytes": 30080,
+            "used_bytes": 7544
+          },
+          "memory_entries": {
+            "capacity_bytes": 38949888,
+            "used_bytes": 27180480
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 1454985,
+            "used_bytes": 1454985
+          },
+          "romantic_edges": {
+            "capacity_bytes": 15416000,
+            "used_bytes": 6126680
+          },
+          "routes": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 12305184,
+            "used_bytes": 9259584
+          }
+        },
+        "save_cpu_ms": 15390.0,
+        "save_load_hash_equal": true,
+        "save_ms": 15594.401565,
+        "scenario": "synthetic-shared-habitat-health-spatial11",
+        "seed": 12345,
+        "settlement_autonomy_enabled": false,
+        "simulation_cpu_ms": 72060.0,
+        "simulation_cpu_ticks": 7206,
+        "simulation_memory": {
+          "hwm_kib": 332284,
+          "rss_kib": 332284,
+          "rust_alloc_calls": 7467040,
+          "rust_dealloc_calls": 6812840,
+          "rust_live_requested_bytes": 304413524,
+          "rust_peak_requested_bytes": 304415572,
+          "rust_realloc_calls": 356255
+        },
+        "simulation_ms": 82964.347249,
+        "state_hash": "8bc6f509be784ac6ec26bcb33eefe3b895864d7f32c57c11ec6ad331d56d1783",
+        "status": "completed",
+        "total_records": 100000,
+        "work": 20612970,
+        "workers": 1
+      },
+      "optimized": {
+        "actor_steps": 9725960,
+        "after_drop_restored_memory": {
+          "hwm_kib": 619700,
+          "rss_kib": 581824,
+          "rust_alloc_calls": 8441884,
+          "rust_dealloc_calls": 7885166,
+          "rust_live_requested_bytes": 263164594,
+          "rust_peak_requested_bytes": 631800181,
+          "rust_realloc_calls": 1440720
+        },
+        "after_save_memory": {
+          "hwm_kib": 321092,
+          "rss_kib": 321092,
+          "rust_alloc_calls": 7467220,
+          "rust_dealloc_calls": 6910567,
+          "rust_live_requested_bytes": 263155029,
+          "rust_peak_requested_bytes": 274046199,
+          "rust_realloc_calls": 773895
+        },
+        "allocator": "Rust System requested bytes only; native allocations excluded",
+        "allocator_account_errors": 0,
+        "both_worlds_memory": {
+          "hwm_kib": 619700,
+          "rss_kib": 581808,
+          "rust_alloc_calls": 8441798,
+          "rust_dealloc_calls": 7331130,
+          "rust_live_requested_bytes": 526479431,
+          "rust_peak_requested_bytes": 631800181,
+          "rust_realloc_calls": 1440711
+        },
+        "budget": 4096,
+        "calls": 5033,
+        "camps": 128,
+        "compact_bytes": 39314202,
+        "completed_day": 365,
+        "cpu_ticks_per_second": 100,
+        "days_requested": 365,
+        "historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 97726,
+          "knowledge_facts": {
+            "capacity_bytes": 36329040,
+            "used_bytes": 36329040
+          },
+          "known_settlements": {
+            "capacity_bytes": 7544,
+            "used_bytes": 7544
+          },
+          "memory_entries": {
+            "capacity_bytes": 27180480,
+            "used_bytes": 27180480
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 1454985,
+            "used_bytes": 1454985
+          },
+          "romantic_edges": {
+            "capacity_bytes": 6126680,
+            "used_bytes": 6126680
+          },
+          "routes": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 9259584,
+            "used_bytes": 9259584
+          }
+        },
+        "historical_spare_bytes": 0,
+        "historical_total": {
+          "capacity_bytes": 80358313,
+          "used_bytes": 80358313
+        },
+        "initial_memory": {
+          "hwm_kib": 165408,
+          "rss_kib": 165408,
+          "rust_alloc_calls": 209713,
+          "rust_dealloc_calls": 29815,
+          "rust_live_requested_bytes": 161930268,
+          "rust_peak_requested_bytes": 164285818,
+          "rust_realloc_calls": 276
+        },
+        "initialization_ms": 1049.8246,
+        "lifetime_limit": 110000,
+        "living": 2274,
+        "load_cpu_ms": 16120.0,
+        "load_ms": 21180.365686999998,
+        "physical_device": false,
+        "population_initial": 100000,
+        "raw_wire_bytes": 383958514,
+        "ready_births": 0,
+        "reserve_opt_in": true,
+        "restored_historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 97726,
+          "knowledge_facts": {
+            "capacity_bytes": 36329040,
+            "used_bytes": 36329040
+          },
+          "known_settlements": {
+            "capacity_bytes": 7544,
+            "used_bytes": 7544
+          },
+          "memory_entries": {
+            "capacity_bytes": 27180480,
+            "used_bytes": 27180480
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 1454985,
+            "used_bytes": 1454985
+          },
+          "romantic_edges": {
+            "capacity_bytes": 6126680,
+            "used_bytes": 6126680
+          },
+          "routes": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 9259584,
+            "used_bytes": 9259584
+          }
+        },
+        "save_cpu_ms": 18060.0,
+        "save_load_hash_equal": true,
+        "save_ms": 22878.745649,
+        "scenario": "synthetic-shared-habitat-health-spatial11",
+        "seed": 12345,
+        "settlement_autonomy_enabled": false,
+        "simulation_cpu_ms": 76410.0,
+        "simulation_cpu_ticks": 7641,
+        "simulation_memory": {
+          "hwm_kib": 320524,
+          "rss_kib": 320524,
+          "rust_alloc_calls": 7467040,
+          "rust_dealloc_calls": 6910496,
+          "rust_live_requested_bytes": 263141461,
+          "rust_peak_requested_bytes": 274046199,
+          "rust_realloc_calls": 773871
+        },
+        "simulation_ms": 109332.582775,
+        "state_hash": "8bc6f509be784ac6ec26bcb33eefe3b895864d7f32c57c11ec6ad331d56d1783",
+        "status": "completed",
+        "total_records": 100000,
+        "work": 20612970,
+        "workers": 1
+      },
+      "identical_authoritative_state": true
+    },
+    {
+      "days": 30,
+      "reference": {
+        "actor_steps": 2844908,
+        "after_drop_restored_memory": {
+          "hwm_kib": 566828,
+          "rss_kib": 541092,
+          "rust_alloc_calls": 2855498,
+          "rust_dealloc_calls": 2242207,
+          "rust_live_requested_bytes": 265640732,
+          "rust_peak_requested_bytes": 565610799,
+          "rust_realloc_calls": 270107
+        },
+        "after_save_memory": {
+          "hwm_kib": 284904,
+          "rss_kib": 284888,
+          "rust_alloc_calls": 1943768,
+          "rust_dealloc_calls": 1330542,
+          "rust_live_requested_bytes": 265631167,
+          "rust_peak_requested_bytes": 265696788,
+          "rust_realloc_calls": 136177
+        },
+        "allocator": "Rust System requested bytes only; native allocations excluded",
+        "allocator_account_errors": 0,
+        "both_worlds_memory": {
+          "hwm_kib": 566828,
+          "rss_kib": 541092,
+          "rust_alloc_calls": 2855412,
+          "rust_dealloc_calls": 1641379,
+          "rust_live_requested_bytes": 531990785,
+          "rust_peak_requested_bytes": 565610799,
+          "rust_realloc_calls": 270098
+        },
+        "budget": 4096,
+        "calls": 1412,
+        "camps": 128,
+        "compact_bytes": 26551579,
+        "completed_day": 30,
+        "cpu_ticks_per_second": 100,
+        "days_requested": 30,
+        "historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 9839,
+          "knowledge_facts": {
+            "capacity_bytes": 5447680,
+            "used_bytes": 3717840
+          },
+          "known_settlements": {
+            "capacity_bytes": 4128,
+            "used_bytes": 1032
+          },
+          "memory_entries": {
+            "capacity_bytes": 2997248,
+            "used_bytes": 2260384
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 196780,
+            "used_bytes": 147339
+          },
+          "romantic_edges": {
+            "capacity_bytes": 1445920,
+            "used_bytes": 520560
+          },
+          "routes": {
+            "capacity_bytes": 236088,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 1437696,
+            "used_bytes": 1113192
+          }
+        },
+        "historical_spare_bytes": 4005193,
+        "historical_total": {
+          "capacity_bytes": 11765540,
+          "used_bytes": 7760347
+        },
+        "initial_memory": {
+          "hwm_kib": 165508,
+          "rss_kib": 165508,
+          "rust_alloc_calls": 209713,
+          "rust_dealloc_calls": 29815,
+          "rust_live_requested_bytes": 161930267,
+          "rust_peak_requested_bytes": 164285817,
+          "rust_realloc_calls": 276
+        },
+        "initialization_ms": 354.025867,
+        "lifetime_limit": 110000,
+        "living": 90161,
+        "load_cpu_ms": 12220.0,
+        "load_ms": 12255.672855,
+        "physical_device": false,
+        "population_initial": 100000,
+        "raw_wire_bytes": 300806499,
+        "ready_births": 0,
+        "reserve_opt_in": true,
+        "restored_historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 9839,
+          "knowledge_facts": {
+            "capacity_bytes": 5447680,
+            "used_bytes": 3717840
+          },
+          "known_settlements": {
+            "capacity_bytes": 4128,
+            "used_bytes": 1032
+          },
+          "memory_entries": {
+            "capacity_bytes": 2997248,
+            "used_bytes": 2260384
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 147339,
+            "used_bytes": 147339
+          },
+          "romantic_edges": {
+            "capacity_bytes": 1445920,
+            "used_bytes": 520560
+          },
+          "routes": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 1437696,
+            "used_bytes": 1113192
+          }
+        },
+        "save_cpu_ms": 10930.0,
+        "save_load_hash_equal": true,
+        "save_ms": 11115.262428,
+        "scenario": "synthetic-shared-habitat-health-spatial11",
+        "seed": 12345,
+        "settlement_autonomy_enabled": false,
+        "simulation_cpu_ms": 21310.0,
+        "simulation_cpu_ticks": 2131,
+        "simulation_memory": {
+          "hwm_kib": 284304,
+          "rss_kib": 284304,
+          "rust_alloc_calls": 1943588,
+          "rust_dealloc_calls": 1330471,
+          "rust_live_requested_bytes": 265617611,
+          "rust_peak_requested_bytes": 265619659,
+          "rust_realloc_calls": 136153
+        },
+        "simulation_ms": 25075.551538,
+        "state_hash": "4dee8c9d25f52d1dc0444dd28c8228c7090fa06cf5b6ce45713a27db06d66346",
+        "status": "completed",
+        "total_records": 100000,
+        "work": 5780342,
+        "workers": 1
+      },
+      "optimized": {
+        "actor_steps": 2844908,
+        "after_drop_restored_memory": {
+          "hwm_kib": 563544,
+          "rss_kib": 538204,
+          "rust_alloc_calls": 2847296,
+          "rust_dealloc_calls": 2243819,
+          "rust_live_requested_bytes": 261635543,
+          "rust_peak_requested_bytes": 561605610,
+          "rust_realloc_calls": 344273
+        },
+        "after_save_memory": {
+          "hwm_kib": 282392,
+          "rss_kib": 282392,
+          "rust_alloc_calls": 1943768,
+          "rust_dealloc_calls": 1340356,
+          "rust_live_requested_bytes": 261625978,
+          "rust_peak_requested_bytes": 261691601,
+          "rust_realloc_calls": 178187
+        },
+        "allocator": "Rust System requested bytes only; native allocations excluded",
+        "allocator_account_errors": 0,
+        "both_worlds_memory": {
+          "hwm_kib": 563544,
+          "rss_kib": 538204,
+          "rust_alloc_calls": 2847210,
+          "rust_dealloc_calls": 1642991,
+          "rust_live_requested_bytes": 524265932,
+          "rust_peak_requested_bytes": 561605610,
+          "rust_realloc_calls": 344264
+        },
+        "budget": 4096,
+        "calls": 1412,
+        "camps": 128,
+        "compact_bytes": 26551579,
+        "completed_day": 30,
+        "cpu_ticks_per_second": 100,
+        "days_requested": 30,
+        "historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 9839,
+          "knowledge_facts": {
+            "capacity_bytes": 3717840,
+            "used_bytes": 3717840
+          },
+          "known_settlements": {
+            "capacity_bytes": 1032,
+            "used_bytes": 1032
+          },
+          "memory_entries": {
+            "capacity_bytes": 2260384,
+            "used_bytes": 2260384
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 147339,
+            "used_bytes": 147339
+          },
+          "romantic_edges": {
+            "capacity_bytes": 520560,
+            "used_bytes": 520560
+          },
+          "routes": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 1113192,
+            "used_bytes": 1113192
+          }
+        },
+        "historical_spare_bytes": 0,
+        "historical_total": {
+          "capacity_bytes": 7760347,
+          "used_bytes": 7760347
+        },
+        "initial_memory": {
+          "hwm_kib": 165488,
+          "rss_kib": 165488,
+          "rust_alloc_calls": 209713,
+          "rust_dealloc_calls": 29815,
+          "rust_live_requested_bytes": 161930267,
+          "rust_peak_requested_bytes": 164285817,
+          "rust_realloc_calls": 276
+        },
+        "initialization_ms": 246.856945,
+        "lifetime_limit": 110000,
+        "living": 90161,
+        "load_cpu_ms": 12760.0,
+        "load_ms": 12753.942107,
+        "physical_device": false,
+        "population_initial": 100000,
+        "raw_wire_bytes": 300806499,
+        "ready_births": 0,
+        "reserve_opt_in": true,
+        "restored_historical_buffers": {
+          "former_guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "guardians": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "historical_records": 9839,
+          "knowledge_facts": {
+            "capacity_bytes": 3717840,
+            "used_bytes": 3717840
+          },
+          "known_settlements": {
+            "capacity_bytes": 1032,
+            "used_bytes": 1032
+          },
+          "memory_entries": {
+            "capacity_bytes": 2260384,
+            "used_bytes": 2260384
+          },
+          "migration_waypoints": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "names": {
+            "capacity_bytes": 147339,
+            "used_bytes": 147339
+          },
+          "romantic_edges": {
+            "capacity_bytes": 520560,
+            "used_bytes": 520560
+          },
+          "routes": {
+            "capacity_bytes": 0,
+            "used_bytes": 0
+          },
+          "social_edges": {
+            "capacity_bytes": 1113192,
+            "used_bytes": 1113192
+          }
+        },
+        "save_cpu_ms": 11940.0,
+        "save_load_hash_equal": true,
+        "save_ms": 11981.298325000002,
+        "scenario": "synthetic-shared-habitat-health-spatial11",
+        "seed": 12345,
+        "settlement_autonomy_enabled": false,
+        "simulation_cpu_ms": 20660.0,
+        "simulation_cpu_ticks": 2066,
+        "simulation_memory": {
+          "hwm_kib": 281872,
+          "rss_kib": 281872,
+          "rust_alloc_calls": 1943588,
+          "rust_dealloc_calls": 1340285,
+          "rust_live_requested_bytes": 261612418,
+          "rust_peak_requested_bytes": 261614466,
+          "rust_realloc_calls": 178163
+        },
+        "simulation_ms": 20739.119464000003,
+        "state_hash": "4dee8c9d25f52d1dc0444dd28c8228c7090fa06cf5b6ce45713a27db06d66346",
+        "status": "completed",
+        "total_records": 100000,
+        "work": 5780342,
+        "workers": 1
+      },
+      "identical_authoritative_state": true
+    }
+  ]
+}

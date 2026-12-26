@@ -101,6 +101,24 @@ impl SpatialMind {
     pub fn knowledge(&self) -> &[KnowledgeFact] {
         &self.facts
     }
+    pub(super) fn retained_buffer_usage(&self) -> (BufferUsage, BufferUsage) {
+        (
+            BufferUsage::of::<crate::mind::Memory>(
+                self.history.entries.len(),
+                self.history.entries.capacity(),
+            ),
+            BufferUsage::of::<KnowledgeFact>(self.facts.len(), self.facts.capacity()),
+        )
+    }
+    pub(super) fn shrink_retained_buffers(&mut self) {
+        self.history.entries.shrink_to_fit();
+        self.facts.shrink_to_fit();
+    }
+    #[cfg(test)]
+    pub(super) fn reserve_retained_test_buffers(&mut self) {
+        self.history.entries.reserve(64);
+        self.facts.reserve(64);
+    }
     pub fn skill(&self) -> u8 {
         self.skill
     }

@@ -1,4 +1,4 @@
-# OriginAI v0.12.0 — voluntary settlement lifecycle candidate
+# OriginAI v0.13.0 — measured historical-memory optimization
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
 
@@ -94,3 +94,6 @@ OAI11D is a new optional lossless bounded save container, retaining the exact sp
 
 ## v0.12 spatial11 candidate: autonomous local settlement choice
 Optional, disabled-by-default founding and joining, with actual existing local resource knowledge, owned food/water, terrain/weather, bounded site spacing and personality-based independent choice. A visitor and physically co-located host independently consent to occupied-site membership; real empty membership triggers vacancy, 30 observed days empty marks abandonment. Same historical settlement ID, stock and structures remain and may be reoccupied voluntarily. No forced movement, instant resources, automatic births or erased site. New ABI11 and OAI12D carry spatial11; old OAI11D remains exclusively spatial10. Verified 100/1000/10000 real shared worlds 30/90 days, exact repeats and save/load. [Actual report](docs/benchmarks/v0120-local-settlement-autonomy.json). Broad urban planning/government/economy remain partial.
+
+## v0.13 behavior-preserving memory improvements
+Spatial11/ABI11/OAI12D unchanged. Releases only unused buffer capacity when an actor reaches nonliving state or after validated load, retaining every actual memory, relationship, name, identity, inventory, event and historical value. Allocation-free living index validation checks same ordered IDs and human count. Paired 100k/365 host benchmark retained exact hash and save bytes; historical spare capacity 41,272,063→0, actual live Rust requested bytes down 41.27 MB, process high-water down ~32.1 MiB. CPU tradeoff measured [report](docs/benchmarks/v0130-local-historical-buffer-pair.json); this is not proof of low-end physical phone memory or million-person support.

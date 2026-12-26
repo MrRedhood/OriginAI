@@ -54,7 +54,9 @@ pub use family_v5::{
 pub use pregnancy_v5::{PregnancyStatusV5, PregnancyV5, PregnancyWorldV5, MAX_DAY_V5};
 mod checkpoint_v9;
 mod footprint_v9;
+mod retained_buffers;
 pub use footprint_v9::{CompactPreflightV10, CompactPreflightV9, FootprintV10, FootprintV9};
+pub use retained_buffers::{BufferUsage, HistoricalBufferUsage, HistoricalReclaimReport};
 mod migration_v10;
 mod migration_v11;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
@@ -812,6 +814,7 @@ impl WorldV3 {
         self.end_barter_v6(id, event_day);
         self.disease_end_life_v9(id, event_day);
         self.pregnancy_lifecycle_v5(id, life, event_day);
+        self.shrink_one_historical_record(id);
         Ok(())
     }
     pub fn entity(&self, id: u64) -> Option<&Entity> {
@@ -1450,6 +1453,7 @@ impl WorldV3 {
             return Err(V3Error::BadSave);
         }
         snapshot.state.rebuild_spatial_index();
+        snapshot.state.shrink_all_historical_records();
         Ok(snapshot.state)
     }
     // Identity tombstones are retained: all issued IDs must be present.
@@ -1494,20 +1498,7 @@ impl WorldV3 {
             return false;
         }
         let latest = self.day + u32::from(self.cursor.is_some());
-        let living: BTreeSet<_> = self
-            .entities
-            .iter()
-            .filter(|(_, e)| e.life == Life::Alive)
-            .map(|(&id, _)| id)
-            .collect();
-        if living != self.living
-            || self.living_humans as usize
-                != self
-                    .entities
-                    .values()
-                    .filter(|e| e.life == Life::Alive && e.species == SpeciesId::Human)
-                    .count()
-        {
+        if !self.valid_living_index() {
             return false;
         }
         if self.scenario == ScenarioV3::Canonical {

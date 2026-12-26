@@ -68,3 +68,6 @@ target/release/examples/resilience_dictionary_v11 1000 30 12345 > reports/v11-di
 python3 -c 'import json; d=json.load(open("reports/v11-dictionary-smoke.json")); assert d["save_load_hash_equal"] and d["completed_day"]==30 and d["dictionary_wire_raw_bytes"]<d["serialized_footprint"]["base"]["full_snapshot_json_bytes"]'
 cargo build --release --locked --example settlement_autonomy_world
 python3 tools/settlement_autonomy_bench.py
+cargo build --release --locked --example historical_memory_world
+target/release/examples/historical_memory_world 1000 30 12345 --reserve --save > reports/v13-memory-smoke.json
+python3 -c 'import json; a=json.load(open("reports/v13-memory-smoke.json")); assert a["save_load_hash_equal"] and not a["historical_spare_bytes"] and not a["allocator_account_errors"]'
