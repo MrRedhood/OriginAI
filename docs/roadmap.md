@@ -26,3 +26,5 @@ Package v0.12 spatial11 implements bounded voluntary founding, actual local host
 Package v0.13: measured non-semantic historical-memory reclaim and allocation-free living validation, exact shared-world replay. Larger population aggregate cohorts, actual hardware certification and most canonical modules remain incomplete; next coherent environmental hazard slice uses actual crop/structure/food/survival state, not a speculative global climate model.
 
 Package v0.14 adds a bounded local storm inundation slice influencing actual individual survival, crop failure, structure wear and food/waste transactions. It is not a regional hydraulic, flood-defense, evacuation, landslide or full disaster-response system. Next dependent slice: modern spatial headless CLI and voluntary local care; broad systems still require implementation and measurement.
+
+v0.15 adds the real modern headless CLI and regression coverage; no new simulation domain, no claimed completion of integration ABI or all 200 modules.

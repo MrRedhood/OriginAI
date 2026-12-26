@@ -76,3 +76,5 @@ python3 -c 'import json; a=json.load(open("reports/v13-memory-smoke.json")); ass
 
 cargo build --release --locked --example inundation_world
 python3 tools/inundation_bench.py
+
+python3 tools/spatial_cli_bench.py --days 10

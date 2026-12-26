@@ -100,3 +100,6 @@ Spatial11/ABI11/OAI12D unchanged. Releases only unused buffer capacity when an a
 
 ## v0.14 development candidate — local storm inundation
 Explicit spatial12/ABI12 preserves earlier world domains. Local seeded storm/terrain exposure affects actual health/movement and settlement stocks, crops and structure wear. Food losses become existing organic-waste ledger entries, not disappearing inventory. See [bounded hazard scope](docs/local-inundation.md) and [measured shared-world cases](docs/benchmarks/v0140-local-inundation.json). No hydraulic or physical-device claim.
+
+## v0.15 development candidate — modern spatial CLI
+The standalone CLI now supports explicit spatial domains 3–12 through bounded create/advance/validate/summary commands, atomic snapshot files, explicit formats and no implicit migration. Previous legacy commands remain compatible. See [headless spatial CLI](docs/headless-spatial-cli.md).

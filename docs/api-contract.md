@@ -114,3 +114,5 @@ Separate include/originai_v11.h, opaque world11, prior ABI1–10 and format11 sp
 
 ## ABI12/spatial12 (v0.14)
 See include/originai_v12.h. Separate opaque world12 handle; old ABI and formats still supported. Explicit boundary migration from spatial11 preserves all earlier state; new record ledger starts with no invented historical event. OAI13D compact save format and independent OAI13CK checkpoints. Queries copy severity and actual settlement loss/affected-day records into caller-owned bounded structs; no arbitrary hazard, resource or health setters. Local severity is fictional game balancing, not measured water depth.
+
+Package v0.15 adds a headless process interface without changing public C ABI. See [CLI contract](headless-spatial-cli.md). Explicit domain is mandatory for spatial create/advance; format defaults to JSON unless selected; callers control work and continuation.

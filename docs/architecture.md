@@ -171,3 +171,6 @@ After actual lifecycle cleanup, trim only unused backing buffer capacity (histor
 
 ### Spatial12 local inundation
 An opt-in new domain extends the existing seeded terrain and weather, not a second world authority. Only actual storm exposure in specified water-prone terrain generates a local severity indicator. The existing individual survival and settlement phases consume this indicator; affected settlements have sparse cumulative records. Material, crop and structure changes use existing state and guarded transaction paths; no duplicate processing at LOD transitions. Exact prior domain behavior is retained.
+
+### Headless process boundary (package v0.15)
+The CLI is a consumer of the same WorldV3 authority, not a competing simulation. Explicit domain, validated input, bounded calls, documented compact/JSON format and atomic output allow automation without bypassing ownership or simulation work budgets.

@@ -1,0 +1,311 @@
+{
+  "physical_device": false,
+  "population_initial": 1000,
+  "days": 30,
+  "create": {
+    "completed_day": 0,
+    "entity_records": 1000,
+    "game_over": false,
+    "living_entities": 1000,
+    "living_humans": 1000,
+    "output_format": "compact",
+    "pending_days": 0,
+    "spatial_version": 12,
+    "state_hash": "afb454757b2fd6f7d1560f1def9df327201482c44b68f6a2be75a4277a2f69eb",
+    "status": "created"
+  },
+  "create_ns": 67909121,
+  "whole": {
+    "actor_steps": 30000,
+    "completed_day": 30,
+    "entity_records": 1000,
+    "game_over": false,
+    "in_progress_day": null,
+    "living_entities": 1000,
+    "living_humans": 1000,
+    "output_format": "compact",
+    "pending_days": 0,
+    "spatial_version": 12,
+    "state_hash": "6a69a04d789036cd65fc19a0a3459c511d1605cbefa135236f47aed22009784d",
+    "status": "complete",
+    "work_used": 61329
+  },
+  "whole_process_ns": 380485144,
+  "budgeted_calls": 15,
+  "budgeted_process_ns": 3770488476,
+  "steps": [
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 2,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 3,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 28,
+        "spatial_version": 12,
+        "state_hash": "fa9f74aaf264d4fa4309569e54258a576bad0a76814d2356f74f979476331a4b",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 143291835
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 4,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 5,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 26,
+        "spatial_version": 12,
+        "state_hash": "ca6316b1e187fdc3c91a328d3a3f5f038e9b2a3ae9285261d90cd1b998cbfa37",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 212573179
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 6,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 7,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 24,
+        "spatial_version": 12,
+        "state_hash": "f999b41d4011fa17d4323d099977871120011594eab7bbc822687801a4edf72d",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 217888496
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 8,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 9,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 22,
+        "spatial_version": 12,
+        "state_hash": "7008e9af957e5e6455e672763a8ff28cab92af36b13f5d908089c718d71a7c3a",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 221921700
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 10,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 11,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 20,
+        "spatial_version": 12,
+        "state_hash": "25b5fa3baf0939fe83f2aec4982f7f159175071c6315592b7bd26b1a61a0680b",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 205037003
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 12,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 13,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 18,
+        "spatial_version": 12,
+        "state_hash": "4963eb71a410dddee5e139da469fa1dbd2ec0851152dd309d58e322a1e519562",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 238429992
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 14,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 15,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 16,
+        "spatial_version": 12,
+        "state_hash": "bd77e56cff25438ac109123ce80f26f34cabd61977c901fa617edff569e22010",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 268651632
+    },
+    {
+      "report": {
+        "actor_steps": 2012,
+        "completed_day": 16,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 17,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 14,
+        "spatial_version": 12,
+        "state_hash": "23806a19b8b7837ad1a385fa025ffb156d8b4543a2e05cfb941d83413c323642",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 443612322
+    },
+    {
+      "report": {
+        "actor_steps": 2010,
+        "completed_day": 18,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 19,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 12,
+        "spatial_version": 12,
+        "state_hash": "b3262c2d88c49edd8b7fae279a0b579cd481e66df4d2b3943566f6c55584b8fd",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 437721952
+    },
+    {
+      "report": {
+        "actor_steps": 2009,
+        "completed_day": 20,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 21,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 10,
+        "spatial_version": 12,
+        "state_hash": "0c95b83acd9f1464d6221d150607ef4c679c5e9f540ddea7ebaac3b77cab259a",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 219814791
+    },
+    {
+      "report": {
+        "actor_steps": 2007,
+        "completed_day": 22,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 23,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 8,
+        "spatial_version": 12,
+        "state_hash": "5961e0982c31b17b79a1db70f0a1cafb1f62cdec94e041e497bae28ea0e246e6",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 204446879
+    },
+    {
+      "report": {
+        "actor_steps": 2005,
+        "completed_day": 24,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 25,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 6,
+        "spatial_version": 12,
+        "state_hash": "87bc5b636f21ddc0a6d2649a02a4fd9b5c84dfc61c174f2de27f8f6a8dec20ac",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 244111508
+    },
+    {
+      "report": {
+        "actor_steps": 1999,
+        "completed_day": 26,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 27,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 4,
+        "spatial_version": 12,
+        "state_hash": "e494b98821be55a0ba2b637fa0c5bebdbfd1a49a820590f0cc7cf5fe00104047",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 238816025
+    },
+    {
+      "report": {
+        "actor_steps": 1994,
+        "completed_day": 28,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": 29,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 2,
+        "spatial_version": 12,
+        "state_hash": "a46e527b4282abc69b4cfd98afd14559851ad106011980a0a34caddd75c29f69",
+        "status": "pending",
+        "work_used": 4096
+      },
+      "process_ns": 255641552
+    },
+    {
+      "report": {
+        "actor_steps": 1880,
+        "completed_day": 30,
+        "entity_records": 1000,
+        "game_over": false,
+        "in_progress_day": null,
+        "living_entities": 1000,
+        "living_humans": 1000,
+        "output_format": "compact",
+        "pending_days": 0,
+        "spatial_version": 12,
+        "state_hash": "6a69a04d789036cd65fc19a0a3459c511d1605cbefa135236f47aed22009784d",
+        "status": "complete",
+        "work_used": 3985
+      },
+      "process_ns": 218529610
+    }
+  ],
+  "validation_ns": 112537669,
+  "snapshot_bytes": 267689,
+  "exact_snapshot_equal": true
+}

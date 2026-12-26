@@ -120,3 +120,9 @@ Focused tests exercise actual seeded weather/terrain, direct movement and health
 The cold upgrade gate also rejects a queued day before a journal cursor exists, without altering the original save. The full first host gate passed 195 normal Rust tests and separately executed the 100k reserve test; the new queued-day regression passed in release and final strict Clippy passed. Native host C ABI12 and the independent benchmark harness verified real coastal stock accounting; 20 report-parser cases passed. Local C++ ASan/UBSan 3/3 ran with LSan off because this restricted environment cannot inspect it. Hosted workflow retains leak checking; latest APK evidence is pending.
 
 Final release Rust suite after queued-day fix: 196 normal tests passed, zero failures, one separately executed 100k reserve test; exact final strict Clippy passed.
+
+### v0.15 CLI
+Five real CLI processes cover each domain, corruption/version rejection without overwriting, exact budget resume, old command compatibility, explicit synthetic flags and save/restore.
+
+Real CLI process benchmark is mandatory at 1,000 inhabitants/10 days and extended to 30 days in Nightly/private candidate workflows. Measured 30-day one-call versus 15-call compact replay produced byte-identical 267,689-byte snapshots and the same state hash. This is not a low-end Android latency test.
+Final package v0.15 release suite: 201 normal Rust tests passed, no failures (including five real CLI process regressions), one separately tested 100k reserve regression. Strict Clippy passed. The exact version's hosted checks are still pending until committed.

@@ -1,6 +1,8 @@
 use originai::{Directive, Scenario, World};
 use std::{collections::BTreeMap, io::Write, path::Path};
 
+mod spatial_cli;
+
 type Failure = Box<dyn std::error::Error>;
 fn main() -> std::process::ExitCode {
     match run() {
@@ -23,6 +25,9 @@ fn run() -> Result<(), Failure> {
         {
             return Err("invalid or duplicate option".into());
         }
+    }
+    if command.starts_with("spatial-") {
+        return spatial_cli::run(&command, flags);
     }
     let mut world = match command.as_str() {
         "simulate" => {
