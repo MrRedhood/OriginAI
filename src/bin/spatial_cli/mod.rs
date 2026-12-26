@@ -3,9 +3,9 @@
 use super::Failure;
 use originai::world_v3::{
     ProgressV3, V3Error, WorldV3, COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10,
-    COMPACT_MAGIC_V11, COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5,
-    COMPACT_MAGIC_V6, COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4,
-    MAX_SAVE_BYTES,
+    COMPACT_MAGIC_V11, COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V4,
+    COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9,
+    MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
 };
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
@@ -27,9 +27,9 @@ fn no_extra(f: &Flags) -> Result<(), Failure> {
 }
 fn version(f: &mut Flags) -> Result<u32, Failure> {
     let v: u32 = required(f, "--version")?.parse()?;
-    if !(3..=13).contains(&v) {
+    if !(3..=14).contains(&v) {
         return Err(
-            "spatial --version must be 3 through 13; use legacy commands for 1 or 2".into(),
+            "spatial --version must be 3 through 14; use legacy commands for 1 or 2".into(),
         );
     }
     Ok(v)
@@ -47,7 +47,7 @@ impl Format {
             Some("compact") if v>=4=>Ok(Self::Compact),
             Some("dictionary") if v==10=>Ok(Self::Dictionary10),
             Some("compact")=>Err("spatial version 3 supports JSON only".into()),
-            Some("dictionary")=>Err("dictionary selects the optional OAI11D spatial10 format only; versions 11/12/13 use compact".into()),
+            Some("dictionary")=>Err("dictionary selects the optional OAI11D spatial10 format only; versions 11–14 use compact".into()),
             _=>Err("expected --format json, compact or dictionary".into()),
         }
     }
@@ -76,9 +76,18 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
         Some("1") => Some(true),
         _ => return Err("--settlement-autonomy must be 0 or 1".into()),
     };
+    let auto_barter = match f.remove("--auto-barter").as_deref() {
+        None => None,
+        Some("0") => Some(false),
+        Some("1") => Some(true),
+        _ => return Err("--auto-barter must be 0 or 1".into()),
+    };
+    if auto_barter.is_some() && v != 14 {
+        return Err("--auto-barter requires spatial version 14".into());
+    }
     no_extra(f)?;
     if autonomy.is_some() && v < 11 {
-        return Err("--settlement-autonomy requires spatial version 11, 12 or 13".into());
+        return Err("--settlement-autonomy requires spatial version 11–14".into());
     }
     let mut w = match scenario.as_str() {
         "canonical" => {
@@ -97,6 +106,7 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
                 11 => WorldV3::canonical_v11(seed),
                 12 => WorldV3::canonical_v12(seed),
                 13 => WorldV3::canonical_v13(seed),
+                14 => WorldV3::canonical_v14(seed),
                 _ => unreachable!("validated version"),
             }
         }
@@ -115,9 +125,10 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
                 (13, Some(limit)) => {
                     WorldV3::synthetic_region_with_record_limit_v13(seed, n, limit)
                 }
-                (_, Some(_)) => {
-                    return Err("--reserve requires spatial version 10, 11, 12 or 13".into())
+                (14, Some(limit)) => {
+                    WorldV3::synthetic_region_with_record_limit_v14(seed, n, limit)
                 }
+                (_, Some(_)) => return Err("--reserve requires spatial version 10–14".into()),
                 (3, None) => WorldV3::synthetic_region(seed, n),
                 (4, None) => WorldV3::synthetic_region_v4(seed, n),
                 (5, None) => WorldV3::synthetic_region_v5(seed, n),
@@ -129,6 +140,7 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
                 (11, None) => WorldV3::synthetic_region_v11(seed, n),
                 (12, None) => WorldV3::synthetic_region_v12(seed, n),
                 (13, None) => WorldV3::synthetic_region_v13(seed, n),
+                (14, None) => WorldV3::synthetic_region_v14(seed, n),
                 _ => unreachable!("validated version"),
             };
             result.map_err(|e| domain_error("create", e))?
@@ -138,6 +150,10 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
     if let Some(enabled) = autonomy {
         w.set_settlement_autonomy_v11(enabled)
             .map_err(|e| domain_error("settlement autonomy", e))?;
+    }
+    if let Some(enabled) = auto_barter {
+        w.set_auto_barter_v14(enabled)
+            .map_err(|e| domain_error("automatic barter", e))?;
     }
     Ok(w)
 }
@@ -156,6 +172,7 @@ fn encoded_domain(m: [u8; 8]) -> Option<(u32, Format)> {
         COMPACT_MAGIC_V11 => (11, Format::Compact),
         COMPACT_MAGIC_V12 => (12, Format::Compact),
         COMPACT_MAGIC_V13 => (13, Format::Compact),
+        COMPACT_MAGIC_V14 => (14, Format::Compact),
         _ => return None,
     })
 }
@@ -204,6 +221,7 @@ fn load(v: u32, path: &Path) -> Result<WorldV3, Failure> {
         Some((11, Format::Compact)) => WorldV3::from_compact_v11(&bytes),
         Some((12, Format::Compact)) => WorldV3::from_compact_v12(&bytes),
         Some((13, Format::Compact)) => WorldV3::from_compact_v13(&bytes),
+        Some((14, Format::Compact)) => WorldV3::from_compact_v14(&bytes),
         _ => unreachable!("known format mapping"),
     }
     .map_err(|e| domain_error("snapshot validation", e))?;
@@ -232,6 +250,7 @@ fn save(w: &WorldV3, format: Format, path: &Path) -> Result<(), Failure> {
         (11, Format::Compact) => w.save_compact_atomic_v11(path),
         (12, Format::Compact) => w.save_compact_atomic_v12(path),
         (13, Format::Compact) => w.save_compact_atomic_v13(path),
+        (14, Format::Compact) => w.save_compact_atomic_v14(path),
         _ => return Err("unsupported snapshot format for this spatial version".into()),
     }?;
     Ok(())
@@ -269,7 +288,7 @@ fn report(value: Value) -> Result<(), Failure> {
 pub(super) fn run(command: &str, mut flags: Flags) -> Result<(), Failure> {
     if command == "spatial-help" {
         no_extra(&flags)?;
-        println!("spatial-create --version 3..13 --seed SEED --scenario canonical|synthetic_region [--count N] [--reserve N] [--settlement-autonomy 0|1] --output PATH [--format json|compact|dictionary]\nspatial-advance --version N --input PATH --days N --budget N --output PATH [--format ...]\nspatial-snapshot --version N --input PATH --output PATH [--format ...]\nspatial-validate --version N --input PATH\nspatial-hash --version N --input PATH");
+        println!("spatial-create --version 3..14 --seed SEED --scenario canonical|synthetic_region [--count N] [--reserve N] [--settlement-autonomy 0|1] [--auto-barter 0|1] --output PATH [--format json|compact|dictionary]\nspatial-advance --version N --input PATH --days N --budget N --output PATH [--format ...]\nspatial-snapshot --version N --input PATH --output PATH [--format ...]\nspatial-validate --version N --input PATH\nspatial-hash --version N --input PATH");
         return Ok(());
     }
     let v = version(&mut flags)?;

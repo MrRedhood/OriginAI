@@ -45,11 +45,12 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==13 and host['abi_version']==13 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==14 and host['abi_version']==14 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
              host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
-             host['population_initial']==76 and 1<=host['requested_days']<=100 and host['scenario']=='synthetic_medical_aid')
+             host['population_initial']==76 and 1<=host['requested_days']<=100 and host['scenario']=='synthetic_medical_aid' or
+             host['population_initial']==8 and host['requested_days']==2 and host['scenario']=='synthetic_autonomous_barter')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -64,13 +65,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI13 capacity/cargo evidence')
+            'unexpected ABI14 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI14D' and r['persistence_format_version']==14
-            and host['persistence_format']=='OAI14D' and host['persistence_format_version']==14
+    require(r['persistence_format']=='OAI15D' and r['persistence_format_version']==15
+            and host['persistence_format']=='OAI15D' and host['persistence_format_version']==15
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI14D')
+            'wrong persistence format; CI requires actual OAI15D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -106,6 +107,23 @@ def verify(lines, host, abi, api, pid, run_id):
                 'medical aid event differs from actual host fixture or lacks a real medicine-use record')
     else:
         require(r['medical_aid_event'] is None, 'unexpected detailed medical fixture in default/coastal scenario')
+    require(r['auto_barter_save_load_equal'] is True and r['auto_barter']==host['auto_barter']
+            and all(type(r['auto_barter'][k]) is int and r['auto_barter'][k]>=0 for k in
+                    ('enabled','proposed','distinct_makers','pending','accepted','closed_without_exchange','history_limit'))
+            and r['auto_barter']['history_limit']==10000,
+            'autonomous barter summary or persistence mismatch')
+    if r['scenario']=='synthetic_autonomous_barter':
+        trade=r['autonomous_barter_offer']
+        require(trade==host['autonomous_barter_offer'] and r['auto_barter']['enabled']==1
+                and r['auto_barter']['proposed']==1 and r['auto_barter']['accepted']==1 and r['auto_barter']['pending']==0
+                and trade['autonomous'] is True and trade['accepted'] is True and trade['resources_conserved'] is True
+                and trade['maker']==6 and trade['receiver']==7 and trade['posted_day']==1 and trade['resolved_day']==2
+                and trade['offered_asset']==2 and trade['requested_asset']==3 and trade['offered_amount']==trade['requested_amount']==1
+                and [trade['maker_wood'],trade['maker_stone'],trade['receiver_wood'],trade['receiver_stone']]==[5,1,1,5],
+                'autonomous barter result or conservation mismatch')
+    else:
+        require(r['autonomous_barter_offer'] is None and r['auto_barter']['enabled']==0,
+                'unexpected detailed barter fixture or enabled barter mode')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

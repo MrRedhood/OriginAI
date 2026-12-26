@@ -64,6 +64,7 @@ int originai_dictionary_v11_probe(void);
 int originai_v11_probe(void);
 int originai_v12_probe(void);
 int originai_v13_probe(void);
+int originai_v14_probe(void);
 int originai_v8_probe(void);
 int originai_v7_probe(void);
 int originai_v6_probe(void);
@@ -71,7 +72,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity,void *saved,size_t lengt
     (void)saved;
     (void)length;
     if(!activity->internalDataPath || setenv("ORIGINAI_CHECKPOINT_DIR",activity->internalDataPath,1)!=0) { REPORT("FAIL checkpoint app-private storage unavailable\n"); abort(); }
-    if(originai_v13_probe() || originai_v12_probe() || originai_v11_probe() || originai_dictionary_v11_probe() || originai_v10_probe() || originai_v9_probe() || originai_v8_probe() || originai_v7_probe() || originai_v6_probe() || originai_v5_probe() || originai_v4_probe() || originai_v3_probe() || probe()) abort();
+    if(originai_v14_probe() || originai_v13_probe() || originai_v12_probe() || originai_v11_probe() || originai_dictionary_v11_probe() || originai_v10_probe() || originai_v9_probe() || originai_v8_probe() || originai_v7_probe() || originai_v6_probe() || originai_v5_probe() || originai_v4_probe() || originai_v3_probe() || probe()) abort();
     ANativeActivity_finish(activity);
 }
 #else

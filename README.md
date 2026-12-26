@@ -106,3 +106,6 @@ The standalone CLI now supports explicit spatial domains 3–12 through bounded 
 
 ## v0.16 development candidate — voluntary local medical aid
 Explicit spatial13/ABI13 adds a missing autonomous social-care action using the existing fictional Medicine ledger and actual treatment effects. Independent adult consent, genuine owned surplus, same-cell interaction and one donation/day; no forced care, medical formulas for real people, free resources or child mechanism. See [bounded scope](docs/local-medical-aid.md).
+
+## v0.17 development candidate — autonomous local barter
+Explicit spatial14/ABI14 adds optional independent initiation of the existing real reciprocal barter system, disabled by default. Complementary owned stocks, bounded local search, maker consent before reservation and receiver consent on the next day. No forced exchanges or invented trade resources, no price/currency/market claim. See [autonomous local barter](docs/local-autonomous-barter.md).

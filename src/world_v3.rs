@@ -61,9 +61,11 @@ mod migration_v10;
 mod migration_v11;
 mod migration_v12;
 mod migration_v13;
+mod migration_v14;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
+pub use migration_v14::{migrate_to_v14, MigrationReceiptV14, MigrationV14Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -97,7 +99,7 @@ pub use compact_v4::{
 };
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
-    COMPACT_MAGIC_V13,
+    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -110,8 +112,10 @@ pub use cognition_v4::{
     CognitionV4, DecisionCause, LongPurpose, PlanStatus, SocialEdge, SocialEvent, SocialOutcome,
     SpatialGoal, SpatialPlan,
 };
+mod auto_barter_v14;
 mod health;
 mod medical_aid_v13;
+pub use auto_barter_v14::{AutoBarterSummaryV14, AutoBarterV14, AUTO_BARTER_HISTORY_LIMIT_V14};
 pub use medical_aid_v13::{
     MedicalAidEventV13, MedicalAidSummaryV13, MedicalAidV13, MedicalDonorV13,
 };
@@ -571,6 +575,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     medical_aid_v13: Option<MedicalAidV13>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    auto_barter_v14: Option<AutoBarterV14>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -713,6 +719,7 @@ impl WorldV3 {
             settlement_autonomy_v11: None,
             inundation_v12: None,
             medical_aid_v13: None,
+            auto_barter_v14: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1379,6 +1386,7 @@ impl WorldV3 {
             self.v4_post_step(id, day, old_position, worked || processed);
             self.pregnancy_step_v5(id, day)?;
             self.family_step_v5(id, day);
+            self.consider_autonomous_barter_v14(id, day)?;
         }
         let gathered = std::array::from_fn(|i| self.gathered[i] - before_gathered[i]);
         let consumed = std::array::from_fn(|i| self.consumed[i] - before_consumed[i]);
@@ -1688,6 +1696,7 @@ impl WorldV3 {
             && self.validate_settlement_autonomy_v11(latest)
             && self.validate_inundation_v12(latest)
             && self.validate_medical_aid_v13(latest)
+            && self.validate_auto_barter_v14(latest)
             && self
                 .transport_v8
                 .as_ref()

@@ -19,6 +19,7 @@ v8agendahash=""
 v8trailhash=""
 v12hash=""
 v13hash=""
+v14hash=""
 v11hash=""
 dictionary11hash=""
 v10hash0=""
@@ -53,6 +54,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "AUTO_BARTER_V14_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "MEDICAL_AID_V13_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "INUNDATION_V12_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "V11_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
@@ -138,6 +140,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current13=$(sed -n 's/.*MEDICAL_AID_V13_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current13"
     if [[ -n "$v13hash" ]]; then test "$current13" = "$v13hash"; else v13hash=$current13; fi
+    current14=$(sed -n 's/.*AUTO_BARTER_V14_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current14"
+    if [[ -n "$v14hash" ]]; then test "$current14" = "$v14hash"; else v14hash=$current14; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

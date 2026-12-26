@@ -2,8 +2,9 @@
 use originai::{
     world_v3::{
         WorldV3, COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11,
-        COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6,
-        COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
+        COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V4,
+        COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9,
+        MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
     },
     Scenario, World,
 };
@@ -85,6 +86,7 @@ fn canonical(v: u32) -> WorldV3 {
         11 => WorldV3::canonical_v11(7),
         12 => WorldV3::canonical_v12(7),
         13 => WorldV3::canonical_v13(7),
+        14 => WorldV3::canonical_v14(7),
         _ => unreachable!(),
     }
 }
@@ -102,8 +104,9 @@ fn cli_creates_and_validates_each_supported_spatial_domain() {
         COMPACT_MAGIC_V11,
         COMPACT_MAGIC_V12,
         COMPACT_MAGIC_V13,
+        COMPACT_MAGIC_V14,
     ];
-    for version in 3..=13 {
+    for version in 3..=14 {
         let v = version.to_string();
         let p = d.path(&format!("v{version}.snapshot"));
         let format = if version == 3 { "json" } else { "compact" };
@@ -543,5 +546,52 @@ fn legacy_cli_bytes_replay_resume_remain_unchanged() {
         assert_eq!(ok(&["validate", "--input", &p]).stdout, expected);
         assert_eq!(ok(&["replay", "--input", &p]).stdout, expected);
         fail(&["spatial-validate", "--version", "3", "--input", &p]);
+    }
+}
+
+#[test]
+fn cli_auto_barter_is_explicit_spatial14_policy() {
+    let d = Temp::new();
+    let file = d.path("auto");
+    data(&[
+        "spatial-create",
+        "--version",
+        "14",
+        "--seed",
+        "12345",
+        "--scenario",
+        "synthetic_region",
+        "--count",
+        "8",
+        "--auto-barter",
+        "1",
+        "--format",
+        "compact",
+        "--output",
+        &file,
+    ]);
+    let w = WorldV3::from_compact_v14(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(w.auto_barter_summary_v14().unwrap().enabled);
+    assert_eq!(w.auto_barter_summary_v14().unwrap().proposed, 0);
+    let original = std::fs::read(&file).unwrap();
+    for (v, flag) in [("13", "1"), ("14", "2")] {
+        fail(&[
+            "spatial-create",
+            "--version",
+            v,
+            "--seed",
+            "12345",
+            "--scenario",
+            "synthetic_region",
+            "--count",
+            "8",
+            "--auto-barter",
+            flag,
+            "--format",
+            "compact",
+            "--output",
+            &file,
+        ]);
+        assert_eq!(original, std::fs::read(&file).unwrap());
     }
 }

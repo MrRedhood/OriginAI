@@ -119,3 +119,6 @@ Package v0.15 adds a headless process interface without changing public C ABI. S
 
 ## ABI13/spatial13 (package v0.16)
 Exclusive version13 handle via include/originai_v13.h, OAI14D compact persistence and independent checkpoint slots. Prior ABI1–12 and historical formats remain available. Explicit completed-boundary migration rejects queued unfinished time, preserves all earlier state and initializes no fictitious aid history. Read-only copied medical aid summary/event/donor/vitals queries report realized fictional aid; no pointer to state or setters for medical need/consent. Event storage retains 256 newest observations and exact lifetime donor totals. CLI now supports explicit spatial13 without silently migrating older saves.
+
+## ABI14/spatial14 (v0.17)
+Exclusive include/originai_v14.h handle, OAI15D compact and independent checkpoint generation slots. Explicit migration preserves existing manual pending reservations and rejects queued work. Policy toggle deliberately disabled by default; bounded copied summary/maker/provenance queries, no forced actor consent or material injection. Existing ABI1–13 preserved. Headless CLI --auto-barter 0|1 accepted only for new spatial14 create; existing commands retain behavior.

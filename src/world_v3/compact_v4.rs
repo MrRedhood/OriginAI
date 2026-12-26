@@ -109,6 +109,7 @@ impl<'a, W: Write> Encoder<'a, W> {
                 || magic == &COMPACT_MAGIC_V11
                 || magic == &COMPACT_MAGIC_V12
                 || magic == &COMPACT_MAGIC_V13
+                || magic == &COMPACT_MAGIC_V14
             {
                 2
             } else {
@@ -650,6 +651,7 @@ pub const COMPACT_DICTIONARY_MAGIC_V11: [u8; 8] = *b"OAI11D\0\x01";
 pub const COMPACT_MAGIC_V11: [u8; 8] = *b"OAI12D\0\x01";
 pub const COMPACT_MAGIC_V12: [u8; 8] = *b"OAI13D\0\x01";
 pub const COMPACT_MAGIC_V13: [u8; 8] = *b"OAI14D\0\x01";
+pub const COMPACT_MAGIC_V14: [u8; 8] = *b"OAI15D\0\x01";
 impl WorldV3 {
     /// Bounded dictionary wire encoding with the existing compressed/raw caps.
     /// Canonical state hash is unchanged; encoder checksum covers dictionary JSON.
@@ -707,6 +709,29 @@ impl WorldV3 {
     }
     pub fn compact_preflight_spatial_v13(&self) -> Result<CompactPreflightV10, V3Error> {
         self.dictionary_preflight_for(13, &COMPACT_MAGIC_V13)
+    }
+    pub fn write_compact_v14(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
+        self.write_dictionary_version(sink, 14, &COMPACT_MAGIC_V14)
+    }
+    pub fn to_compact_v14(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 14 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_v14(&mut bytes).map_err(encode_error)?;
+        Ok(bytes)
+    }
+    pub fn from_compact_v14(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::from_dictionary_version(bytes, 14, &COMPACT_MAGIC_V14)
+    }
+    pub fn save_compact_atomic_v14(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_dictionary_atomic_for(path, 14, &COMPACT_MAGIC_V14)
+    }
+    pub fn load_compact_file_v14(path: &Path) -> io::Result<Self> {
+        Self::load_dictionary_file_for(path, 14, &COMPACT_MAGIC_V14)
+    }
+    pub fn compact_preflight_spatial_v14(&self) -> Result<CompactPreflightV10, V3Error> {
+        self.dictionary_preflight_for(14, &COMPACT_MAGIC_V14)
     }
     fn write_dictionary_version(
         &self,

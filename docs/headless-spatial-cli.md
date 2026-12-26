@@ -1,6 +1,6 @@
 # Headless spatial CLI
 
-The existing `simulate`, `resume`, `validate` and `replay` commands still operate on their original models 1 and 2 and preserve the legacy JSON output. New commands beginning with `spatial-` use the authoritative `WorldV3` spatial simulation (state schema versions 3 through 13), not a separate simplified simulator. Package releases and spatial state versions are distinct: choose the explicit spatial version, not the package semver.
+The existing `simulate`, `resume`, `validate` and `replay` commands still operate on their original models 1 and 2 and preserve the legacy JSON output. New commands beginning with `spatial-` use the authoritative `WorldV3` spatial simulation (state schema versions 3 through 14), not a separate simplified simulator. Package releases and spatial state versions are distinct: choose the explicit spatial version, not the package semver.
 
 ```sh
 cargo build --locked --release --bin originai-cli
@@ -18,7 +18,7 @@ Every create/advance/snapshot writes an explicit output path with the existing a
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
-| `spatial-create` | `--version 3..13 --seed U64 --scenario canonical\|synthetic_region --output PATH` | `--count N` (required for synthetic_region), `--reserve N` (synthetic only; 10–13), `--settlement-autonomy 0\|1` (11–13), `--format json\|compact\|dictionary` |
+| `spatial-create` | `--version 3..14 --seed U64 --scenario canonical\|synthetic_region --output PATH` | `--count N` (required for synthetic_region), `--reserve N` (synthetic only; 10–14), `--settlement-autonomy 0\|1` (11–14), `--format json\|compact\|dictionary` |
 | `spatial-advance` | `--version N --input PATH --days N --budget N --output PATH` | `--format ...` |
 | `spatial-snapshot` | `--version N --input PATH --output PATH` | `--format ...` |
 | `spatial-validate` | `--version N --input PATH` | none |
@@ -56,3 +56,5 @@ Validate outputs one JSON summary with real state hash, completed/pending days, 
 Actual local process benchmark: one 1,000-population shared domain12 world advanced 30 days in one call versus 15 bounded calls of up to 4096 work units with durable snapshot reload each time. Both completed 30,000 actor steps and 61,329 total work items; compact snapshots were **byte-for-byte identical**, 267,689 bytes, state hash `6a69a04d789036cd65fc19a0a3459c511d1605cbefa135236f47aed22009784d`. Measured process wall time was 0.380 s and 3.770 s respectively on this host. Repeated process start/serialization is expected overhead; an Android integration should use the in-memory budgeted C ABI rather than restart CLI processes. This is host evidence only. See [raw repeat report](benchmarks/v0150-local-spatial-cli.json).
 
 Spatial13 uses exclusive OAI14D compact format and explicit constructors with the existing optional settlement settings; no old snapshot is silently migrated.
+
+Spatial14 uses exclusive OAI15D. Optional create-only --auto-barter 0|1 applies only to explicit spatial14; default false. It enables independent bounded local initiation of existing barter, not a forced offer or trade. No prior snapshot is silently migrated.

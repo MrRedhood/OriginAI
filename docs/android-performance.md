@@ -188,3 +188,6 @@ v0.13 exact [CI](https://github.com/MrRedhood/OriginAI/actions/runs/51998717693)
 
 ### v0.16 host medical fixture
 Actual standalone ABI13 harness executes three scenarios: default 1000×2, natural coastal fixture, and explicitly synthetic public-API medical fixture (76 starting adults, seed1, day13). Actual donor70/patient69 at same cell, one real medicine consumed, existing fictional illness health record reflects recovery, exact native probe hash e16cbc70300962f7f02ce810b3a36717a48564ff47bfccac9fe0321ca6477ef7, compact 25,478 bytes. Host report parser 22 regressions passed. On-device/emulated execution of this exact candidate awaits workflow evidence. No clinical advice or physical performance claim.
+
+### v0.17 host local barter
+New genuine ABI14 harness four fixture host reports passed, with actual separate natural autonomous barter scenario as described in benchmark APK docs. Actual 100k/30 local complementary-stock scenario measured 25.708 s simulation and 28,318,956-byte compact snapshot; history reached cap10k, not ongoing unlimited trade. API24/30 execution remains pending exact workflow, no physical performance claim.

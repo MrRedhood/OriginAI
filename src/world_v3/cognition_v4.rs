@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.medical_aid_v13.is_some() {
+        if self.auto_barter_v14.is_some() {
+            14
+        } else if self.medical_aid_v13.is_some() {
             13
         } else if self.inundation_v12.is_some() {
             12

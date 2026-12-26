@@ -177,3 +177,6 @@ The CLI is a consumer of the same WorldV3 authority, not a competing simulation.
 
 ### Spatial13 local voluntary care
 The existing actor health phase may consult at most eight same-cell candidates under the existing indexed authority. Independent deterministic votes precede a rechecked owned transfer. Successful transfer is committed only when the existing treatment consumes the unit, and the shared consumption ledger and sparse donor/event totals are updated. No new clinical simulator, no automatic global assignment, and no change to older domains. Recent window 256, exact cumulative totals.
+
+### Spatial14 autonomous barter
+The existing v6 ownership and reservation ledger remains sole authority for local exchanges. The optional policy permits an independently willing actor to search at most eight same-cell candidates at bounded cadence and propose complementary actual owned raw materials. Maker evaluates terms before reservation; receiver later evaluates and can decline; changing needs or availability can withdraw. Sparse maker cadence and provenance are retained, automatic history cap10k within existing broader ledger, no invisible deletion. Older domains cannot have automatic provenance or policy.

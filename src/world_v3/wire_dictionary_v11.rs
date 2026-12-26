@@ -451,6 +451,7 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("InundationV12", "records") => 10_000,
         ("MedicalAidV13", "donors") => super::MAX_SYNTHETIC_RECORDS_V10,
         ("MedicalAidV13", "recent") => 256,
+        ("AutoBarterV14", "last_maker") => 10_000,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }

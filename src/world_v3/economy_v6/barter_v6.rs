@@ -61,6 +61,8 @@ pub struct BarterOfferV6 {
     pub expires_day: u32,
     pub resolved_day: Option<u32>,
     pub status: BarterStatusV6,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autonomous_origin: Option<Position>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,6 +108,7 @@ impl BarterBookV6 {
                 || !o.offered.valid()
                 || !o.requested.valid()
                 || o.offered.asset == o.requested.asset
+                || (o.autonomous_origin.is_some() && w.auto_barter_v14.is_none())
                 || o.posted_day > latest
                 || o.posted_day.checked_add(BARTER_DAYS) != Some(o.expires_day)
                 || [o.maker, o.receiver].iter().any(|a| {
@@ -255,6 +258,28 @@ impl WorldV3 {
         requested: BarterLegV6,
     ) -> Result<u64, V3Error> {
         self.ensure_boundary()?;
+        self.offer_barter_at_v14(maker, receiver, offered, requested, self.day, None)
+    }
+    fn offer_barter_at_v14(
+        &mut self,
+        maker: u64,
+        receiver: u64,
+        offered: BarterLegV6,
+        requested: BarterLegV6,
+        day: u32,
+        autonomous_origin: Option<Position>,
+    ) -> Result<u64, V3Error> {
+        if let Some(origin) = autonomous_origin {
+            if !self.may_auto_barter_v14(maker, day)
+                || self
+                    .entities
+                    .get(&maker)
+                    .is_none_or(|e| e.position != origin)
+                || self.auto_barter_terms_v14(maker, receiver) != Some((offered, requested))
+            {
+                return Err(V3Error::Invalid);
+            }
+        }
         let e = self.economy_v6.as_ref().ok_or(V3Error::Invalid)?;
         if maker == receiver
             || !self.barter_actor(maker)
@@ -284,7 +309,10 @@ impl WorldV3 {
                     .inventory_space_v6(maker)
                     .saturating_add(offered.mass());
         let id = e.barter.as_ref().map_or(1, |b| b.next);
-        let expires = self.day.checked_add(BARTER_DAYS).ok_or(V3Error::Overflow)?;
+        let expires = day.checked_add(BARTER_DAYS).ok_or(V3Error::Overflow)?;
+        if autonomous_origin.is_some() && !accepted {
+            return Err(V3Error::Invalid);
+        }
         if accepted {
             self.barter_change(maker, offered, false);
         }
@@ -308,15 +336,19 @@ impl WorldV3 {
                 receiver,
                 offered,
                 requested,
-                posted_day: self.day,
+                posted_day: day,
                 expires_day: expires,
-                resolved_day: (!accepted).then_some(self.day),
+                resolved_day: (!accepted).then_some(day),
                 status,
+                autonomous_origin,
             },
         );
         if accepted {
             book.engaged.insert(maker, id);
             book.engaged.insert(receiver, id);
+        }
+        if autonomous_origin.is_some() {
+            self.commit_auto_barter_v14(maker, day);
         }
         Ok(id)
     }
@@ -364,6 +396,18 @@ impl WorldV3 {
             Some(BarterStatusV6::Unavailable)
         } else if self.entities[&o.maker].position != self.entities[&o.receiver].position {
             Some(BarterStatusV6::Separated)
+        } else if o.autonomous_origin.is_some()
+            && (!self.auto_barter_participant_ready_v14(o.maker)
+                || !self.auto_barter_participant_ready_v14(o.receiver))
+        {
+            Some(BarterStatusV6::Unavailable)
+        } else if o.autonomous_origin.is_some()
+            && (self.barter_amount(o.maker, o.requested.asset) >= 2
+                || self.barter_amount(o.maker, o.offered.asset) < 2)
+        {
+            // Maker no longer needs the incoming good or needs its reserved
+            // surplus back. Withdraw rather than force out-of-date terms.
+            Some(BarterStatusV6::MakerRefused)
         } else if matches!(
             o.offered.asset,
             BarterAssetV6::Raw(Resource::Food | Resource::Water)
@@ -371,6 +415,11 @@ impl WorldV3 {
         {
             Some(BarterStatusV6::MakerRefused)
         } else if actor == o.receiver {
+            // Autonomous offers posted inside a work day cannot accept on
+            // the same day. Manual boundary offers already obey this.
+            if o.autonomous_origin.is_some() && day <= o.posted_day {
+                return;
+            }
             if self.entities[&actor].fatigue > 75 {
                 return;
             }
@@ -385,7 +434,11 @@ impl WorldV3 {
                         .saturating_add(o.offered.mass())
             {
                 Some(BarterStatusV6::Unavailable)
-            } else if !self.barter_vote(o.receiver, o.requested, o.offered) {
+            } else if !self.barter_vote(o.receiver, o.requested, o.offered)
+                || (o.autonomous_origin.is_some()
+                    && (self.barter_amount(o.receiver, o.offered.asset) >= 2
+                        || self.barter_amount(o.receiver, o.requested.asset) < 3))
+            {
                 Some(BarterStatusV6::ReceiverRefused)
             } else {
                 Some(BarterStatusV6::Accepted)
@@ -408,6 +461,110 @@ impl WorldV3 {
             return;
         };
         self.resolve_barter(id, BarterStatusV6::ParticipantEnded, day);
+    }
+}
+
+// Add inside barter_v6.rs (before tests). Uses existing ledger, voting,
+// ownership, cancellation and real resource transaction implementation.
+impl WorldV3 {
+    fn auto_barter_participant_ready_v14(&self, id: u64) -> bool {
+        self.barter_actor(id)
+            && !self.cargo_active_v10(id)
+            && !self.migrating_v4(id)
+            && !self.expedition_active_v8(id)
+            && self.entities.get(&id).is_some_and(|e| {
+                e.destination.is_none()
+                    && e.health >= 60
+                    && e.hunger == 0
+                    && e.thirst == 0
+                    && e.fatigue <= 65
+                    && !e.medical.needs_treatment()
+            })
+    }
+    fn auto_barter_terms_v14(
+        &self,
+        maker: u64,
+        receiver: u64,
+    ) -> Option<(BarterLegV6, BarterLegV6)> {
+        if maker == receiver
+            || !self.auto_barter_participant_ready_v14(maker)
+            || !self.auto_barter_participant_ready_v14(receiver)
+            || self.barter_engaged_v10(maker)
+            || self.barter_engaged_v10(receiver)
+            || self.entities[&maker].position != self.entities[&receiver].position
+        {
+            return None;
+        }
+        let a = &self.entities[&maker];
+        let b = &self.entities[&receiver];
+        // Face-to-face observed inventory complement, not remote market data.
+        // Restrict to existing nonessential raw goods; no food, water,
+        // Medicine or processed/cargo reservation conflicts.
+        const RAW: [Resource; 3] = [Resource::Wood, Resource::Stone, Resource::Fiber];
+        for offered in RAW {
+            if a.inventory(offered) < 4 || b.inventory(offered) >= 2 {
+                continue;
+            }
+            for requested in RAW {
+                if requested == offered || b.inventory(requested) < 4 || a.inventory(requested) >= 2
+                {
+                    continue;
+                }
+                let out = BarterLegV6 {
+                    asset: BarterAssetV6::Raw(offered),
+                    amount: 1,
+                };
+                let incoming = BarterLegV6 {
+                    asset: BarterAssetV6::Raw(requested),
+                    amount: 1,
+                };
+                // Only the maker's actual vote is evaluated now. The
+                // receiver retains agency and stock until its later turn.
+                if self.barter_vote(maker, out, incoming) {
+                    return Some((out, incoming));
+                }
+            }
+        }
+        None
+    }
+    pub(in crate::world_v3) fn consider_autonomous_barter_v14(
+        &mut self,
+        maker: u64,
+        day: u32,
+    ) -> Result<(), V3Error> {
+        if !self.may_auto_barter_v14(maker, day)
+            || !self.auto_barter_participant_ready_v14(maker)
+            || self.barter_engaged_v10(maker)
+            || self
+                .economy_v6
+                .as_ref()
+                .and_then(|e| e.barter.as_ref())
+                .is_some_and(|b| b.offers.len() >= BARTER_HISTORY_LIMIT)
+        {
+            return Ok(());
+        }
+        let pos = self.entities[&maker].position;
+        let pivot =
+            1 + mix(self.seed ^ maker.rotate_left(13) ^ u64::from(day) ^ 0x1bba_60c4_220d_8e5b)
+                % self.next_id;
+        let candidate = self
+            .spatial_index
+            .family_candidates(pos, maker, pivot)
+            .into_iter()
+            .find_map(|peer| {
+                self.auto_barter_terms_v14(maker, peer)
+                    .map(|(out, request)| (peer, out, request))
+            });
+        let Some((receiver, offered, requested)) = candidate else {
+            return Ok(());
+        };
+        match self.offer_barter_at_v14(maker, receiver, offered, requested, day, Some(pos)) {
+            Ok(_)
+            | Err(V3Error::Invalid | V3Error::Busy | V3Error::Capacity | V3Error::Insufficient) => {
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -559,5 +716,308 @@ mod tests {
             bytes
         );
         assert_eq!(WorldV3::from_json(&old).unwrap().to_json().unwrap(), old);
+    }
+    // Insert within existing barter_v6.rs tests module (reuses leg helper).
+    fn auto_fixture_v14(seed: u64, enabled: bool) -> WorldV3 {
+        let mut w = WorldV3::synthetic_region_v14(seed, 8).unwrap();
+        assert!(!w.auto_barter_summary_v14().unwrap().enabled);
+        // Maker 6 is scheduled on day1; receiver7 initially shares its cell.
+        // Neither is assigned a trade by a player.
+        w.gather(6, Resource::Wood, 6).unwrap();
+        w.gather(7, Resource::Stone, 6).unwrap();
+        for id in 1..=8 {
+            w.gather(id, Resource::Food, 8).unwrap();
+            w.gather(id, Resource::Water, 8).unwrap();
+        }
+        w.set_auto_barter_v14(enabled).unwrap();
+        w
+    }
+    fn actual_pending_v14() -> (WorldV3, WorldV3, u64) {
+        for seed in 1..=256 {
+            let initial = auto_fixture_v14(seed, true);
+            let mut pending = initial.clone();
+            pending.advance(1, u32::MAX).unwrap();
+            let id = pending
+                .barter_offers_v6()
+                .find(|o| {
+                    o.maker == 6
+                        && o.receiver == 7
+                        && o.autonomous_origin.is_some()
+                        && o.status == BarterStatusV6::Pending
+                })
+                .map(|o| o.id);
+            if let Some(id) = id {
+                return (initial, pending, id);
+            }
+        }
+        panic!("no genuine stationary local automatic proposal");
+    }
+    #[test]
+    fn autonomous_barter_v14_really_initiates_and_later_exchanges_owned_stock() {
+        let mut chosen = None;
+        for seed in 1..=256 {
+            let initial = auto_fixture_v14(seed, true);
+            let mut pending = initial.clone();
+            pending.advance(1, u32::MAX).unwrap();
+            let id = pending
+                .barter_offers_v6()
+                .find(|o| {
+                    o.maker == 6
+                        && o.receiver == 7
+                        && o.autonomous_origin.is_some()
+                        && o.status == BarterStatusV6::Pending
+                })
+                .map(|o| o.id);
+            let Some(id) = id else {
+                continue;
+            };
+            let mut done = pending.clone();
+            done.advance(1, u32::MAX).unwrap();
+            if done.barter_offer_v6(id).unwrap().status == BarterStatusV6::Accepted
+                && done.entity(6).unwrap().inventory(Resource::Wood) == 5
+                && done.entity(6).unwrap().inventory(Resource::Stone) == 1
+                && done.entity(7).unwrap().inventory(Resource::Wood) == 1
+                && done.entity(7).unwrap().inventory(Resource::Stone) == 5
+                && done.gathered[Resource::Wood.index()] == 6
+                && done.gathered[Resource::Stone.index()] == 6
+            {
+                chosen = Some((initial, pending, done, id));
+                break;
+            }
+        }
+        let (initial, pending, done, id) =
+            chosen.expect("genuine autonomous reciprocal owned exchange");
+        let o = pending.barter_offer_v6(id).unwrap();
+        assert_eq!(o.posted_day, 1);
+        assert_eq!(o.offered, leg(Resource::Wood, 1));
+        assert_eq!(o.requested, leg(Resource::Stone, 1));
+        assert!(o.resolved_day.is_none());
+        assert_eq!(
+            pending.entity(7).unwrap().health_state().last_effects().day,
+            1
+        );
+        assert_eq!(done.barter_offer_v6(id).unwrap().resolved_day, Some(2));
+        assert_eq!(done.auto_barter_summary_v14().unwrap().accepted, 1);
+        assert_eq!(done.auto_barter_last_offer_v14(6), Some(1));
+        let mut pending_copy =
+            WorldV3::from_compact_v14(&pending.to_compact_v14().unwrap()).unwrap();
+        assert_eq!(pending_copy.hash().unwrap(), pending.hash().unwrap());
+        assert_eq!(
+            pending_copy.inventory_space_v6(6),
+            pending.inventory_space_v6(6)
+        );
+        assert_eq!(
+            pending_copy.barter_offer_v6(id),
+            pending.barter_offer_v6(id)
+        );
+        pending_copy.advance(1, u32::MAX).unwrap();
+        assert_eq!(pending_copy.hash().unwrap(), done.hash().unwrap());
+        // Whole-world deterministic budget slicing and reload, not a direct
+        // transaction mock; no manual offer in either path.
+        let mut split = initial.clone();
+        let mut p = split.advance(2, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_json(&split.to_json().unwrap()).unwrap();
+            p = split.advance(0, 3).unwrap();
+        }
+        assert_eq!(split.hash().unwrap(), done.hash().unwrap());
+        let restored = WorldV3::from_compact_v14(&done.to_compact_v14().unwrap()).unwrap();
+        assert_eq!(restored.hash().unwrap(), done.hash().unwrap());
+        assert!(done.valid());
+        let mut disabled = initial;
+        disabled.set_auto_barter_v14(false).unwrap();
+        disabled.advance(2, u32::MAX).unwrap();
+        assert_eq!(disabled.auto_barter_summary_v14().unwrap().proposed, 0);
+        assert_eq!(disabled.barter_offers_v6().count(), 0);
+    }
+    #[test]
+    fn autonomous_barter_v14_declines_changed_needs_and_returns_real_reservation() {
+        let mut receiver_decline = None;
+        for seed in 1..=256 {
+            let mut w = auto_fixture_v14(seed, true);
+            w.advance(1, u32::MAX).unwrap();
+            let id = w
+                .barter_offers_v6()
+                .find(|o| {
+                    o.maker == 6
+                        && o.receiver == 7
+                        && o.autonomous_origin.is_some()
+                        && o.status == BarterStatusV6::Pending
+                })
+                .map(|o| o.id);
+            let Some(id) = id else {
+                continue;
+            };
+            // Receiver independently acquires the offered good and can
+            // now decline the exchange; gathering is a real world action.
+            w.gather(7, Resource::Wood, 2).unwrap();
+            let maker_stock = w.entity(6).unwrap().inventory(Resource::Wood);
+            w.advance(1, u32::MAX).unwrap();
+            if w.barter_offer_v6(id).unwrap().status == BarterStatusV6::ReceiverRefused {
+                receiver_decline = Some((w, id, maker_stock));
+                break;
+            }
+        }
+        let (w, id, before) =
+            receiver_decline.expect("actual receiver decline after local demand changes");
+        assert_eq!(w.barter_offer_v6(id).unwrap().resolved_day, Some(2));
+        assert!(w.entity(6).unwrap().inventory(Resource::Wood) > before);
+        assert_eq!(w.auto_barter_summary_v14().unwrap().accepted, 0);
+        assert!(w.valid());
+        let mut maker_decline = None;
+        for seed in 1..=256 {
+            let mut w = auto_fixture_v14(seed, true);
+            w.advance(1, u32::MAX).unwrap();
+            let id = w
+                .barter_offers_v6()
+                .find(|o| {
+                    o.maker == 6
+                        && o.receiver == 7
+                        && o.autonomous_origin.is_some()
+                        && o.status == BarterStatusV6::Pending
+                })
+                .map(|o| o.id);
+            let Some(id) = id else {
+                continue;
+            };
+            let before = w.entity(6).unwrap().inventory(Resource::Wood);
+            w.gather(6, Resource::Stone, 2).unwrap();
+            w.advance(1, u32::MAX).unwrap();
+            if w.barter_offer_v6(id).unwrap().status == BarterStatusV6::MakerRefused {
+                maker_decline = Some((w, before));
+                break;
+            }
+        }
+        let (w, before) =
+            maker_decline.expect("actual maker withdrawal after satisfying its own need");
+        assert!(w.entity(6).unwrap().inventory(Resource::Wood) > before);
+        assert!(w.valid());
+    }
+    #[test]
+    fn autonomous_barter_v14_capacity_cancel_end_and_provenance_are_real() {
+        let (_, pending, id) = actual_pending_v14();
+        let o = pending.barter_offer_v6(id).unwrap();
+        let held = pending.entity(6).unwrap().inventory(Resource::Wood);
+        assert_eq!(o.offered.amount, 1);
+        assert_eq!(pending.auto_barter_summary_v14().unwrap().pending, 1);
+        let mut w = pending.clone();
+        let space = w.inventory_space_v6(6);
+        if space > 0 {
+            w.gather(6, Resource::Wood, space).unwrap();
+        }
+        assert_eq!(w.gather(6, Resource::Wood, 1), Err(V3Error::Capacity));
+        w.cancel_barter_v6(6, id).unwrap();
+        assert_eq!(
+            w.entity(6).unwrap().inventory(Resource::Wood),
+            held + space + 1
+        );
+        assert_eq!(w.inventory_space_v6(6), 0);
+        assert!(w.valid());
+        let mut ended = pending.clone();
+        ended.retire_synthetic(7).unwrap();
+        assert_eq!(
+            ended.barter_offer_v6(id).unwrap().status,
+            BarterStatusV6::ParticipantEnded
+        );
+        assert_eq!(ended.entity(6).unwrap().inventory(Resource::Wood), held + 1);
+        assert!(ended.valid());
+        let mut forged = pending.clone();
+        forged.auto_barter_v14.as_mut().unwrap().last_maker.clear();
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = pending.clone();
+        forged
+            .economy_v6
+            .as_mut()
+            .unwrap()
+            .barter
+            .as_mut()
+            .unwrap()
+            .offers
+            .get_mut(&id)
+            .unwrap()
+            .autonomous_origin = None;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = pending.clone();
+        let pos = forged.entity(6).unwrap().position();
+        let other = Position {
+            x: pos.x
+                + if pos.x.rem_euclid(CHUNK_SIDE) == 0 {
+                    1
+                } else {
+                    -1
+                },
+            y: pos.y,
+        };
+        forged
+            .economy_v6
+            .as_mut()
+            .unwrap()
+            .barter
+            .as_mut()
+            .unwrap()
+            .offers
+            .get_mut(&id)
+            .unwrap()
+            .autonomous_origin = Some(other);
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        // Opting out suppresses future offers, but does not silently dispose
+        // of an already reserved and mutually unaccepted contract.
+        let mut opted_out = pending;
+        opted_out.set_auto_barter_v14(false).unwrap();
+        assert_eq!(
+            opted_out.barter_offer_v6(id).unwrap().status,
+            BarterStatusV6::Pending
+        );
+        assert_eq!(opted_out.entity(6).unwrap().inventory(Resource::Wood), held);
+        opted_out.cancel_barter_v6(6, id).unwrap();
+        assert!(opted_out.valid());
+    }
+    #[test]
+    fn autonomous_barter_v14_requires_maker_vote_and_exact_owned_terms() {
+        let mut w = auto_fixture_v14(7, true);
+        let pos = w.entity(6).unwrap().position();
+        let h = w.hash().unwrap();
+        assert!(!w.barter_vote(6, leg(Resource::Wood, 6), leg(Resource::Stone, 1)));
+        assert_eq!(
+            w.offer_barter_at_v14(
+                6,
+                7,
+                leg(Resource::Wood, 6),
+                leg(Resource::Stone, 1),
+                1,
+                Some(pos)
+            ),
+            Err(V3Error::Invalid)
+        );
+        assert_eq!(w.hash().unwrap(), h);
+        assert_eq!(w.auto_barter_summary_v14().unwrap().proposed, 0);
+        assert_eq!(w.entity(6).unwrap().inventory(Resource::Wood), 6);
+        // Existing manual consent remains independent of opt-in.
+        let mut old = WorldV3::synthetic_region_v13(7, 2).unwrap();
+        old.gather(1, Resource::Wood, 5).unwrap();
+        old.gather(2, Resource::Stone, 5).unwrap();
+        let id = old
+            .offer_barter_v6(1, 2, leg(Resource::Wood, 2), leg(Resource::Stone, 2))
+            .unwrap();
+        assert!(old.barter_offer_v6(id).unwrap().autonomous_origin.is_none());
+        old.advance(1, u32::MAX).unwrap();
+        let raw = old.to_compact_v13().unwrap();
+        assert_eq!(
+            WorldV3::from_compact_v13(&raw).unwrap().hash().unwrap(),
+            old.hash().unwrap()
+        );
+        let mut forged = old;
+        forged
+            .economy_v6
+            .as_mut()
+            .unwrap()
+            .barter
+            .as_mut()
+            .unwrap()
+            .offers
+            .get_mut(&id)
+            .unwrap()
+            .autonomous_origin = Some(Position::ORIGIN);
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
     }
 }

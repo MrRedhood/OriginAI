@@ -37,6 +37,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v12.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v12
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v13.c -Ltarget/release -loriginai -o build/session_v13
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v13
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v14.c -Ltarget/release -loriginai -o build/session_v14
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v14
 python3 tools/test-benchmark-app-parser.py
 python3 tools/test-native-probe-log.py
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
@@ -83,3 +85,5 @@ python3 tools/inundation_bench.py
 python3 tools/spatial_cli_bench.py --days 10
 cargo build --release --locked --example medical_aid_world
 python3 tools/medical_aid_bench.py
+cargo build --release --locked --example auto_barter_world
+python3 tools/auto_barter_bench.py

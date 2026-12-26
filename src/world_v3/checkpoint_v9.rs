@@ -24,6 +24,7 @@ enum CheckpointCodec {
     Spatial11Dictionary12,
     Spatial12Dictionary13,
     Spatial13Dictionary14,
+    Spatial14Dictionary15,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -67,6 +68,12 @@ const FORMAT14_SPATIAL13: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Spatial13Dictionary14,
     magic: *b"OAI14CK\x01",
     slots: ["checkpoint-a.oai14d", "checkpoint-b.oai14d"],
+};
+const FORMAT15_SPATIAL14: CheckpointFormat = CheckpointFormat {
+    version: 14,
+    codec: CheckpointCodec::Spatial14Dictionary15,
+    magic: *b"OAI15CK\x01",
+    slots: ["checkpoint-a.oai15d", "checkpoint-b.oai15d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -248,6 +255,7 @@ fn read_slot(
         CheckpointCodec::Spatial11Dictionary12 => WorldV3::from_compact_v11(&bytes[HEADER..end]),
         CheckpointCodec::Spatial12Dictionary13 => WorldV3::from_compact_v12(&bytes[HEADER..end]),
         CheckpointCodec::Spatial13Dictionary14 => WorldV3::from_compact_v13(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial14Dictionary15 => WorldV3::from_compact_v14(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -376,6 +384,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Spatial11Dictionary12 => world.write_compact_v11(&mut sink),
             CheckpointCodec::Spatial12Dictionary13 => world.write_compact_v12(&mut sink),
             CheckpointCodec::Spatial13Dictionary14 => world.write_compact_v13(&mut sink),
+            CheckpointCodec::Spatial14Dictionary15 => world.write_compact_v14(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -492,6 +501,16 @@ impl WorldV3 {
     }
     pub fn load_checkpoint_v13(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT14_SPATIAL13)
+    }
+    pub fn inspect_checkpoint_v14(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT15_SPATIAL14)
+    }
+    pub fn save_checkpoint_v14(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT15_SPATIAL14, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v14(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT15_SPATIAL14)
     }
     fn load_checkpoint_for(
         dir: &Path,
@@ -1146,6 +1165,48 @@ mod spatial11_checkpoint_tests {
         assert_eq!(prior.hash().unwrap(), h);
         assert_eq!(
             WorldV3::load_checkpoint_v12(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old.hash().unwrap()
+        );
+    }
+    // Insert within existing last spatial11_checkpoint_tests module (Temp helper).
+    #[test]
+    fn automatic_barter_checkpoint_v14_separate_policy_and_recovery() {
+        let d = Temp::new();
+        let old = WorldV3::canonical_v13(7);
+        old.save_checkpoint_v13(&d.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v14(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        let mut w = WorldV3::canonical_v14(7);
+        w.set_auto_barter_v14(true).unwrap();
+        let h = w.hash().unwrap();
+        w.save_checkpoint_v14(&d.0).unwrap();
+        w.advance(2, 1).unwrap();
+        let s = w.save_checkpoint_v14(&d.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v14(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        std::fs::write(
+            d.0.join(FORMAT15_SPATIAL14.slots[s.slot as usize]),
+            b"damaged",
+        )
+        .unwrap();
+        let (prior, r) = WorldV3::load_checkpoint_v14(&d.0).unwrap();
+        assert!(r.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), h);
+        assert!(prior.auto_barter_summary_v14().unwrap().enabled);
+        assert_eq!(
+            WorldV3::load_checkpoint_v13(&d.0)
                 .unwrap()
                 .0
                 .hash()

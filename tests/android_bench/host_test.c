@@ -31,9 +31,9 @@ int main(void){
     assert(autonomy.lifecycle.occupied==autonomy_sliced.lifecycle.occupied&&autonomy.lifecycle.vacant==autonomy_sliced.lifecycle.vacant&&autonomy.lifecycle.abandoned==autonomy_sliced.lifecycle.abandoned);
     Result wrong_autonomy=run(1000,2,4096,12345,0,2,(Observer){0});
     assert(!strcmp(wrong_autonomy.status,"error")&&!wrong_autonomy.initialized);
-    assert(a.version==13&&b.version==13&&founder.version==13&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
-    assert(a.persistence_format==14&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
-    printf("OAI14D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
+    assert(a.version==14&&b.version==14&&founder.version==14&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
+    assert(a.persistence_format==15&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
+    printf("OAI15D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
         a.save_bytes,a.raw_payload_bytes,a.lifecycle.occupied,a.lifecycle.vacant,a.lifecycle.abandoned,
         autonomy.lifecycle.occupied,autonomy.lifecycle.vacant,autonomy.lifecycle.abandoned);
     Result coast=run(1,1,4096,12345,0,0,(Observer){0});
@@ -53,6 +53,15 @@ int main(void){
     assert(a.have_medical&&a.medical_reload_equal&&a.medical.total==0);
     printf("Medical aid day %u, donor %" PRIu64 ", patient %" PRIu64 ", medicine used %u, total aid %" PRIu64 ", hash %s.\n",
         aid.aid_event.day,aid.aid_event.donor,aid.aid_event.patient,aid.aid_patient.medicine_used,aid.medical.total,aid.hash);
-    printf("ABI13 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
+    Result trade=run(8,1,4096,12345,0,0,(Observer){0});
+    Result trade_small_budget=run(8,1,256,12345,0,0,(Observer){0});
+    assert(!strcmp(trade.status,"passed")&&trade.hash_verified&&trade.have_barter_offer&&trade.barter_reload_equal&&trade.auto_barter.accepted==1);
+    assert(!strcmp(trade_small_budget.status,"passed")&&trade_small_budget.hash_verified&&trade_small_budget.barter_reload_equal);
+    assert(!strcmp(trade.hash,trade_small_budget.hash)&&same_barter_summary(&trade.auto_barter,&trade_small_budget.auto_barter)&&same_barter_offer(&trade.barter_offer,&trade_small_budget.barter_offer));
+    assert(trade.maker_wood+trade.receiver_wood==6&&trade.maker_stone+trade.receiver_stone==6&&trade.barter_provenance.autonomous);
+    assert(a.have_auto_barter&&a.barter_reload_equal&&!a.auto_barter.enabled&&!a.auto_barter.proposed);
+    printf("Autonomous barter: proposal day %u, accepted day %u, maker wood/stone %u/%u, receiver %u/%u, hash %s.\n",
+        trade.barter_offer.posted_day,trade.barter_offer.resolved_day,trade.maker_wood,trade.maker_stone,trade.receiver_wood,trade.receiver_stone,trade.hash);
+    printf("ABI14 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
     return 0;
 }

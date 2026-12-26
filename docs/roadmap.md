@@ -30,3 +30,5 @@ Package v0.14 adds a bounded local storm inundation slice influencing actual ind
 v0.15 adds the real modern headless CLI and regression coverage; no new simulation domain, no claimed completion of integration ABI or all 200 modules.
 
 v0.16 local voluntary adult aid uses real ownership and actual existing treatment, without attempting a full health service, maternal/child care, clinical diagnosis, disease research or unsupported species medicine. Next targeted dependency is optional autonomous initiation of existing reciprocal barter, not a speculative universal market.
+
+v0.17 closes a missing autonomous initiation slice for real local barter, not a full economy market. Next proposed implementation is explicit optional autonomous onsite communal subsistence (unreserved owned shared stock, actual consumption and access; no forced ownership).
