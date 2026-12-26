@@ -31,9 +31,9 @@ int main(void){
     assert(autonomy.lifecycle.occupied==autonomy_sliced.lifecycle.occupied&&autonomy.lifecycle.vacant==autonomy_sliced.lifecycle.vacant&&autonomy.lifecycle.abandoned==autonomy_sliced.lifecycle.abandoned);
     Result wrong_autonomy=run(1000,2,4096,12345,0,2,(Observer){0});
     assert(!strcmp(wrong_autonomy.status,"error")&&!wrong_autonomy.initialized);
-    assert(a.version==15&&b.version==15&&founder.version==15&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
-    assert(a.persistence_format==16&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
-    printf("OAI16D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
+    assert(a.version==16&&b.version==16&&founder.version==16&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
+    assert(a.persistence_format==17&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
+    printf("OAI17D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
         a.save_bytes,a.raw_payload_bytes,a.lifecycle.occupied,a.lifecycle.vacant,a.lifecycle.abandoned,
         autonomy.lifecycle.occupied,autonomy.lifecycle.vacant,autonomy.lifecycle.abandoned);
     Result coast=run(1,1,4096,12345,0,0,(Observer){0});
@@ -73,6 +73,15 @@ int main(void){
     printf("Communal ration day %u, actor %" PRIu64 ", stock %u to %u, sanitation reserved/spent %u/%" PRIu64 ", hash %s.\n",
         ration.ration_event.day,ration.ration_event.actor,ration.ration_unreserved_before,ration.ration_remaining,
         ration.ration_service.reserved,ration.ration_service.spent_total,ration.hash);
-    printf("ABI15 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
+    Result shelter=run(12,1,4096,12345,0,0,(Observer){0});
+    Result shelter_small_budget=run(12,1,256,12345,0,0,(Observer){0});
+    assert(!strcmp(shelter.status,"passed")&&shelter.hash_verified&&shelter.have_shelter_record&&shelter.shelter_reload_equal);
+    assert(!strcmp(shelter_small_budget.status,"passed")&&shelter_small_budget.hash_verified&&shelter_small_budget.shelter_reload_equal);
+    assert(!strcmp(shelter.hash,shelter_small_budget.hash)&&same_shelter_summary(&shelter.shelter,&shelter_small_budget.shelter)&&same_shelter_record(&shelter.shelter_record,&shelter_small_budget.shelter_record));
+    assert(shelter.shelter_built&&shelter.shelter_joined==8&&shelter.shelter.enabled&&shelter.shelter.total_protected_days==12&&shelter.shelter_record.claims==4);
+    assert(a.have_shelter&&a.shelter_reload_equal&&!a.shelter.enabled&&!a.shelter.total_protected_days);
+    printf("Finite shelter built in %u days, admitted %u, claims %u, protected days %" PRIu64 ", hash %s.\n",
+        shelter.setup_days,shelter.shelter_joined,shelter.shelter_record.claims,shelter.shelter.total_protected_days,shelter.hash);
+    printf("ABI16 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
     return 0;
 }

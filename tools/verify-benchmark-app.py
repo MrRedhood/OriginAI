@@ -45,13 +45,14 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==15 and host['abi_version']==15 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==16 and host['abi_version']==16 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
              host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
              host['population_initial']==76 and 1<=host['requested_days']<=100 and host['scenario']=='synthetic_medical_aid' or
              host['population_initial']==8 and host['requested_days']==2 and host['scenario']=='synthetic_autonomous_barter' or
-             host['population_initial']==4 and host['requested_days']>1 and host['scenario']=='synthetic_communal_ration')
+             host['population_initial']==4 and host['requested_days']>1 and host['scenario']=='synthetic_communal_ration' or
+             host['population_initial']>=12 and host['requested_days']>3 and host['scenario']=='synthetic_finite_shelter')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -66,13 +67,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI15 capacity/cargo evidence')
+            'unexpected ABI16 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI16D' and r['persistence_format_version']==16
-            and host['persistence_format']=='OAI16D' and host['persistence_format_version']==16
+    require(r['persistence_format']=='OAI17D' and r['persistence_format_version']==17
+            and host['persistence_format']=='OAI17D' and host['persistence_format_version']==17
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI16D')
+            'wrong persistence format; CI requires actual OAI17D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -143,6 +144,25 @@ def verify(lines, host, abi, api, pid, run_id):
     else:
         require(r['communal_ration_event'] is None and r['ration']['enabled']==0,
                 'unexpected communal ration scenario or enabled policy')
+    require(r['finite_shelter_save_load_equal'] is True and r['finite_shelter']==host['finite_shelter']
+            and all(type(r['finite_shelter'][k]) is int and r['finite_shelter'][k]>=0 for k in ('enabled','sites','total_protected_days')),
+            'finite shelter summary or persistence mismatch')
+    if r['scenario']=='synthetic_finite_shelter':
+        shelter=r['finite_shelter_site']
+        require(shelter==host['finite_shelter_site'] and r['finite_shelter']['enabled']==1 and r['finite_shelter']['sites']==1
+                and shelter['built'] is True and shelter['accepted_invites']==8 and shelter['spawn_attempts']>=8
+                and r['population_initial']==shelter['baseline_people']+shelter['spawn_attempts']
+                and shelter['observed_days']==3 and shelter['setup_days']+3==r['requested_days']
+                and 0<shelter['claims']<=4 and shelter['unique_claims_within_capacity'] is True
+                and len(set(shelter['actors'][:shelter['claims']]))==shelter['claims']
+                and all(shelter['actors'][i]>0 and i<shelter['capacity_at_claim'][i]<=4 for i in range(shelter['claims']))
+                and shelter['total_protected_days']==r['finite_shelter']['total_protected_days']==12
+                and shelter['capacity']<=4 and shelter['used_today']==0 and shelter['remaining']==shelter['capacity']
+                and shelter['setup_work']>0 and shelter['setup_calls']>0,
+                'finite shelter capacity or genuine build/protection evidence mismatch')
+    else:
+        require(r['finite_shelter_site'] is None and r['finite_shelter']['enabled']==0,
+                'unexpected finite shelter scenario or enabled policy')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

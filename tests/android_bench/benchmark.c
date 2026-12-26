@@ -1,7 +1,7 @@
-/* Standalone Android benchmark. All simulation is through the stable v15 C ABI.
+/* Standalone Android benchmark. All simulation is through the stable v16 C ABI.
  * The same measurement core can be exercised by a host CLI in CI. */
 #define _POSIX_C_SOURCE 200809L
-#include "originai_v15.h"
+#include "originai_v16.h"
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,7 +20,7 @@
 #define MAX_CALLS 2000000u
 #define MAX_SAVE (64u * 1024u * 1024u)
 #define REPORT_SIZE 8192u
-#define DICTIONARY_FORMAT 16u
+#define DICTIONARY_FORMAT 17u
 
 typedef bool (*cancel_fn)(void *);
 typedef void (*progress_fn)(void *, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t);
@@ -30,28 +30,33 @@ typedef struct {
     uint32_t api_status, version, population, days, budget, save_bytes, requested_record_limit, cargo_jobs, persistence_format, settlement_autonomy_requested, settlement_autonomy, inundation_count, coast_day, coast_severity, coast_food_remaining;
     uint64_t coast_site, coast_total_spoiled;
     int32_t coast_x,coast_y;
-    OriginAIInundationV15 coast_record;
-    OriginAIMedicalAidSummaryV15 medical;
-    OriginAIMedicalAidEventV15 aid_event;
-    OriginAIMedicalDonorV15 aid_donor;
-    OriginAIMedicalVitalsV15 aid_patient;
+    OriginAIInundationV16 coast_record;
+    OriginAIMedicalAidSummaryV16 medical;
+    OriginAIMedicalAidEventV16 aid_event;
+    OriginAIMedicalDonorV16 aid_donor;
+    OriginAIMedicalVitalsV16 aid_patient;
     uint64_t aid_site;
     bool have_medical,have_aid_event,medical_reload_equal,is_medical;
-    OriginAIAutoBarterSummaryV15 auto_barter;
-    OriginAIAutoBarterProvenanceV15 barter_provenance;
-    OriginAIAutoBarterMakerV15 barter_maker;
-    OriginAIBarterV15 barter_offer;
+    OriginAIAutoBarterSummaryV16 auto_barter;
+    OriginAIAutoBarterProvenanceV16 barter_provenance;
+    OriginAIAutoBarterMakerV16 barter_maker;
+    OriginAIBarterV16 barter_offer;
     uint64_t barter_offer_id;
     uint32_t maker_wood,maker_stone,receiver_wood,receiver_stone;
     bool is_barter,have_auto_barter,have_barter_offer,barter_reload_equal;
-    OriginAIRationSummaryV15 ration;
-    OriginAIRationSettlementV15 ration_record;
-    OriginAIRationEventV15 ration_event;
-    OriginAISanitationServiceV15 ration_service;
+    OriginAIRationSummaryV16 ration;
+    OriginAIRationSettlementV16 ration_record;
+    OriginAIRationEventV16 ration_event;
+    OriginAISanitationServiceV16 ration_service;
     uint64_t ration_site,ration_cleanup,setup_calls,setup_work,setup_actor_steps,ration_potable_before,ration_potable_after,ration_used;
     uint32_t setup_days,ration_unreserved_before,ration_remaining;
     bool is_ration,have_ration,have_ration_event,ration_reload_equal;
-    OriginAISettlementLifecycleCountsV15 lifecycle;
+    OriginAIShelterSummaryV16 shelter;
+    OriginAIShelterSiteV16 shelter_record;
+    uint64_t shelter_site;
+    uint32_t shelter_joined,shelter_spawn_attempts,shelter_built;
+    bool is_shelter,have_shelter,have_shelter_record,shelter_reload_equal;
+    OriginAISettlementLifecycleCountsV16 lifecycle;
     uint64_t raw_payload_bytes, compressed_payload_bytes;
     bool payload_metrics, have_lifecycle, have_settlement_autonomy, lifecycle_reload_equal, have_inundation, inundation_reload_equal, have_coast_record;
     unsigned workers;
@@ -63,11 +68,11 @@ typedef struct {
     bool initialized, sim_started, sim_complete, save_query_done, save_write_done,
         load_done, hash_verified, have_hash, have_population, have_execution,
         have_ecology, have_disease, have_rss_before, have_rss_after, have_capacity, have_cargo_jobs;
-    OriginAIPopulationV15 pop;
-    OriginAIExecutionV15 exec;
+    OriginAIPopulationV16 pop;
+    OriginAIExecutionV16 exec;
     uint32_t ecology_cells;
-    OriginAIDiseasePopulationV15 disease;
-    OriginAIRecordCapacityV15 capacity;
+    OriginAIDiseasePopulationV16 disease;
+    OriginAIRecordCapacityV16 capacity;
     char hash[65];
 } Result;
 
@@ -99,7 +104,7 @@ static uint64_t read_u64le(const uint8_t *p){
     uint64_t v=0;for(unsigned i=0;i<8;i++)v|=(uint64_t)p[i]<<(8*i);return v;
 }
 static bool payload_metrics(const uint8_t *buf,uint32_t n,uint32_t format,uint64_t *raw,uint64_t *compressed){
-    const char *magic="OAI16D";
+    const char *magic="OAI17D";
     if(format!=DICTIONARY_FORMAT)return false;
     if(n<=56||memcmp(buf,magic,6)||buf[6]!=0||buf[7]!=1)return false;
     *raw=read_u64le(buf+n-48);*compressed=read_u64le(buf+n-40);
@@ -107,7 +112,7 @@ static bool payload_metrics(const uint8_t *buf,uint32_t n,uint32_t format,uint64
 }
 static bool stopped(Observer o) { return o.cancelled && o.cancelled(o.ctx); }
 static bool is_population(uint32_t n) {
-    return n==1 || n==64 || n==8 || n==4 || n==5 || n==100 || n==1000 || n==10000 || n==100000;
+    return n==1 || n==64 || n==8 || n==4 || n==12 || n==5 || n==100 || n==1000 || n==10000 || n==100000;
 }
 static void seterr(Result *r,const char *stage,uint32_t status) {
     r->status="error";r->stage=stage;r->api_status=status;
@@ -115,72 +120,73 @@ static void seterr(Result *r,const char *stage,uint32_t status) {
 static void setcancel(Result *r,const char *stage) {
     r->status="cancelled";r->stage=stage;
 }
-static void finish_observations(OriginAIWorldV15 *w, Result *r) {
+static void finish_observations(OriginAIWorldV16 *w, Result *r) {
     if (!w) return;
-    r->have_population = originai_v15_population(w,&r->pop)==ORIGINAI_V15_OK;
-    r->have_execution = originai_v15_execution(w,&r->exec)==ORIGINAI_V15_OK;
-    r->have_ecology = originai_v15_ecology_cells(w,&r->ecology_cells)==ORIGINAI_V15_OK;
-    r->have_disease = originai_v15_disease_population(w,&r->disease)==ORIGINAI_V15_OK;
-    r->have_capacity = originai_v15_record_capacity(w,&r->capacity)==ORIGINAI_V15_OK;
-    r->have_cargo_jobs = originai_v15_cargo_count(w,&r->cargo_jobs)==ORIGINAI_V15_OK;
-    r->have_lifecycle = originai_v15_settlement_lifecycle_counts(w,&r->lifecycle)==ORIGINAI_V15_OK;
-    r->have_settlement_autonomy = originai_v15_settlement_autonomy(w,&r->settlement_autonomy)==ORIGINAI_V15_OK;
-    r->have_inundation = originai_v15_inundation_record_count(w,&r->inundation_count)==ORIGINAI_V15_OK;
-    r->have_medical = originai_v15_medical_aid_summary(w,&r->medical)==ORIGINAI_V15_OK;
-    r->have_auto_barter = originai_v15_auto_barter_summary(w,&r->auto_barter)==ORIGINAI_V15_OK;
-    r->have_ration = originai_v15_ration_summary(w,&r->ration)==ORIGINAI_V15_OK;
+    r->have_population = originai_v16_population(w,&r->pop)==ORIGINAI_V16_OK;
+    r->have_execution = originai_v16_execution(w,&r->exec)==ORIGINAI_V16_OK;
+    r->have_ecology = originai_v16_ecology_cells(w,&r->ecology_cells)==ORIGINAI_V16_OK;
+    r->have_disease = originai_v16_disease_population(w,&r->disease)==ORIGINAI_V16_OK;
+    r->have_capacity = originai_v16_record_capacity(w,&r->capacity)==ORIGINAI_V16_OK;
+    r->have_cargo_jobs = originai_v16_cargo_count(w,&r->cargo_jobs)==ORIGINAI_V16_OK;
+    r->have_lifecycle = originai_v16_settlement_lifecycle_counts(w,&r->lifecycle)==ORIGINAI_V16_OK;
+    r->have_settlement_autonomy = originai_v16_settlement_autonomy(w,&r->settlement_autonomy)==ORIGINAI_V16_OK;
+    r->have_inundation = originai_v16_inundation_record_count(w,&r->inundation_count)==ORIGINAI_V16_OK;
+    r->have_medical = originai_v16_medical_aid_summary(w,&r->medical)==ORIGINAI_V16_OK;
+    r->have_auto_barter = originai_v16_auto_barter_summary(w,&r->auto_barter)==ORIGINAI_V16_OK;
+    r->have_ration = originai_v16_ration_summary(w,&r->ration)==ORIGINAI_V16_OK;
+    r->have_shelter = originai_v16_shelter_summary(w,&r->shelter)==ORIGINAI_V16_OK;
 }
 
 /* Fixed, explicitly synthetic fixture: reproduce a real coastal storm
  * observation via public APIs. Food and waste obey the actual stock ledger;
  * no inundation event or loss is injected. The extra founder is retired. */
-static uint32_t prepare_coast(OriginAIWorldV15 *w,Result *r){
+static uint32_t prepare_coast(OriginAIWorldV16 *w,Result *r){
     bool found=false;
     uint32_t e=0;
     for(int32_t cx=-12;cx<=12&&!found;cx++)for(int32_t cy=-12;cy<=12&&!found;cy++){
-        OriginAIChunkV15 c={0};
-        if((e=originai_v15_chunk(w,cx,cy,&c)))return e;
+        OriginAIChunkV16 c={0};
+        if((e=originai_v16_chunk(w,cx,cy,&c)))return e;
         if(c.terrain!=9)continue;
         for(uint32_t d=1;d<=20;d++){
             uint32_t sev=0;
-            if((e=originai_v15_inundation_at(w,cx*32,cy*32,d,&sev)))return e;
+            if((e=originai_v16_inundation_at(w,cx*32,cy*32,d,&sev)))return e;
             if(sev){
-                if(sev>3)return ORIGINAI_V15_INTERNAL;
+                if(sev>3)return ORIGINAI_V16_INTERNAL;
                 r->coast_x=cx*32;r->coast_y=cy*32;r->coast_day=d;r->coast_severity=sev;found=true;break;
             }
         }
     }
-    if(!found)return ORIGINAI_V15_NO_ROUTE;
+    if(!found)return ORIGINAI_V16_NO_ROUTE;
     uint64_t founder=0;
     static const uint8_t name[]="Coastal camp";
-    if((e=originai_v15_spawn_synthetic(w,ORIGINAI_V3_HUMAN,0,24,r->coast_x,r->coast_y,&founder)))return e;
-    if((e=originai_v15_establish(w,founder,name,(uint32_t)sizeof(name)-1,&r->coast_site)))return e;
-    if((e=originai_v15_gather(w,founder,ORIGINAI_V3_FOOD,70)))return e;
-    if((e=originai_v15_deposit(w,founder,r->coast_site,ORIGINAI_V3_FOOD,70)))return e;
-    if((e=originai_v15_leave(w,founder)))return e;
-    if((e=originai_v15_retire_synthetic(w,founder)))return e;
-    if((e=originai_v15_gather(w,1,ORIGINAI_V3_FOOD,25)))return e;
-    if((e=originai_v15_gather(w,1,ORIGINAI_V3_WATER,25)))return e;
-    OriginAIInundationV15 before={0};
-    if((e=originai_v15_inundation_record(w,r->coast_site,&before)))return e;
-    return before.present||before.food_spoiled_total?ORIGINAI_V15_INTERNAL:ORIGINAI_V15_OK;
+    if((e=originai_v16_spawn_synthetic(w,ORIGINAI_V3_HUMAN,0,24,r->coast_x,r->coast_y,&founder)))return e;
+    if((e=originai_v16_establish(w,founder,name,(uint32_t)sizeof(name)-1,&r->coast_site)))return e;
+    if((e=originai_v16_gather(w,founder,ORIGINAI_V3_FOOD,70)))return e;
+    if((e=originai_v16_deposit(w,founder,r->coast_site,ORIGINAI_V3_FOOD,70)))return e;
+    if((e=originai_v16_leave(w,founder)))return e;
+    if((e=originai_v16_retire_synthetic(w,founder)))return e;
+    if((e=originai_v16_gather(w,1,ORIGINAI_V3_FOOD,25)))return e;
+    if((e=originai_v16_gather(w,1,ORIGINAI_V3_WATER,25)))return e;
+    OriginAIInundationV16 before={0};
+    if((e=originai_v16_inundation_record(w,r->coast_site,&before)))return e;
+    return before.present||before.food_spoiled_total?ORIGINAI_V16_INTERNAL:ORIGINAI_V16_OK;
 }
-static uint32_t inspect_coast(OriginAIWorldV15 *w,Result *r){
+static uint32_t inspect_coast(OriginAIWorldV16 *w,Result *r){
     uint32_t e=0;
-    OriginAISettlementV15 s={0};
-    OriginAIGoodsV15 g={0};
-    if((e=originai_v15_inundation_record(w,r->coast_site,&r->coast_record)))return e;
-    if((e=originai_v15_settlement(w,r->coast_site,&s)))return e;
-    if((e=originai_v15_goods(w,r->coast_site,&g)))return e;
+    OriginAISettlementV16 s={0};
+    OriginAIGoodsV16 g={0};
+    if((e=originai_v16_inundation_record(w,r->coast_site,&r->coast_record)))return e;
+    if((e=originai_v16_settlement(w,r->coast_site,&s)))return e;
+    if((e=originai_v16_goods(w,r->coast_site,&g)))return e;
     r->coast_food_remaining=s.stock[ORIGINAI_V3_FOOD];r->coast_total_spoiled=g.spoiled;
     if(!r->coast_record.present||r->coast_record.affected_days!=1||
         r->coast_record.last_day!=r->coast_day||r->coast_record.last_severity!=r->coast_severity||
         !r->coast_record.food_spoiled_total||(uint64_t)r->coast_food_remaining+g.spoiled!=70||
-        g.amounts[ORIGINAI_V15_ORGANIC_WASTE]!=g.spoiled||r->coast_record.food_spoiled_total>g.spoiled)return ORIGINAI_V15_INTERNAL;
+        g.amounts[ORIGINAI_V16_ORGANIC_WASTE]!=g.spoiled||r->coast_record.food_spoiled_total>g.spoiled)return ORIGINAI_V16_INTERNAL;
     r->have_coast_record=true;
-    return ORIGINAI_V15_OK;
+    return ORIGINAI_V16_OK;
 }
-static bool same_inundation(const OriginAIInundationV15 *a,const OriginAIInundationV15 *b){
+static bool same_inundation(const OriginAIInundationV16 *a,const OriginAIInundationV16 *b){
     /* Compare fields individually; C struct padding is not authoritative data. */
     return a->settlement==b->settlement&&a->food_spoiled_total==b->food_spoiled_total&&
         a->crop_health_lost_total==b->crop_health_lost_total&&a->structure_wear_total==b->structure_wear_total&&
@@ -192,104 +198,104 @@ static bool same_inundation(const OriginAIInundationV15 *a,const OriginAIInundat
 /* Fixed seed1 synthetic aid scenario: baseline 64 plus 12 adults gathered
  * near actual coast/wetland. All injury and aid choices are regular engine
  * events, never injected. Supplies are acquired through public resource APIs. */
-static uint32_t prepare_medical(OriginAIWorldV15 *w,Result *r){
+static uint32_t prepare_medical(OriginAIWorldV16 *w,Result *r){
     bool found=false;int32_t x=0,y=0;uint32_t e=0;
     for(int32_t cx=-6;cx<=6&&!found;cx++)for(int32_t cy=-6;cy<=6&&!found;cy++){
-        OriginAIChunkV15 c={0};
-        if((e=originai_v15_chunk(w,cx,cy,&c)))return e;
+        OriginAIChunkV16 c={0};
+        if((e=originai_v16_chunk(w,cx,cy,&c)))return e;
         if(c.terrain==9||c.terrain==7){x=cx*32;y=cy*32;found=true;}
     }
-    if(!found)return ORIGINAI_V15_NO_ROUTE;
+    if(!found)return ORIGINAI_V16_NO_ROUTE;
     static const uint8_t name[]="Aid coast";
     for(unsigned j=0;j<12;j++){
         uint64_t actor=0;
-        if((e=originai_v15_spawn_synthetic(w,ORIGINAI_V3_HUMAN,0,26,x,y,&actor)))return e;
-        if(actor!=65+j)return ORIGINAI_V15_INTERNAL;
-        if(j==0){if((e=originai_v15_establish(w,actor,name,(uint32_t)sizeof(name)-1,&r->aid_site)))return e;}
-        else{uint32_t accepted=0;(void)originai_v15_invite(w,r->aid_site,actor,&accepted);}
+        if((e=originai_v16_spawn_synthetic(w,ORIGINAI_V3_HUMAN,0,26,x,y,&actor)))return e;
+        if(actor!=65+j)return ORIGINAI_V16_INTERNAL;
+        if(j==0){if((e=originai_v16_establish(w,actor,name,(uint32_t)sizeof(name)-1,&r->aid_site)))return e;}
+        else{uint32_t accepted=0;(void)originai_v16_invite(w,r->aid_site,actor,&accepted);}
     }
-    return ORIGINAI_V15_OK;
+    return ORIGINAI_V16_OK;
 }
-static void supply_medical(OriginAIWorldV15 *w){
+static void supply_medical(OriginAIWorldV16 *w){
     for(uint64_t actor=2;actor<=76;actor+=2){
-        OriginAIEntityV15 a={0};
-        if(originai_v15_entity(w,actor,&a)||a.life!=ORIGINAI_V3_ALIVE)continue;
-        if(a.inventory[ORIGINAI_V3_FOOD]<4)(void)originai_v15_gather(w,actor,ORIGINAI_V3_FOOD,6);
-        if(a.inventory[ORIGINAI_V3_WATER]<4)(void)originai_v15_gather(w,actor,ORIGINAI_V3_WATER,6);
-        if(a.inventory[ORIGINAI_V3_MEDICINE]<2)(void)originai_v15_gather(w,actor,ORIGINAI_V3_MEDICINE,4);
+        OriginAIEntityV16 a={0};
+        if(originai_v16_entity(w,actor,&a)||a.life!=ORIGINAI_V3_ALIVE)continue;
+        if(a.inventory[ORIGINAI_V3_FOOD]<4)(void)originai_v16_gather(w,actor,ORIGINAI_V3_FOOD,6);
+        if(a.inventory[ORIGINAI_V3_WATER]<4)(void)originai_v16_gather(w,actor,ORIGINAI_V3_WATER,6);
+        if(a.inventory[ORIGINAI_V3_MEDICINE]<2)(void)originai_v16_gather(w,actor,ORIGINAI_V3_MEDICINE,4);
     }
 }
-static uint32_t inspect_medical(OriginAIWorldV15 *w,Result *r){
+static uint32_t inspect_medical(OriginAIWorldV16 *w,Result *r){
     uint32_t e;
-    if(!r->medical.total||!r->medical.retained)return ORIGINAI_V15_INTERNAL;
-    if((e=originai_v15_medical_aid_event(w,r->medical.newest_event,&r->aid_event)))return e;
-    if((e=originai_v15_medical_donor(w,r->aid_event.donor,&r->aid_donor)))return e;
-    if((e=originai_v15_medical_vitals(w,r->aid_event.patient,&r->aid_patient)))return e;
+    if(!r->medical.total||!r->medical.retained)return ORIGINAI_V16_INTERNAL;
+    if((e=originai_v16_medical_aid_event(w,r->medical.newest_event,&r->aid_event)))return e;
+    if((e=originai_v16_medical_donor(w,r->aid_event.donor,&r->aid_donor)))return e;
+    if((e=originai_v16_medical_vitals(w,r->aid_event.patient,&r->aid_patient)))return e;
     if(r->aid_event.day!=r->days||r->aid_event.donor==r->aid_event.patient||r->aid_event.donor_before<2||
        (r->aid_event.injury_before<24&&r->aid_event.illness_before<24)||
        !r->aid_donor.present||!r->aid_donor.donated||r->aid_donor.last_day<r->aid_event.day||
-       r->aid_patient.day!=r->aid_event.day||!r->aid_patient.medicine_used)return ORIGINAI_V15_INTERNAL;
+       r->aid_patient.day!=r->aid_event.day||!r->aid_patient.medicine_used)return ORIGINAI_V16_INTERNAL;
     r->have_aid_event=true;
-    return ORIGINAI_V15_OK;
+    return ORIGINAI_V16_OK;
 }
-static bool same_aid_summary(const OriginAIMedicalAidSummaryV15 *a,const OriginAIMedicalAidSummaryV15 *b){
+static bool same_aid_summary(const OriginAIMedicalAidSummaryV16 *a,const OriginAIMedicalAidSummaryV16 *b){
     return a->total==b->total&&a->oldest_event==b->oldest_event&&a->newest_event==b->newest_event&&
         a->donors==b->donors&&a->retained==b->retained;
 }
-static bool same_aid_event(const OriginAIMedicalAidEventV15 *a,const OriginAIMedicalAidEventV15 *b){
+static bool same_aid_event(const OriginAIMedicalAidEventV16 *a,const OriginAIMedicalAidEventV16 *b){
     return a->id==b->id&&a->donor==b->donor&&a->patient==b->patient&&a->day==b->day&&a->x==b->x&&a->y==b->y&&
         a->donor_before==b->donor_before&&a->injury_before==b->injury_before&&a->illness_before==b->illness_before;
 }
 /* Real autonomous trade fixture, seed1. Goods enter ownership only by
  * public gather. The engine alone makes and accepts its barter proposal. */
-static uint32_t prepare_barter(OriginAIWorldV15 *w){
+static uint32_t prepare_barter(OriginAIWorldV16 *w){
     uint32_t e;
-    if((e=originai_v15_gather(w,6,ORIGINAI_V3_WOOD,6)))return e;
-    if((e=originai_v15_gather(w,7,ORIGINAI_V3_STONE,6)))return e;
+    if((e=originai_v16_gather(w,6,ORIGINAI_V3_WOOD,6)))return e;
+    if((e=originai_v16_gather(w,7,ORIGINAI_V3_STONE,6)))return e;
     for(uint64_t a=1;a<=8;a++){
-        if((e=originai_v15_gather(w,a,ORIGINAI_V3_FOOD,8)))return e;
-        if((e=originai_v15_gather(w,a,ORIGINAI_V3_WATER,8)))return e;
+        if((e=originai_v16_gather(w,a,ORIGINAI_V3_FOOD,8)))return e;
+        if((e=originai_v16_gather(w,a,ORIGINAI_V3_WATER,8)))return e;
     }
-    return originai_v15_set_auto_barter(w,1);
+    return originai_v16_set_auto_barter(w,1);
 }
-static uint32_t find_barter_offer(OriginAIWorldV15 *w,Result *r){
+static uint32_t find_barter_offer(OriginAIWorldV16 *w,Result *r){
     uint32_t count=0,e;
-    if((e=originai_v15_barter_count(w,&count)))return e;
+    if((e=originai_v16_barter_count(w,&count)))return e;
     for(uint64_t id=1;id<=count;id++){
-        OriginAIBarterV15 o={0};
-        OriginAIAutoBarterProvenanceV15 meta={0};
-        if((e=originai_v15_barter(w,id,&o)))return e;
-        if((e=originai_v15_auto_barter_provenance(w,id,&meta)))return e;
-        if(meta.autonomous&&o.status==ORIGINAI_V15_BARTER_PENDING&&o.maker==6&&o.receiver==7){
-            if(o.posted_day!=1||o.offered.kind!=ORIGINAI_V15_BARTER_RAW||o.offered.asset!=ORIGINAI_V3_WOOD||o.offered.amount!=1||
-               o.requested.kind!=ORIGINAI_V15_BARTER_RAW||o.requested.asset!=ORIGINAI_V3_STONE||o.requested.amount!=1)return ORIGINAI_V15_INTERNAL;
+        OriginAIBarterV16 o={0};
+        OriginAIAutoBarterProvenanceV16 meta={0};
+        if((e=originai_v16_barter(w,id,&o)))return e;
+        if((e=originai_v16_auto_barter_provenance(w,id,&meta)))return e;
+        if(meta.autonomous&&o.status==ORIGINAI_V16_BARTER_PENDING&&o.maker==6&&o.receiver==7){
+            if(o.posted_day!=1||o.offered.kind!=ORIGINAI_V16_BARTER_RAW||o.offered.asset!=ORIGINAI_V3_WOOD||o.offered.amount!=1||
+               o.requested.kind!=ORIGINAI_V16_BARTER_RAW||o.requested.asset!=ORIGINAI_V3_STONE||o.requested.amount!=1)return ORIGINAI_V16_INTERNAL;
             r->barter_offer_id=id;
-            if((e=originai_v15_auto_barter_maker(w,6,&r->barter_maker)))return e;
-            return r->barter_maker.present&&r->barter_maker.last_offer_day==1?ORIGINAI_V15_OK:ORIGINAI_V15_INTERNAL;
+            if((e=originai_v16_auto_barter_maker(w,6,&r->barter_maker)))return e;
+            return r->barter_maker.present&&r->barter_maker.last_offer_day==1?ORIGINAI_V16_OK:ORIGINAI_V16_INTERNAL;
         }
     }
-    return ORIGINAI_V15_INTERNAL;
+    return ORIGINAI_V16_INTERNAL;
 }
-static uint32_t inspect_barter(OriginAIWorldV15*w,Result*r){
+static uint32_t inspect_barter(OriginAIWorldV16*w,Result*r){
     uint32_t e;
-    OriginAIEntityV15 a={0},b={0};
-    if(!r->barter_offer_id)return ORIGINAI_V15_INTERNAL;
-    if((e=originai_v15_barter(w,r->barter_offer_id,&r->barter_offer)))return e;
-    if((e=originai_v15_auto_barter_provenance(w,r->barter_offer_id,&r->barter_provenance)))return e;
-    if((e=originai_v15_entity(w,6,&a)))return e;
-    if((e=originai_v15_entity(w,7,&b)))return e;
+    OriginAIEntityV16 a={0},b={0};
+    if(!r->barter_offer_id)return ORIGINAI_V16_INTERNAL;
+    if((e=originai_v16_barter(w,r->barter_offer_id,&r->barter_offer)))return e;
+    if((e=originai_v16_auto_barter_provenance(w,r->barter_offer_id,&r->barter_provenance)))return e;
+    if((e=originai_v16_entity(w,6,&a)))return e;
+    if((e=originai_v16_entity(w,7,&b)))return e;
     r->maker_wood=a.inventory[ORIGINAI_V3_WOOD];r->maker_stone=a.inventory[ORIGINAI_V3_STONE];
     r->receiver_wood=b.inventory[ORIGINAI_V3_WOOD];r->receiver_stone=b.inventory[ORIGINAI_V3_STONE];
     if(!r->auto_barter.enabled||r->auto_barter.accepted!=1||!r->barter_provenance.autonomous||
-       r->barter_offer.status!=ORIGINAI_V15_BARTER_ACCEPTED||!r->barter_offer.resolved||r->barter_offer.resolved_day!=2||
-       r->maker_wood!=5||r->maker_stone!=1||r->receiver_wood!=1||r->receiver_stone!=5)return ORIGINAI_V15_INTERNAL;
-    r->have_barter_offer=true;return ORIGINAI_V15_OK;
+       r->barter_offer.status!=ORIGINAI_V16_BARTER_ACCEPTED||!r->barter_offer.resolved||r->barter_offer.resolved_day!=2||
+       r->maker_wood!=5||r->maker_stone!=1||r->receiver_wood!=1||r->receiver_stone!=5)return ORIGINAI_V16_INTERNAL;
+    r->have_barter_offer=true;return ORIGINAI_V16_OK;
 }
-static bool same_barter_summary(const OriginAIAutoBarterSummaryV15*a,const OriginAIAutoBarterSummaryV15*b){
+static bool same_barter_summary(const OriginAIAutoBarterSummaryV16*a,const OriginAIAutoBarterSummaryV16*b){
     return a->enabled==b->enabled&&a->proposed==b->proposed&&a->distinct_makers==b->distinct_makers&&a->pending==b->pending&&
         a->accepted==b->accepted&&a->closed_without_exchange==b->closed_without_exchange&&a->history_limit==b->history_limit;
 }
-static bool same_barter_offer(const OriginAIBarterV15*a,const OriginAIBarterV15*b){
+static bool same_barter_offer(const OriginAIBarterV16*a,const OriginAIBarterV16*b){
     return a->id==b->id&&a->maker==b->maker&&a->receiver==b->receiver&&a->offered.kind==b->offered.kind&&
         a->offered.asset==b->offered.asset&&a->offered.amount==b->offered.amount&&a->requested.kind==b->requested.kind&&
         a->requested.asset==b->requested.asset&&a->requested.amount==b->requested.amount&&a->posted_day==b->posted_day&&
@@ -298,103 +304,163 @@ static bool same_barter_offer(const OriginAIBarterV15*a,const OriginAIBarterV15*
 /* Explicit synthetic ration fixture. Manufacture two fictional processed
  * water units through actual voluntary processing tasks, then reserve one
  * for sanitation. Rationing must consume only the remaining owned stock. */
-static uint32_t ration_advance_day(OriginAIWorldV15 *w,Result*r,uint32_t budget,Observer o){
-    OriginAIProgressV15 p={0};uint32_t queued=1;
+static uint32_t setup_advance_day(OriginAIWorldV16 *w,Result*r,uint32_t budget,Observer o){
+    OriginAIProgressV16 p={0};uint32_t queued=1;
     do{
-        if(stopped(o))return ORIGINAI_V15_BUSY;
-        if(r->setup_calls>=100000)return ORIGINAI_V15_CAPACITY;
-        uint32_t e=originai_v15_advance(w,queued,budget,&p);
+        if(stopped(o))return ORIGINAI_V16_BUSY;
+        if(r->setup_calls>=100000)return ORIGINAI_V16_CAPACITY;
+        uint32_t e=originai_v16_advance(w,queued,budget,&p);
         if(e)return e;
-        if(p.core.work_used>budget||(p.core.pending_days&&!p.core.work_used))return ORIGINAI_V15_INTERNAL;
+        if(p.core.work_used>budget||(p.core.pending_days&&!p.core.work_used))return ORIGINAI_V16_INTERNAL;
         r->setup_calls++;r->setup_work+=p.core.work_used;r->setup_actor_steps+=p.core.actor_steps;
         queued=0;
     }while(p.core.pending_days);
-    if(p.core.completed_day!=r->setup_days+1)return ORIGINAI_V15_INTERNAL;
+    if(p.core.completed_day!=r->setup_days+1)return ORIGINAI_V16_INTERNAL;
     r->setup_days=p.core.completed_day;
     if(o.progress)o.progress(o.ctx,r->setup_days,0,0,r->setup_calls,r->setup_work);
-    return ORIGINAI_V15_OK;
+    return ORIGINAI_V16_OK;
 }
-static uint32_t ration_finish(OriginAIWorldV15*w,Result*r,uint64_t job,uint32_t budget,Observer o){
-    OriginAIProcessingV15 j={0};
+static uint32_t ration_finish(OriginAIWorldV16*w,Result*r,uint64_t job,uint32_t budget,Observer o){
+    OriginAIProcessingV16 j={0};
     for(unsigned i=0;i<180;i++){
-        uint32_t e=originai_v15_processing(w,job,&j);if(e)return e;
-        if(j.state==ORIGINAI_V15_PROCESS_COMPLETE)return j.progress==j.required?ORIGINAI_V15_OK:ORIGINAI_V15_INTERNAL;
-        if(j.state!=ORIGINAI_V15_PROCESS_OPEN)return ORIGINAI_V15_INTERNAL;
-        if((e=ration_advance_day(w,r,budget,o)))return e;
-    }return ORIGINAI_V15_CAPACITY;
+        uint32_t e=originai_v16_processing(w,job,&j);if(e)return e;
+        if(j.state==ORIGINAI_V16_PROCESS_COMPLETE)return j.progress==j.required?ORIGINAI_V16_OK:ORIGINAI_V16_INTERNAL;
+        if(j.state!=ORIGINAI_V16_PROCESS_OPEN)return ORIGINAI_V16_INTERNAL;
+        if((e=setup_advance_day(w,r,budget,o)))return e;
+    }return ORIGINAI_V16_CAPACITY;
 }
-static uint32_t prepare_ration(OriginAIWorldV15*w,Result*r,uint32_t budget,Observer o){
+static uint32_t prepare_ration(OriginAIWorldV16*w,Result*r,uint32_t budget,Observer o){
     uint32_t e;uint64_t job=0;
     static const uint8_t name[]="Camp";
-    if((e=originai_v15_establish(w,1,name,4,&r->ration_site)))return e;
+    if((e=originai_v16_establish(w,1,name,4,&r->ration_site)))return e;
     for(uint64_t id=2;id<=4;id++){
         uint32_t accepted;
-        if((e=originai_v15_invite(w,r->ration_site,id,&accepted)))return e;
+        if((e=originai_v16_invite(w,r->ration_site,id,&accepted)))return e;
     }
     const uint32_t raw[4]={ORIGINAI_V3_WOOD,ORIGINAI_V3_STONE,ORIGINAI_V3_FIBER,ORIGINAI_V3_WATER};
     const uint32_t amount[4]={5,1,1,2};
     for(unsigned i=0;i<4;i++){
-        if((e=originai_v15_gather(w,1,raw[i],amount[i])))return e;
-        if((e=originai_v15_deposit(w,1,r->ration_site,raw[i],amount[i])))return e;
+        if((e=originai_v16_gather(w,1,raw[i],amount[i])))return e;
+        if((e=originai_v16_deposit(w,1,r->ration_site,raw[i],amount[i])))return e;
     }
-    const uint32_t recipes[]={ORIGINAI_V15_RECIPE_TOOL,ORIGINAI_V15_RECIPE_SPLIT_TIMBER,ORIGINAI_V15_RECIPE_SPLIT_TIMBER,ORIGINAI_V15_RECIPE_RECOVER_FUEL,ORIGINAI_V15_RECIPE_TREAT_WATER};
+    const uint32_t recipes[]={ORIGINAI_V16_RECIPE_TOOL,ORIGINAI_V16_RECIPE_SPLIT_TIMBER,ORIGINAI_V16_RECIPE_SPLIT_TIMBER,ORIGINAI_V16_RECIPE_RECOVER_FUEL,ORIGINAI_V16_RECIPE_TREAT_WATER};
     for(unsigned i=0;i<sizeof(recipes)/sizeof(recipes[0]);i++){
         bool offered=false;
-        for(uint64_t actor=1;actor<=4&&!offered;actor++)if(!originai_v15_offer_processing(w,actor,r->ration_site,recipes[i],100,&job))offered=true;
-        if(!offered)return ORIGINAI_V15_INTERNAL;
+        for(uint64_t actor=1;actor<=4&&!offered;actor++)if(!originai_v16_offer_processing(w,actor,r->ration_site,recipes[i],100,&job))offered=true;
+        if(!offered)return ORIGINAI_V16_INTERNAL;
         if((e=ration_finish(w,r,job,budget,o)))return e;
     }
-    OriginAIGoodsV15 g={0};
-    if((e=originai_v15_goods(w,r->ration_site,&g)))return e;
-    if(g.amounts[ORIGINAI_V15_POTABLE_WATER]!=2)return ORIGINAI_V15_INTERNAL;
+    OriginAIGoodsV16 g={0};
+    if((e=originai_v16_goods(w,r->ration_site,&g)))return e;
+    if(g.amounts[ORIGINAI_V16_POTABLE_WATER]!=2)return ORIGINAI_V16_INTERNAL;
     for(unsigned i=0;i<8&&!r->ration_cleanup;i++){
         for(uint64_t actor=1;actor<=4&&!r->ration_cleanup;actor++){
-            uint64_t id=0;if(!originai_v15_offer_sanitation(w,actor,r->ration_site,&id))r->ration_cleanup=id;
+            uint64_t id=0;if(!originai_v16_offer_sanitation(w,actor,r->ration_site,&id))r->ration_cleanup=id;
         }
-        if(!r->ration_cleanup&&(e=ration_advance_day(w,r,budget,o)))return e;
+        if(!r->ration_cleanup&&(e=setup_advance_day(w,r,budget,o)))return e;
     }
-    if(!r->ration_cleanup)return ORIGINAI_V15_INTERNAL;
-    if((e=originai_v15_goods(w,r->ration_site,&g)))return e;
-    if(g.amounts[ORIGINAI_V15_POTABLE_WATER]!=1)return ORIGINAI_V15_INTERNAL;
-    r->ration_unreserved_before=g.amounts[ORIGINAI_V15_POTABLE_WATER];
-    OriginAIEconomyTotalsV15 before={0};
-    if((e=originai_v15_economy_totals(w,&before)))return e;
+    if(!r->ration_cleanup)return ORIGINAI_V16_INTERNAL;
+    if((e=originai_v16_goods(w,r->ration_site,&g)))return e;
+    if(g.amounts[ORIGINAI_V16_POTABLE_WATER]!=1)return ORIGINAI_V16_INTERNAL;
+    r->ration_unreserved_before=g.amounts[ORIGINAI_V16_POTABLE_WATER];
+    OriginAIEconomyTotalsV16 before={0};
+    if((e=originai_v16_economy_totals(w,&before)))return e;
     r->ration_potable_before=before.potable_consumed;
-    return originai_v15_set_rationing(w,1);
+    return originai_v16_set_rationing(w,1);
 }
-static uint32_t inspect_ration(OriginAIWorldV15*w,Result*r){
+static uint32_t inspect_ration(OriginAIWorldV16*w,Result*r){
     uint32_t e;
-    OriginAIGoodsV15 g={0};OriginAIEconomyTotalsV15 after={0};
-    if((e=originai_v15_goods(w,r->ration_site,&g)))return e;
-    if((e=originai_v15_economy_totals(w,&after)))return e;
-    if((e=originai_v15_sanitation_service(w,r->ration_site,&r->ration_service)))return e;
-    if((e=originai_v15_ration_settlement(w,r->ration_site,&r->ration_record)))return e;
-    r->ration_remaining=g.amounts[ORIGINAI_V15_POTABLE_WATER];
-    r->ration_potable_after=after.potable_consumed;r->ration_used=after.used[ORIGINAI_V15_POTABLE_WATER];
+    OriginAIGoodsV16 g={0};OriginAIEconomyTotalsV16 after={0};
+    if((e=originai_v16_goods(w,r->ration_site,&g)))return e;
+    if((e=originai_v16_economy_totals(w,&after)))return e;
+    if((e=originai_v16_sanitation_service(w,r->ration_site,&r->ration_service)))return e;
+    if((e=originai_v16_ration_settlement(w,r->ration_site,&r->ration_record)))return e;
+    r->ration_remaining=g.amounts[ORIGINAI_V16_POTABLE_WATER];
+    r->ration_potable_after=after.potable_consumed;r->ration_used=after.used[ORIGINAI_V16_POTABLE_WATER];
     if(!r->ration.enabled||r->ration.issued[2]!=1||r->ration.consumed[2]!=1||r->ration_remaining!=0||
         r->ration_potable_after!=r->ration_potable_before+1||r->ration_service.spent_total+r->ration_service.reserved!=1||
         r->ration_used!=r->ration_potable_after+r->ration_service.spent_total||!r->ration_record.present||
-        r->ration_record.issued[2]!=1||r->ration_record.consumed[2]!=1)return ORIGINAI_V15_INTERNAL;
+        r->ration_record.issued[2]!=1||r->ration_record.consumed[2]!=1)return ORIGINAI_V16_INTERNAL;
     for(uint64_t id=r->ration.oldest_event;id<=r->ration.newest_event;id++){
-        OriginAIRationEventV15 ev={0};
-        if((e=originai_v15_ration_event(w,id,&ev)))return e;
-        if(ev.kind==ORIGINAI_V15_RATION_POTABLE_WATER&&ev.settlement==r->ration_site&&ev.consumed&&ev.stock_before==1&&ev.day==r->days){
-            r->ration_event=ev;r->have_ration_event=true;return ORIGINAI_V15_OK;
+        OriginAIRationEventV16 ev={0};
+        if((e=originai_v16_ration_event(w,id,&ev)))return e;
+        if(ev.kind==ORIGINAI_V16_RATION_POTABLE_WATER&&ev.settlement==r->ration_site&&ev.consumed&&ev.stock_before==1&&ev.day==r->days){
+            r->ration_event=ev;r->have_ration_event=true;return ORIGINAI_V16_OK;
         }
     }
-    return ORIGINAI_V15_INTERNAL;
+    return ORIGINAI_V16_INTERNAL;
 }
-static bool same_ration_summary(const OriginAIRationSummaryV15*a,const OriginAIRationSummaryV15*b){
+static bool same_ration_summary(const OriginAIRationSummaryV16*a,const OriginAIRationSummaryV16*b){
     return a->enabled==b->enabled&&a->settlements==b->settlements&&a->retained==b->retained&&a->oldest_event==b->oldest_event&&
         a->newest_event==b->newest_event&&!memcmp(a->issued,b->issued,sizeof(a->issued))&&!memcmp(a->consumed,b->consumed,sizeof(a->consumed));
 }
-static bool same_ration_event(const OriginAIRationEventV15*a,const OriginAIRationEventV15*b){
+static bool same_ration_event(const OriginAIRationEventV16*a,const OriginAIRationEventV16*b){
     return a->id==b->id&&a->actor==b->actor&&a->settlement==b->settlement&&a->day==b->day&&a->kind==b->kind&&a->stock_before==b->stock_before&&a->consumed==b->consumed;
 }
-static bool same_ration_record(const OriginAIRationSettlementV15*a,const OriginAIRationSettlementV15*b){
+static bool same_ration_record(const OriginAIRationSettlementV16*a,const OriginAIRationSettlementV16*b){
     return a->settlement==b->settlement&&a->present==b->present&&a->last_day==b->last_day&&
         !memcmp(a->issued,b->issued,sizeof(a->issued))&&!memcmp(a->consumed,b->consumed,sizeof(a->consumed))&&
         !memcmp(a->issued_today,b->issued_today,sizeof(a->issued_today))&&!memcmp(a->consumed_today,b->consumed_today,sizeof(a->consumed_today));
+}
+/* Real built-shelter test: public gathered resources, voluntary invitations,
+ * actual construction progress, no direct insertion of a completed structure.
+ * Only this explicitly synthetic fixture enables finite daily protection. */
+static uint32_t prepare_shelter(OriginAIWorldV16*w,Result*r,uint32_t budget,Observer o){
+    uint32_t e;OriginAISettlementV16 st={0};
+    static const uint8_t name[]="Camp";
+    if((e=originai_v16_establish(w,1,name,4,&r->shelter_site)))return e;
+    for(uint64_t id=2;id<=4;id++){uint32_t accepted;if((e=originai_v16_invite(w,r->shelter_site,id,&accepted)))return e;}
+    const uint32_t raw[]={ORIGINAI_V3_WOOD,ORIGINAI_V3_STONE,ORIGINAI_V3_FIBER};
+    const uint32_t amount[]={10,4,2};
+    for(unsigned i=0;i<3;i++){
+        if((e=originai_v16_gather(w,1,raw[i],amount[i])))return e;
+        if((e=originai_v16_deposit(w,1,r->shelter_site,raw[i],amount[i])))return e;
+    }
+    if((e=originai_v16_build(w,1,r->shelter_site,ORIGINAI_V3_SHELTER)))return e;
+    for(unsigned i=0;i<150;i++){
+        if((e=originai_v16_settlement(w,r->shelter_site,&st)))return e;
+        if(st.shelter)break;
+        if((e=setup_advance_day(w,r,budget,o)))return e;
+    }
+    if(!st.shelter||st.project_kind)return ORIGINAI_V16_INTERNAL;
+    r->shelter_built=1;
+    for(unsigned i=0;i<24&&r->shelter_joined<8;i++){
+        if(stopped(o))return ORIGINAI_V16_BUSY;
+        uint64_t actor=0;uint32_t accepted=0;
+        if((e=originai_v16_spawn_synthetic(w,ORIGINAI_V3_HUMAN,0,25,st.x,st.y,&actor)))return e;
+        if((e=originai_v16_invite(w,r->shelter_site,actor,&accepted)))return e;
+        r->shelter_spawn_attempts++;r->shelter_joined+=accepted;
+    }
+    if(r->shelter_joined!=8)return ORIGINAI_V16_INTERNAL;
+    OriginAIShelterSummaryV16 summary={0};OriginAIShelterSiteV16 site={0};
+    if((e=originai_v16_shelter_summary(w,&summary)))return e;
+    if((e=originai_v16_shelter_site(w,r->shelter_site,&site)))return e;
+    if(summary.enabled||summary.total_protected_days||site.present||site.capacity!=4)return ORIGINAI_V16_INTERNAL;
+    OriginAIPopulationV16 pop={0};
+    if((e=originai_v16_population(w,&pop)))return e;
+    r->population=pop.living_entities;
+    return originai_v16_set_finite_shelter(w,1);
+}
+static uint32_t inspect_shelter(OriginAIWorldV16*w,Result*r){
+    uint32_t e;
+    if((e=originai_v16_shelter_site(w,r->shelter_site,&r->shelter_record)))return e;
+    if(!r->shelter.enabled||!r->shelter.total_protected_days||r->shelter.total_protected_days>12||
+       !r->shelter_record.present||!r->shelter_record.claims||r->shelter_record.claims>4||
+       r->shelter_record.total_protected_days!=r->shelter.total_protected_days||r->shelter_record.used_today!=0)return ORIGINAI_V16_INTERNAL;
+    for(uint32_t i=0;i<r->shelter_record.claims;i++){
+        if(!r->shelter_record.actors[i]||r->shelter_record.capacity_at_claim[i]<=i||r->shelter_record.capacity_at_claim[i]>4)return ORIGINAI_V16_INTERNAL;
+        for(uint32_t j=0;j<i;j++)if(r->shelter_record.actors[i]==r->shelter_record.actors[j])return ORIGINAI_V16_INTERNAL;
+    }
+    r->have_shelter_record=true;return ORIGINAI_V16_OK;
+}
+static bool same_shelter_summary(const OriginAIShelterSummaryV16*a,const OriginAIShelterSummaryV16*b){
+    return a->enabled==b->enabled&&a->sites==b->sites&&a->total_protected_days==b->total_protected_days;
+}
+static bool same_shelter_record(const OriginAIShelterSiteV16*a,const OriginAIShelterSiteV16*b){
+    return a->settlement==b->settlement&&a->total_protected_days==b->total_protected_days&&a->present==b->present&&
+        a->last_day==b->last_day&&a->claims==b->claims&&a->availability_day==b->availability_day&&a->capacity==b->capacity&&
+        a->used_today==b->used_today&&a->remaining==b->remaining&&!memcmp(a->actors,b->actors,sizeof(a->actors))&&
+        !memcmp(a->capacity_at_claim,b->capacity_at_claim,sizeof(a->capacity_at_claim));
 }
 /* No retained world pointers, global benchmark state or fabricated metrics. */
 static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uint32_t record_limit,uint32_t settlement_autonomy,Observer o) {
@@ -403,15 +469,16 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     if(count==64){seed=1;r.is_medical=true;}
     if(count==8){seed=1;r.is_barter=true;}
     if(count==4){seed=7;r.is_ration=true;}
+    if(count==12){seed=7;r.is_shelter=true;}
     r.population=r.is_medical?76:count;r.days=days;r.budget=budget;r.seed=seed;r.requested_record_limit=record_limit;
-    r.version=originai_v15_version();
+    r.version=originai_v16_version();
     r.persistence_format=DICTIONARY_FORMAT;
     r.settlement_autonomy_requested=settlement_autonomy;
     r.workers=1;
-    OriginAIWorldV15 *w=NULL,*copy=NULL;
+    OriginAIWorldV16 *w=NULL,*copy=NULL;
     uint8_t *save=NULL, h[64], restored[64];
     uint64_t *times=NULL;
-    OriginAIProgressV15 p={0};
+    OriginAIProgressV16 p={0};
     struct rusage usage;
     const uint64_t total_started=now(CLOCK_MONOTONIC), cpu_started=now(CLOCK_PROCESS_CPUTIME_ID);
     uint64_t sim_started=0,sim_cpu=0,t=0,c=0,report_time=0;
@@ -419,26 +486,26 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     if (getrusage(RUSAGE_SELF,&usage)==0) {
         r.have_rss_before=true;r.rss_before=usage.ru_maxrss;
     }
-    if (!is_population(count)||days<1||days>365||budget<256||budget>65536||r.version!=15||settlement_autonomy>1||
-        ((count==1||r.is_medical||r.is_barter||r.is_ration)&&(record_limit||settlement_autonomy))||
-        (record_limit&&(count==5||record_limit<=100000||record_limit>ORIGINAI_V15_MAX_SYNTHETIC_RECORDS))) {
+    if (!is_population(count)||days<1||days>365||budget<256||budget>65536||r.version!=16||settlement_autonomy>1||
+        ((count==1||r.is_medical||r.is_barter||r.is_ration||r.is_shelter)&&(record_limit||settlement_autonomy))||
+        (record_limit&&(count==5||record_limit<=100000||record_limit>ORIGINAI_V16_MAX_SYNTHETIC_RECORDS))) {
         seterr(&r,"parameters",0);goto done;
     }
     times=calloc(MAX_SAMPLES,sizeof(*times));
     if (!times) {seterr(&r,"latency_allocation",0);goto done;}
     if (stopped(o)) {setcancel(&r,"before_create");goto done;}
 #define ABI_TRY(expr,stage_name) do { \
-    uint32_t code=(expr);if(code!=ORIGINAI_V15_OK){seterr(&r,stage_name,code);goto done;} \
+    uint32_t code=(expr);if(code!=ORIGINAI_V16_OK){seterr(&r,stage_name,code);goto done;} \
 } while(0)
     t=now(CLOCK_MONOTONIC);c=now(CLOCK_PROCESS_CPUTIME_ID);
     if(record_limit){
-        ABI_TRY(originai_v15_create_reserved(seed,count,record_limit,&w),"create_reserved");
+        ABI_TRY(originai_v16_create_reserved(seed,count,record_limit,&w),"create_reserved");
     }else{
-        ABI_TRY(originai_v15_create(seed,count==5?ORIGINAI_V15_CANONICAL:ORIGINAI_V15_SYNTHETIC_REGION,count,&w),"create");
+        ABI_TRY(originai_v16_create(seed,count==5?ORIGINAI_V16_CANONICAL:ORIGINAI_V16_SYNTHETIC_REGION,r.is_shelter?4:count,&w),"create");
     }
-    ABI_TRY(originai_v15_set_workers(w,1),"set_workers");
-    ABI_TRY(originai_v15_set_settlement_autonomy(w,settlement_autonomy),"settlement_autonomy");
-    if(!r.is_medical&&!r.is_barter&&!r.is_ration){ABI_TRY(originai_v15_interest(w,1,0,0,32,64,320,720),"configure_interest");}
+    ABI_TRY(originai_v16_set_workers(w,1),"set_workers");
+    ABI_TRY(originai_v16_set_settlement_autonomy(w,settlement_autonomy),"settlement_autonomy");
+    if(!r.is_medical&&!r.is_barter&&!r.is_ration&&!r.is_shelter){ABI_TRY(originai_v16_interest(w,1,0,0,32,64,320,720),"configure_interest");}
     if(count==1){
         ABI_TRY(prepare_coast(w,&r),"coastal_fixture_setup");
         r.days=days=r.coast_day;queued=days;
@@ -458,21 +525,27 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
         if(e){seterr(&r,"ration_fixture_setup",e);goto done;}
         r.days=days=r.setup_days+1;queued=1;
     }
+    if(r.is_shelter){
+        uint32_t e=prepare_shelter(w,&r,budget,o);
+        if(stopped(o)){setcancel(&r,"shelter_fixture_setup");goto done;}
+        if(e){seterr(&r,"shelter_fixture_setup",e);goto done;}
+        r.days=days=r.setup_days+3;queued=3;
+    }
     r.init_ns=diff(t,now(CLOCK_MONOTONIC));
     r.init_cpu_ns=diff(c,now(CLOCK_PROCESS_CPUTIME_ID));r.initialized=true;
     sim_started=now(CLOCK_MONOTONIC);sim_cpu=now(CLOCK_PROCESS_CPUTIME_ID);r.sim_started=true;
-    if(o.progress) o.progress(o.ctx,r.is_ration?r.setup_days:0,r.is_ration?1:days,0,0,0);
+    if(o.progress) o.progress(o.ctx,(r.is_ration||r.is_shelter)?r.setup_days:0,r.is_ration?1:r.is_shelter?3:days,0,0,0);
     for(;;) {
         if(stopped(o)){setcancel(&r,"simulation");goto done;}
         if(r.calls>=MAX_CALLS){seterr(&r,"step_limit",0);goto done;}
         if(r.is_medical&&queued)supply_medical(w);
         t=now(CLOCK_MONOTONIC);
-        uint32_t code=originai_v15_advance(w,queued,budget,&p);
+        uint32_t code=originai_v16_advance(w,queued,budget,&p);
         uint64_t elapsed=diff(t,now(CLOCK_MONOTONIC));
         r.calls++;
         if(r.samples<MAX_SAMPLES)times[r.samples++]=elapsed;
         if(elapsed>r.max_ns)r.max_ns=elapsed;
-        if(code!=ORIGINAI_V15_OK){seterr(&r,"advance",code);goto done;}
+        if(code!=ORIGINAI_V16_OK){seterr(&r,"advance",code);goto done;}
         queued=0;
         r.work+=p.core.work_used;r.actor_steps+=p.core.actor_steps;
         r.aggregate_work+=p.core.aggregate_work;r.births+=p.births;
@@ -485,14 +558,14 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
         }
         if(!p.core.pending_days){
             if(r.is_medical){
-                ABI_TRY(originai_v15_medical_aid_summary(w,&r.medical),"medical_day_summary");
+                ABI_TRY(originai_v16_medical_aid_summary(w,&r.medical),"medical_day_summary");
                 if(r.medical.total){
                     r.days=days=p.core.completed_day;
                     break;
                 }
-                OriginAIPopulationV15 current_population={0};
-                ABI_TRY(originai_v15_population(w,&current_population),"medical_day_population");
-                if(p.core.completed_day>=days||current_population.game_over){seterr(&r,"medical_event_not_observed",ORIGINAI_V15_INTERNAL);goto done;}
+                OriginAIPopulationV16 current_population={0};
+                ABI_TRY(originai_v16_population(w,&current_population),"medical_day_population");
+                if(p.core.completed_day>=days||current_population.game_over){seterr(&r,"medical_event_not_observed",ORIGINAI_V16_INTERNAL);goto done;}
                 queued=1; /* supply once, only before the next logical day */
             }else if(r.is_barter&&p.core.completed_day==1){
                 ABI_TRY(find_barter_offer(w,&r),"autonomous_barter_pending");
@@ -503,7 +576,7 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     r.sim_complete=true;
     r.sim_ns=diff(sim_started,now(CLOCK_MONOTONIC));r.sim_cpu_ns=diff(sim_cpu,now(CLOCK_PROCESS_CPUTIME_ID));
     finish_observations(w,&r);
-    if(!r.have_population||!r.have_execution||!r.have_ecology||!r.have_disease||!r.have_capacity||!r.have_cargo_jobs||!r.have_lifecycle||!r.have_settlement_autonomy||!r.have_inundation||!r.have_medical||!r.have_auto_barter||!r.have_ration){
+    if(!r.have_population||!r.have_execution||!r.have_ecology||!r.have_disease||!r.have_capacity||!r.have_cargo_jobs||!r.have_lifecycle||!r.have_settlement_autonomy||!r.have_inundation||!r.have_medical||!r.have_auto_barter||!r.have_ration||!r.have_shelter){
         seterr(&r,"summary",0);goto done;
     }
     if(r.exec.workers!=1||r.pop.pending_days||
@@ -521,20 +594,21 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
             seterr(&r,"population_reconciliation",0);goto done;
         }
     }
+    if(r.is_shelter){ABI_TRY(inspect_shelter(w,&r),"finite_shelter_claims");}
     if(r.is_ration){ABI_TRY(inspect_ration(w,&r),"communal_ration_conservation");}
     if(r.is_barter){ABI_TRY(inspect_barter(w,&r),"autonomous_barter_exchange");}
     if(r.is_medical){ABI_TRY(inspect_medical(w,&r),"medical_aid_observation");}
     if(count==1){
         ABI_TRY(inspect_coast(w,&r),"coastal_inundation_conservation");
-        if(r.inundation_count!=1){seterr(&r,"coastal_inundation_count",ORIGINAI_V15_INTERNAL);goto done;}
+        if(r.inundation_count!=1){seterr(&r,"coastal_inundation_count",ORIGINAI_V16_INTERNAL);goto done;}
     }
     if(stopped(o)){setcancel(&r,"before_hash");goto done;}
-    ABI_TRY(originai_v15_hash(w,h),"state_hash");
+    ABI_TRY(originai_v16_hash(w,h),"state_hash");
     if(!valid_hash(h)){seterr(&r,"invalid_hash",0);goto done;}
     memcpy(r.hash,h,64);r.hash[64]='\0';r.have_hash=true;
     if(stopped(o)){setcancel(&r,"before_save");goto done;}
     t=now(CLOCK_MONOTONIC);
-    ABI_TRY(originai_v15_save(w,ORIGINAI_V15_COMPACT,NULL,0,&r.save_bytes),"save_size");
+    ABI_TRY(originai_v16_save(w,ORIGINAI_V16_COMPACT,NULL,0,&r.save_bytes),"save_size");
     r.save_query_ns=diff(t,now(CLOCK_MONOTONIC));r.save_query_done=true;
     if(!r.save_bytes||r.save_bytes>MAX_SAVE){seterr(&r,"save_capacity",0);goto done;}
     if(stopped(o)){setcancel(&r,"before_save_write");goto done;}
@@ -542,10 +616,10 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
     if(!save){seterr(&r,"save_allocation",0);goto done;}
     t=now(CLOCK_MONOTONIC);
     uint32_t expected_size=r.save_bytes;
-    ABI_TRY(originai_v15_save(w,ORIGINAI_V15_COMPACT,save,expected_size,&r.save_bytes),"save_write");
+    ABI_TRY(originai_v16_save(w,ORIGINAI_V16_COMPACT,save,expected_size,&r.save_bytes),"save_write");
     if(r.save_bytes!=expected_size||
        !payload_metrics(save,r.save_bytes,DICTIONARY_FORMAT,&r.raw_payload_bytes,&r.compressed_payload_bytes)){
-        seterr(&r,"invalid_save_metrics",ORIGINAI_V15_BAD_SAVE);goto done;
+        seterr(&r,"invalid_save_metrics",ORIGINAI_V16_BAD_SAVE);goto done;
     }
     r.payload_metrics=true;
     r.save_write_ns=diff(t,now(CLOCK_MONOTONIC));r.save_write_done=true;
@@ -554,86 +628,95 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
        simulation memory on a constrained device. Keep only its checked hash. */
     t=now(CLOCK_MONOTONIC);
     {
-        uint32_t code=originai_v15_close(w);
+        uint32_t code=originai_v16_close(w);
         w=NULL; /* exclusive handle may never be closed twice */
-        if(code!=ORIGINAI_V15_OK){seterr(&r,"close_before_load",code);goto done;}
+        if(code!=ORIGINAI_V16_OK){seterr(&r,"close_before_load",code);goto done;}
     }
     r.close_before_load_ns=diff(t,now(CLOCK_MONOTONIC));
     t=now(CLOCK_MONOTONIC);
-    ABI_TRY(originai_v15_load(save,r.save_bytes,&copy),"load");
+    ABI_TRY(originai_v16_load(save,r.save_bytes,&copy),"load");
     r.load_ns=diff(t,now(CLOCK_MONOTONIC));r.load_done=true;
     if(stopped(o)){setcancel(&r,"before_reload_hash");goto done;}
-    ABI_TRY(originai_v15_hash(copy,restored),"reload_hash");
+    ABI_TRY(originai_v16_hash(copy,restored),"reload_hash");
     if(!valid_hash(restored)||memcmp(h,restored,64)!=0){seterr(&r,"save_load_hash_mismatch",0);goto done;}
     {
-        OriginAISettlementLifecycleCountsV15 reloaded={0};
+        OriginAISettlementLifecycleCountsV16 reloaded={0};
         uint32_t enabled=0;
-        ABI_TRY(originai_v15_settlement_lifecycle_counts(copy,&reloaded),"reload_lifecycle");
-        ABI_TRY(originai_v15_settlement_autonomy(copy,&enabled),"reload_autonomy");
+        ABI_TRY(originai_v16_settlement_lifecycle_counts(copy,&reloaded),"reload_lifecycle");
+        ABI_TRY(originai_v16_settlement_autonomy(copy,&enabled),"reload_autonomy");
         if(reloaded.occupied!=r.lifecycle.occupied||reloaded.vacant!=r.lifecycle.vacant||
            reloaded.abandoned!=r.lifecycle.abandoned||enabled!=r.settlement_autonomy){
-            seterr(&r,"reload_lifecycle_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;
+            seterr(&r,"reload_lifecycle_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;
         }
         r.lifecycle_reload_equal=true;
         uint32_t n=0;
-        ABI_TRY(originai_v15_inundation_record_count(copy,&n),"reload_inundation_count");
-        if(n!=r.inundation_count){seterr(&r,"reload_inundation_count_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;}
+        ABI_TRY(originai_v16_inundation_record_count(copy,&n),"reload_inundation_count");
+        if(n!=r.inundation_count){seterr(&r,"reload_inundation_count_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
         if(count==1){
-            OriginAIInundationV15 actual={0};
-            ABI_TRY(originai_v15_inundation_record(copy,r.coast_site,&actual),"reload_coastal_record");
-            if(!same_inundation(&r.coast_record,&actual)){seterr(&r,"reload_coastal_record_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;}
+            OriginAIInundationV16 actual={0};
+            ABI_TRY(originai_v16_inundation_record(copy,r.coast_site,&actual),"reload_coastal_record");
+            if(!same_inundation(&r.coast_record,&actual)){seterr(&r,"reload_coastal_record_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
         }
         r.inundation_reload_equal=true;
-        OriginAIMedicalAidSummaryV15 medical_restored={0};
-        ABI_TRY(originai_v15_medical_aid_summary(copy,&medical_restored),"reload_medical_summary");
-        if(!same_aid_summary(&r.medical,&medical_restored)){seterr(&r,"reload_medical_summary_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;}
+        OriginAIMedicalAidSummaryV16 medical_restored={0};
+        ABI_TRY(originai_v16_medical_aid_summary(copy,&medical_restored),"reload_medical_summary");
+        if(!same_aid_summary(&r.medical,&medical_restored)){seterr(&r,"reload_medical_summary_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
         if(r.is_medical){
-            OriginAIMedicalAidEventV15 event_restored={0};
-            OriginAIMedicalDonorV15 donor_restored={0};
-            OriginAIMedicalVitalsV15 patient_restored={0};
-            ABI_TRY(originai_v15_medical_aid_event(copy,r.aid_event.id,&event_restored),"reload_medical_event");
-            ABI_TRY(originai_v15_medical_donor(copy,r.aid_event.donor,&donor_restored),"reload_medical_donor");
-            ABI_TRY(originai_v15_medical_vitals(copy,r.aid_event.patient,&patient_restored),"reload_medical_patient");
+            OriginAIMedicalAidEventV16 event_restored={0};
+            OriginAIMedicalDonorV16 donor_restored={0};
+            OriginAIMedicalVitalsV16 patient_restored={0};
+            ABI_TRY(originai_v16_medical_aid_event(copy,r.aid_event.id,&event_restored),"reload_medical_event");
+            ABI_TRY(originai_v16_medical_donor(copy,r.aid_event.donor,&donor_restored),"reload_medical_donor");
+            ABI_TRY(originai_v16_medical_vitals(copy,r.aid_event.patient,&patient_restored),"reload_medical_patient");
             if(!same_aid_event(&r.aid_event,&event_restored)||
                donor_restored.actor!=r.aid_donor.actor||donor_restored.donated!=r.aid_donor.donated||donor_restored.present!=r.aid_donor.present||donor_restored.last_day!=r.aid_donor.last_day||
                patient_restored.actor!=r.aid_patient.actor||patient_restored.day!=r.aid_patient.day||patient_restored.health!=r.aid_patient.health||
                patient_restored.injury!=r.aid_patient.injury||patient_restored.illness!=r.aid_patient.illness||
                patient_restored.injury_recovered!=r.aid_patient.injury_recovered||patient_restored.illness_recovered!=r.aid_patient.illness_recovered||
                patient_restored.medicine_used!=r.aid_patient.medicine_used){
-                seterr(&r,"reload_medical_event_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;
+                seterr(&r,"reload_medical_event_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;
             }
         }
         r.medical_reload_equal=true;
-        OriginAIAutoBarterSummaryV15 barter_restored={0};
-        ABI_TRY(originai_v15_auto_barter_summary(copy,&barter_restored),"reload_barter_summary");
-        if(!same_barter_summary(&r.auto_barter,&barter_restored)){seterr(&r,"reload_barter_summary_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;}
+        OriginAIAutoBarterSummaryV16 barter_restored={0};
+        ABI_TRY(originai_v16_auto_barter_summary(copy,&barter_restored),"reload_barter_summary");
+        if(!same_barter_summary(&r.auto_barter,&barter_restored)){seterr(&r,"reload_barter_summary_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
         if(r.is_barter){
-            OriginAIBarterV15 offer_restored={0};
-            OriginAIAutoBarterProvenanceV15 meta_restored={0};
-            OriginAIAutoBarterMakerV15 maker_restored={0};
-            ABI_TRY(originai_v15_barter(copy,r.barter_offer_id,&offer_restored),"reload_barter_offer");
-            ABI_TRY(originai_v15_auto_barter_provenance(copy,r.barter_offer_id,&meta_restored),"reload_barter_provenance");
-            ABI_TRY(originai_v15_auto_barter_maker(copy,6,&maker_restored),"reload_barter_maker");
+            OriginAIBarterV16 offer_restored={0};
+            OriginAIAutoBarterProvenanceV16 meta_restored={0};
+            OriginAIAutoBarterMakerV16 maker_restored={0};
+            ABI_TRY(originai_v16_barter(copy,r.barter_offer_id,&offer_restored),"reload_barter_offer");
+            ABI_TRY(originai_v16_auto_barter_provenance(copy,r.barter_offer_id,&meta_restored),"reload_barter_provenance");
+            ABI_TRY(originai_v16_auto_barter_maker(copy,6,&maker_restored),"reload_barter_maker");
             if(!same_barter_offer(&r.barter_offer,&offer_restored)||meta_restored.offer!=r.barter_provenance.offer||
                meta_restored.autonomous!=r.barter_provenance.autonomous||meta_restored.posted_day!=r.barter_provenance.posted_day||
                meta_restored.x!=r.barter_provenance.x||meta_restored.y!=r.barter_provenance.y||
                maker_restored.maker!=r.barter_maker.maker||maker_restored.present!=r.barter_maker.present||
-               maker_restored.last_offer_day!=r.barter_maker.last_offer_day){seterr(&r,"reload_barter_offer_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;}
+               maker_restored.last_offer_day!=r.barter_maker.last_offer_day){seterr(&r,"reload_barter_offer_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
         }
         r.barter_reload_equal=true;
-        OriginAIRationSummaryV15 ration_restored={0};
-        ABI_TRY(originai_v15_ration_summary(copy,&ration_restored),"reload_ration_summary");
-        if(!same_ration_summary(&r.ration,&ration_restored)){seterr(&r,"reload_ration_summary_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;}
+        OriginAIRationSummaryV16 ration_restored={0};
+        ABI_TRY(originai_v16_ration_summary(copy,&ration_restored),"reload_ration_summary");
+        if(!same_ration_summary(&r.ration,&ration_restored)){seterr(&r,"reload_ration_summary_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
         if(r.is_ration){
-            OriginAIRationEventV15 event_restored={0};
-            OriginAIRationSettlementV15 record_restored={0};
-            ABI_TRY(originai_v15_ration_event(copy,r.ration_event.id,&event_restored),"reload_ration_event");
-            ABI_TRY(originai_v15_ration_settlement(copy,r.ration_site,&record_restored),"reload_ration_settlement");
+            OriginAIRationEventV16 event_restored={0};
+            OriginAIRationSettlementV16 record_restored={0};
+            ABI_TRY(originai_v16_ration_event(copy,r.ration_event.id,&event_restored),"reload_ration_event");
+            ABI_TRY(originai_v16_ration_settlement(copy,r.ration_site,&record_restored),"reload_ration_settlement");
             if(!same_ration_event(&r.ration_event,&event_restored)||!same_ration_record(&r.ration_record,&record_restored)){
-                seterr(&r,"reload_ration_event_mismatch",ORIGINAI_V15_BAD_SAVE);goto done;
+                seterr(&r,"reload_ration_event_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;
             }
         }
         r.ration_reload_equal=true;
+        OriginAIShelterSummaryV16 shelter_restored={0};
+        ABI_TRY(originai_v16_shelter_summary(copy,&shelter_restored),"reload_shelter_summary");
+        if(!same_shelter_summary(&r.shelter,&shelter_restored)){seterr(&r,"reload_shelter_summary_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
+        if(r.is_shelter){
+            OriginAIShelterSiteV16 site_restored={0};
+            ABI_TRY(originai_v16_shelter_site(copy,r.shelter_site,&site_restored),"reload_shelter_site");
+            if(!same_shelter_record(&r.shelter_record,&site_restored)){seterr(&r,"reload_shelter_site_mismatch",ORIGINAI_V16_BAD_SAVE);goto done;}
+        }
+        r.shelter_reload_equal=true;
     }
     r.hash_verified=true;r.status=r.pop.completed_day==days?"passed":"game_over";r.stage="finished";
  done:
@@ -643,8 +726,8 @@ static Result run(uint32_t count,uint32_t days,uint32_t budget,uint64_t seed,uin
            but it never claims that the state is a completed benchmark. */
         finish_observations(w,&r);
     }
-    if(copy){uint32_t e=originai_v15_close(copy);if(e&&r.hash_verified)seterr(&r,"close_reloaded",e);}
-    if(w){uint32_t e=originai_v15_close(w);if(e&&!strcmp(r.status,"passed"))seterr(&r,"close_world",e);}
+    if(copy){uint32_t e=originai_v16_close(copy);if(e&&r.hash_verified)seterr(&r,"close_reloaded",e);}
+    if(w){uint32_t e=originai_v16_close(w);if(e&&!strcmp(r.status,"passed"))seterr(&r,"close_world",e);}
     free(save);
     if(times&&r.samples){
         qsort(times,(size_t)r.samples,sizeof(*times),cmp_ns);
@@ -670,7 +753,7 @@ static void render(Result r,char out[REPORT_SIZE]) {
     char vals[30][32], hash[68];
     if(r.have_hash)snprintf(hash,sizeof(hash),"\"%s\"",r.hash);
     else strcpy(hash,"null");
-    char population[512],execution[256],disease[160],capacity[256],lifecycle[256],coastal[768],medical[256],aid[768],barter_summary[384],barter_offer[640],ration_summary[384],ration_event[768];
+    char population[512],execution[256],disease[160],capacity[256],lifecycle[256],coastal[768],medical[256],aid[768],barter_summary[384],barter_offer[640],ration_summary[384],ration_event[768],shelter_summary[256],shelter_site[768];
     if(r.have_population)snprintf(population,sizeof(population),
         "{\"records\":%u,\"living_entities\":%u,\"living_humans\":%u,\"completed_day\":%u,\"pending_days\":%u,\"game_over\":%s,\"tiers\":[%u,%u,%u,%u,%u]}",
         r.pop.total_records,r.pop.living_entities,r.pop.living_humans,r.pop.completed_day,r.pop.pending_days,r.pop.game_over?"true":"false",
@@ -729,6 +812,18 @@ static void render(Result r,char out[REPORT_SIZE]) {
         r.ration_unreserved_before,r.ration_remaining,r.ration_service.reserved,r.ration_service.spent_total,r.ration_potable_before,
         r.ration_potable_after,r.ration_used,r.setup_days,r.setup_work,r.setup_calls,r.setup_actor_steps);
     else strcpy(ration_event,"null");
+    if(r.have_shelter)snprintf(shelter_summary,sizeof(shelter_summary),
+        "{\"enabled\":%u,\"sites\":%u,\"total_protected_days\":%"PRIu64"}",
+        r.shelter.enabled,r.shelter.sites,r.shelter.total_protected_days);
+    else strcpy(shelter_summary,"null");
+    if(r.have_shelter_record)snprintf(shelter_site,sizeof(shelter_site),
+        "{\"site\":%"PRIu64",\"built\":true,\"accepted_invites\":%u,\"spawn_attempts\":%u,\"baseline_people\":4,\"claims\":%u,\"last_day\":%u,\"availability_day\":%u,\"capacity\":%u,\"used_today\":%u,\"remaining\":%u,\"total_protected_days\":%"PRIu64",\"actors\":[%"PRIu64",%"PRIu64",%"PRIu64",%"PRIu64"],\"capacity_at_claim\":[%u,%u,%u,%u],\"unique_claims_within_capacity\":true,\"setup_days\":%u,\"setup_calls\":%"PRIu64",\"setup_work\":%"PRIu64",\"setup_actor_steps\":%"PRIu64",\"observed_days\":3}",
+        r.shelter_site,r.shelter_joined,r.shelter_spawn_attempts,r.shelter_record.claims,r.shelter_record.last_day,r.shelter_record.availability_day,
+        r.shelter_record.capacity,r.shelter_record.used_today,r.shelter_record.remaining,r.shelter_record.total_protected_days,
+        r.shelter_record.actors[0],r.shelter_record.actors[1],r.shelter_record.actors[2],r.shelter_record.actors[3],
+        r.shelter_record.capacity_at_claim[0],r.shelter_record.capacity_at_claim[1],r.shelter_record.capacity_at_claim[2],r.shelter_record.capacity_at_claim[3],
+        r.setup_days,r.setup_calls,r.setup_work,r.setup_actor_steps);
+    else strcpy(shelter_site,"null");
     int n=snprintf(out,REPORT_SIZE,
         "{\"schema\":\"originai.android.benchmark.v1\",\"abi_version\":%u,\"abi\":\"%s\",\"status\":\"%s\",\"stage\":\"%s\",\"api_status\":%u,"
         "\"scenario\":\"%s\",\"population_initial\":%u,\"requested_days\":%u,\"work_budget\":%u,\"workers_requested\":%u,\"seed\":%"PRIu64","
@@ -738,11 +833,11 @@ static void render(Result r,char out[REPORT_SIZE]) {
         "\"work_units\":%"PRIu64",\"actor_steps\":%"PRIu64",\"aggregate_work\":%"PRIu64",\"births\":%"PRIu64","
         "\"peak_rss_before_kib\":%s,\"peak_rss_kib\":%s,\"rss_scope\":\"process_lifetime_high_water\",\"cpu_scope\":\"process_all_threads\","
         "\"save_bytes\":%s,\"save_size_query_ns\":%s,\"save_write_ns\":%s,\"save_total_ns\":%s,\"close_before_load_ns\":%s,\"load_ns\":%s,"
-        "\"persistence_format\":\"%s\",\"persistence_format_version\":%u,\"raw_payload_kind\":\"%s\",\"raw_payload_bytes\":%s,\"compressed_payload_bytes\":%s,\"dictionary_wire_raw_bytes\":%s,\"canonical_json_raw_bytes\":null,\"settlement_autonomy_requested\":%u,\"settlement_autonomy_enabled\":%s,\"settlement_lifecycle\":%s,\"lifecycle_save_load_equal\":%s,\"inundation_record_count\":%s,\"inundation_save_load_equal\":%s,\"coastal_inundation\":%s,\"medical_aid\":%s,\"medical_aid_save_load_equal\":%s,\"medical_aid_event\":%s,\"auto_barter\":%s,\"auto_barter_save_load_equal\":%s,\"autonomous_barter_offer\":%s,\"ration\":%s,\"ration_save_load_equal\":%s,\"communal_ration_event\":%s,"
+        "\"persistence_format\":\"%s\",\"persistence_format_version\":%u,\"raw_payload_kind\":\"%s\",\"raw_payload_bytes\":%s,\"compressed_payload_bytes\":%s,\"dictionary_wire_raw_bytes\":%s,\"canonical_json_raw_bytes\":null,\"settlement_autonomy_requested\":%u,\"settlement_autonomy_enabled\":%s,\"settlement_lifecycle\":%s,\"lifecycle_save_load_equal\":%s,\"inundation_record_count\":%s,\"inundation_save_load_equal\":%s,\"coastal_inundation\":%s,\"medical_aid\":%s,\"medical_aid_save_load_equal\":%s,\"medical_aid_event\":%s,\"auto_barter\":%s,\"auto_barter_save_load_equal\":%s,\"autonomous_barter_offer\":%s,\"ration\":%s,\"ration_save_load_equal\":%s,\"communal_ration_event\":%s,\"finite_shelter\":%s,\"finite_shelter_save_load_equal\":%s,\"finite_shelter_site\":%s,"
         "\"state_hash\":%s,\"save_load_hash_equal\":%s,\"population\":%s,\"execution\":%s,\"ecology_cells\":%s,\"fictional_disease_stages\":%s,"
         "\"requested_record_limit\":%u,\"record_capacity\":%s,\"cargo_job_records\":%s,\"total_ns\":%"PRIu64",\"total_cpu_ns\":%"PRIu64",\"engine_only_not_rendering\":true}",
-        r.version,TEST_ABI,r.status,r.stage,r.api_status,r.is_ration?"synthetic_communal_ration":r.is_barter?"synthetic_autonomous_barter":r.is_medical?"synthetic_medical_aid":r.population==5?"canonical_five":r.population==1?"synthetic_coastal_inundation":"synthetic_shared_region",
-        r.population,r.days,r.budget,r.workers,r.seed,(r.is_medical||r.is_barter||r.is_ration)?"null":"{\"detailed\":32,\"local\":64,\"settlement\":320,\"regional\":720}",
+        r.version,TEST_ABI,r.status,r.stage,r.api_status,r.is_shelter?"synthetic_finite_shelter":r.is_ration?"synthetic_communal_ration":r.is_barter?"synthetic_autonomous_barter":r.is_medical?"synthetic_medical_aid":r.population==5?"canonical_five":r.population==1?"synthetic_coastal_inundation":"synthetic_shared_region",
+        r.population,r.days,r.budget,r.workers,r.seed,(r.is_medical||r.is_barter||r.is_ration||r.is_shelter)?"null":"{\"detailed\":32,\"local\":64,\"settlement\":320,\"regional\":720}",
         optional_u64(vals[0],r.initialized,r.init_ns),optional_u64(vals[1],r.initialized,r.init_cpu_ns),
         optional_u64(vals[2],r.sim_started,r.sim_ns),optional_u64(vals[3],r.sim_started,r.sim_cpu_ns),r.sim_complete?"true":"false",
         r.calls,r.samples,r.calls>r.samples?"true":"false",
@@ -751,7 +846,7 @@ static void render(Result r,char out[REPORT_SIZE]) {
         optional_long(vals[8],r.have_rss_before,r.rss_before),optional_long(vals[9],r.have_rss_after,r.rss_after),
         optional_u64(vals[10],r.save_query_done,r.save_bytes),optional_u64(vals[11],r.save_query_done,r.save_query_ns),optional_u64(vals[12],r.save_write_done,r.save_write_ns),
         optional_u64(vals[13],r.save_query_done&&r.save_write_done,r.save_query_ns+r.save_write_ns),optional_u64(vals[14],r.load_done,r.close_before_load_ns),optional_u64(vals[15],r.load_done,r.load_ns),
-        "OAI16D",r.persistence_format,"dictionary_json",
+        "OAI17D",r.persistence_format,"dictionary_json",
         optional_u64(vals[21],r.payload_metrics,r.raw_payload_bytes),optional_u64(vals[22],r.payload_metrics,r.compressed_payload_bytes),
         optional_u64(vals[23],r.payload_metrics,r.raw_payload_bytes),
         r.settlement_autonomy_requested,optional_u64(vals[24],r.have_settlement_autonomy,r.settlement_autonomy),lifecycle,
@@ -761,6 +856,7 @@ static void render(Result r,char out[REPORT_SIZE]) {
         medical,r.medical_reload_equal?"true":r.load_done?"false":"null",aid,
         barter_summary,r.barter_reload_equal?"true":r.load_done?"false":"null",barter_offer,
         ration_summary,r.ration_reload_equal?"true":r.load_done?"false":"null",ration_event,
+        shelter_summary,r.shelter_reload_equal?"true":r.load_done?"false":"null",shelter_site,
         hash,r.hash_verified?"true":r.load_done?"false":"null",population,execution,optional_u64(vals[16],r.have_ecology,r.ecology_cells),disease,r.requested_record_limit,capacity,optional_u64(vals[17],r.have_cargo_jobs,r.cargo_jobs),r.total_ns,r.total_cpu_ns);
     if(n<0||(size_t)n>=REPORT_SIZE)strcpy(out,"{\"schema\":\"originai.android.benchmark.v1\",\"status\":\"error\",\"stage\":\"report_overflow\"}");
 }

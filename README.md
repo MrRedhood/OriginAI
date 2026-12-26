@@ -112,3 +112,6 @@ Explicit spatial14/ABI14 adds optional independent initiation of the existing re
 
 ## v0.18 development candidate — voluntary communal subsistence
 Explicit spatial15/ABI15 adds optional adult local distribution of already owned, unreserved communal food/water. Personal supplies and existing care take priority; no confiscation, remote access, forced labor or free resources. Actual issuance/consumption reconciles with existing ledgers and reserved sanitation units. Fictional water categories are not real safety guidance. See [communal rations](docs/communal-rations.md).
+
+## v0.19 development candidate — finite health shelter allocation
+Explicit spatial16 domain/ABI16 adds optional actual daily protection limited by the durability of a real built local communal shelter, off by default. Independent onsite health request and finite capacity, not permanent housing ownership, teleportation, or guaranteed access. Old family/pregnancy behavior remains unchanged. See [finite shelter](docs/finite-shelter.md).

@@ -125,3 +125,6 @@ Exclusive include/originai_v14.h handle, OAI15D compact and independent checkpoi
 
 ## ABI15/spatial15 (package v0.18)
 Exclusive include/originai_v15.h handle, OAI16D compact format and independent OAI16CK generations. Earlier ABI1–14 preserved. Explicit policy toggle off by default and completed/no-queued boundary. Copied ration summary/site/event queries preserve exact actual ownership/consumption distinction and bounded newest256 window. Source migration preserves earlier stocks and historical state without inventing assistance events. Modern CLI supports explicit spatial15 and create-only --rationing 0|1; optional --auto-barter retained for spatial14 and later.
+
+## ABI16/spatial16 (v0.19 candidate)
+Exclusive include/originai_v16.h, OAI17D compact and independently versioned checkpoints. Explicit completed-boundary upgrade; policy off by default. Copies summary, actual availability and daily claim records without mutable pointers or forcing a person's choice. Modern CLI explicit spatial16 and create-only --finite-shelter 0|1; earlier optional policies remain available in supported later domains.

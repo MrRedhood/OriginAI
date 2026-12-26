@@ -63,11 +63,13 @@ mod migration_v12;
 mod migration_v13;
 mod migration_v14;
 mod migration_v15;
+mod migration_v16;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
 pub use migration_v14::{migrate_to_v14, MigrationReceiptV14, MigrationV14Error};
 pub use migration_v15::{migrate_to_v15, MigrationReceiptV15, MigrationV15Error};
+pub use migration_v16::{migrate_to_v16, MigrationReceiptV16, MigrationV16Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -101,7 +103,7 @@ pub use compact_v4::{
 };
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
-    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15,
+    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15, COMPACT_MAGIC_V16,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -116,8 +118,12 @@ pub use cognition_v4::{
 };
 mod auto_barter_v14;
 mod rations_v15;
+mod shelter_v16;
 pub use rations_v15::{
     RationEventV15, RationKindV15, RationSettlementV15, RationSummaryV15, RationsV15,
+};
+pub use shelter_v16::{
+    ShelterAvailabilityV16, ShelterClaimV16, ShelterSummaryV16, ShelterUseV16, ShelterV16,
 };
 mod health;
 mod medical_aid_v13;
@@ -585,6 +591,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rations_v15: Option<RationsV15>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    shelter_v16: Option<ShelterV16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -729,6 +737,7 @@ impl WorldV3 {
             medical_aid_v13: None,
             auto_barter_v14: None,
             rations_v15: None,
+            shelter_v16: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1192,7 +1201,8 @@ impl WorldV3 {
             local_weather.cold_exposure = local_weather.cold_exposure.saturating_sub(8);
         }
         let water_risk = self.water_risk_v6(id, day, fresh_raw_water);
-        let sheltered = self.sheltered(id);
+        let (sheltered, prepared_shelter) =
+            self.prepare_health_shelter_v16(id, day, local_weather)?;
         let birthday = self.birthday_v5(id, day);
         let inundation = self.inundation_level_v12(old_position, day);
         let inundation_active = self.inundation_v12.is_some();
@@ -1358,6 +1368,9 @@ impl WorldV3 {
         };
         e.last_update = day;
         let new_position = e.position;
+        if let Some(claim) = prepared_shelter {
+            self.commit_health_shelter_v16(claim);
+        }
         self.disease_treatment_v9(id, day, treated);
         if self.senescence_v5(id, day) {
             self.entities.get_mut(&id).unwrap().health = 0;
@@ -1732,6 +1745,7 @@ impl WorldV3 {
             && self.validate_medical_aid_v13(latest)
             && self.validate_auto_barter_v14(latest)
             && self.validate_rations_v15(latest)
+            && self.validate_shelter_v16(latest)
             && self
                 .transport_v8
                 .as_ref()

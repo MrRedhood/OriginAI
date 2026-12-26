@@ -26,6 +26,7 @@ enum CheckpointCodec {
     Spatial13Dictionary14,
     Spatial14Dictionary15,
     Spatial15Dictionary16,
+    Spatial16Dictionary17,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -81,6 +82,12 @@ const FORMAT16_SPATIAL15: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Spatial15Dictionary16,
     magic: *b"OAI16CK\x01",
     slots: ["checkpoint-a.oai16d", "checkpoint-b.oai16d"],
+};
+const FORMAT17_SPATIAL16: CheckpointFormat = CheckpointFormat {
+    version: 16,
+    codec: CheckpointCodec::Spatial16Dictionary17,
+    magic: *b"OAI17CK\x01",
+    slots: ["checkpoint-a.oai17d", "checkpoint-b.oai17d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -264,6 +271,7 @@ fn read_slot(
         CheckpointCodec::Spatial13Dictionary14 => WorldV3::from_compact_v13(&bytes[HEADER..end]),
         CheckpointCodec::Spatial14Dictionary15 => WorldV3::from_compact_v14(&bytes[HEADER..end]),
         CheckpointCodec::Spatial15Dictionary16 => WorldV3::from_compact_v15(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial16Dictionary17 => WorldV3::from_compact_v16(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -394,6 +402,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Spatial13Dictionary14 => world.write_compact_v13(&mut sink),
             CheckpointCodec::Spatial14Dictionary15 => world.write_compact_v14(&mut sink),
             CheckpointCodec::Spatial15Dictionary16 => world.write_compact_v15(&mut sink),
+            CheckpointCodec::Spatial16Dictionary17 => world.write_compact_v16(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -530,6 +539,16 @@ impl WorldV3 {
     }
     pub fn load_checkpoint_v15(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT16_SPATIAL15)
+    }
+    pub fn inspect_checkpoint_v16(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT17_SPATIAL16)
+    }
+    pub fn save_checkpoint_v16(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT17_SPATIAL16, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v16(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT17_SPATIAL16)
     }
     fn load_checkpoint_for(
         dir: &Path,
@@ -1275,6 +1294,78 @@ mod spatial11_checkpoint_tests {
         assert_eq!(prior.ration_summary_v15().unwrap().issued, [0; 3]);
         assert_eq!(
             WorldV3::load_checkpoint_v14(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old.hash().unwrap()
+        );
+    }
+    // Insert inside last spatial11_checkpoint_tests module (existing Temp helper).
+    #[test]
+    fn finite_shelter_v16_checkpoint_recovers_prior_claim_history() {
+        let d = Temp::new();
+        let old = WorldV3::canonical_v15(7);
+        old.save_checkpoint_v15(&d.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v16(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        let mut w = WorldV3::synthetic_region_v16(7, 4).unwrap();
+        let c = w.establish_settlement(1, "Shelter").unwrap();
+        for id in 2..=4 {
+            let _ = w.invite_member(c, id).unwrap();
+        }
+        for (r, n) in [
+            (Resource::Wood, 10),
+            (Resource::Stone, 4),
+            (Resource::Fiber, 2),
+        ] {
+            w.gather(1, r, n).unwrap();
+            w.deposit(1, c, r, n).unwrap();
+        }
+        w.propose_structure(1, c, StructureKind::BasicShelter)
+            .unwrap();
+        for _ in 0..150 {
+            if w.settlement(c).unwrap().has_shelter() {
+                break;
+            }
+            w.advance(1, u32::MAX).unwrap();
+        }
+        assert!(w.settlement(c).unwrap().has_shelter());
+        let p = w.settlement(c).unwrap().position();
+        for _ in 0..8 {
+            let actor = w.spawn_synthetic(SpeciesId::Human, 25, p).unwrap();
+            if w.invite_member(c, actor).unwrap() {
+                w.entities.get_mut(&actor).unwrap().health = 75;
+            }
+        }
+        w.set_finite_shelter_v16(true).unwrap();
+        let h = w.hash().unwrap();
+        w.save_checkpoint_v16(&d.0).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        assert!(w.shelter_summary_v16().unwrap().total_protected_days > 0);
+        let s = w.save_checkpoint_v16(&d.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v16(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        std::fs::write(
+            d.0.join(FORMAT17_SPATIAL16.slots[s.slot as usize]),
+            b"damaged",
+        )
+        .unwrap();
+        let (prior, r) = WorldV3::load_checkpoint_v16(&d.0).unwrap();
+        assert!(r.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), h);
+        assert!(prior.settlement(c).unwrap().has_shelter());
+        assert_eq!(prior.shelter_summary_v16().unwrap().total_protected_days, 0);
+        assert_eq!(
+            WorldV3::load_checkpoint_v15(&d.0)
                 .unwrap()
                 .0
                 .hash()

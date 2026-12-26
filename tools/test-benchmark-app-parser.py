@@ -13,13 +13,13 @@ OLD='2'*32
 HASH='a'*64
 PID=1234
 INPUT={
-    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":15,"device":{"api":30},
+    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":16,"device":{"api":30},
     "run_id":NONCE,"status":"passed","save_load_hash_equal":True,"population_initial":1000,"scenario":"synthetic_shared_region",
     "requested_days":2,"population":{"records":1000,"completed_day":2,"pending_days":0,"tiers":[80,192,0,728,0],
     "living_entities":1000,"living_humans":1000},"fictional_disease_stages":[996,4,0,0],
     "requested_record_limit":0,"record_capacity":{"lifetime_limit":100000,"initial_limit":100000,"living_limit":100000,"opted_in":False,"records":1000,"living":1000},"cargo_job_records":0,
     "execution":{"workers":1},"simulation_finished":True,"work_units":4084,"actor_steps":2000,
-    "call_count":1,"save_bytes":343887,"persistence_format":"OAI16D","persistence_format_version":16,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"inundation_record_count":0,"inundation_save_load_equal":True,"coastal_inundation":None,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"medical_aid_save_load_equal":True,"medical_aid_event":None,"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"auto_barter_save_load_equal":True,"autonomous_barter_offer":None,"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"ration_save_load_equal":True,"communal_ration_event":None,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
+    "call_count":1,"save_bytes":343887,"persistence_format":"OAI17D","persistence_format_version":17,"raw_payload_kind":"dictionary_json","canonical_json_raw_bytes":None,"dictionary_wire_raw_bytes":600000,"raw_payload_bytes":600000,"compressed_payload_bytes":343831,"settlement_autonomy_requested":0,"settlement_autonomy_enabled":0,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"lifecycle_save_load_equal":True,"inundation_record_count":0,"inundation_save_load_equal":True,"coastal_inundation":None,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"medical_aid_save_load_equal":True,"medical_aid_event":None,"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"auto_barter_save_load_equal":True,"autonomous_barter_offer":None,"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"ration_save_load_equal":True,"communal_ration_event":None,"finite_shelter":{"enabled":0,"sites":0,"total_protected_days":0},"finite_shelter_save_load_equal":True,"finite_shelter_site":None,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
     "max_ns":10,"simulation_ns":12,"total_ns":100,"total_cpu_ns":80,"save_total_ns":60,"load_ns":20
 }
 
@@ -33,7 +33,7 @@ def marker(pid=PID,nonce=NONCE,abi='armeabi-v7a',time='00:00:01.002',kind='OK'):
 
 
 def verify(lines):
-    return mod.verify(lines,{"state_hash":HASH,"abi_version":15,"persistence_format":"OAI16D","persistence_format_version":16,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"population_initial":1000,"requested_days":2,"scenario":"synthetic_shared_region","inundation_record_count":0,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0}},'armeabi-v7a',30,PID,NONCE)
+    return mod.verify(lines,{"state_hash":HASH,"abi_version":16,"persistence_format":"OAI17D","persistence_format_version":17,"raw_payload_bytes":600000,"dictionary_wire_raw_bytes":600000,"compressed_payload_bytes":343831,"save_bytes":343887,"settlement_lifecycle":{"occupied":10,"vacant":0,"abandoned":0},"population_initial":1000,"requested_days":2,"scenario":"synthetic_shared_region","inundation_record_count":0,"medical_aid":{"total":0,"retained":0,"donors":0,"oldest_event":0,"newest_event":0},"auto_barter":{"enabled":0,"proposed":0,"distinct_makers":0,"pending":0,"accepted":0,"closed_without_exchange":0,"history_limit":10000},"ration":{"enabled":0,"issued":[0,0,0],"consumed":[0,0,0],"oldest_event":0,"newest_event":0,"settlements":0,"retained":0},"finite_shelter":{"enabled":0,"sites":0,"total_protected_days":0}},'armeabi-v7a',30,PID,NONCE)
 
 
 class TestParser(unittest.TestCase):
@@ -70,13 +70,13 @@ class TestParser(unittest.TestCase):
             verify([report(),marker(),marker(time='00:00:01.003')])
 
     def test_wrong_abi_version_rejected(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=14)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=15)),marker()])
 
     def test_wrong_capacity_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,requested_record_limit=110000)),marker()])
 
     def test_legacy_format_rejected_for_ci(self):
-        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI15D",persistence_format_version=15)),marker()])
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,persistence_format="OAI16D",persistence_format_version=16)),marker()])
 
     def test_conflicting_dictionary_metrics_rejected(self):
         with self.assertRaises(ValueError): verify([report(dict(INPUT,raw_payload_bytes=600001)),marker()])
@@ -146,6 +146,20 @@ class TestParser(unittest.TestCase):
             communal_ration_event=event)
         self.assertEqual(mod.verify([report(r),marker()],r,"armeabi-v7a",30,PID,NONCE),r)
         bad=dict(r,communal_ration_event=dict(event,sanitation_spent=0))
+        with self.assertRaises(ValueError): mod.verify([report(bad),marker()],bad,"armeabi-v7a",30,PID,NONCE)
+
+    def test_shelter_reload_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,finite_shelter_save_load_equal=False)),marker()])
+
+    def test_shelter_fixture_rejects_duplicate_claimants(self):
+        site={"site":1,"built":True,"accepted_invites":8,"spawn_attempts":9,"baseline_people":4,"claims":4,
+              "capacity":4,"used_today":0,"remaining":4,"total_protected_days":12,"actors":[2,4,5,7],"capacity_at_claim":[4,4,4,4],
+              "unique_claims_within_capacity":True,"setup_days":4,"setup_calls":4,"setup_work":68,"observed_days":3}
+        r=dict(INPUT,population_initial=13,scenario="synthetic_finite_shelter",requested_days=7,
+               population=dict(INPUT["population"],completed_day=7),
+               finite_shelter={"enabled":1,"sites":1,"total_protected_days":12},finite_shelter_site=site)
+        self.assertEqual(mod.verify([report(r),marker()],r,"armeabi-v7a",30,PID,NONCE),r)
+        bad=dict(r,finite_shelter_site=dict(site,actors=[2,2,5,7]))
         with self.assertRaises(ValueError): mod.verify([report(bad),marker()],bad,"armeabi-v7a",30,PID,NONCE)
 
     def test_fail_rejected(self):

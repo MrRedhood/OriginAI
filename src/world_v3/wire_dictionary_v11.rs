@@ -454,6 +454,8 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("AutoBarterV14", "last_maker") => 10_000,
         ("RationsV15", "settlements") => 10_000,
         ("RationsV15", "recent") => 256,
+        ("ShelterV16", "sites") => 10_000,
+        ("ShelterUseV16", "claims") => 4,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }

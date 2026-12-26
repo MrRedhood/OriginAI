@@ -41,6 +41,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v14.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v14
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v15.c -Ltarget/release -loriginai -o build/session_v15
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v15
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v16.c -Ltarget/release -loriginai -o build/session_v16
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v16
 python3 tools/test-benchmark-app-parser.py
 python3 tools/test-native-probe-log.py
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
@@ -91,3 +93,6 @@ cargo build --release --locked --example auto_barter_world
 python3 tools/auto_barter_bench.py
 cargo build --release --locked --example rations_world
 python3 tools/rations_bench.py
+
+cargo build --release --locked --example shelter_world_v16
+python3 tools/shelter_bench.py

@@ -2404,4 +2404,177 @@ mod tests {
             "actual fictional environmental exposure after communal raw intake"
         );
     }
+    fn shelter_camp_v16() -> (WorldV3, u64, Vec<u64>) {
+        let (mut base, c) = camp();
+        build_fixture(&mut base, c, StructureKind::BasicShelter);
+        let (mut w, _) = migrate_to_v16(&base.to_json().unwrap()).unwrap();
+        let pos = w.settlement(c).unwrap().position();
+        // Real construction and actual admission; tests seed adult health and
+        // fatigue to give each accepted resident a genuine reason to seek rest.
+        let mut actors = Vec::new();
+        for _ in 0..24 {
+            let actor = w.spawn_synthetic(SpeciesId::Human, 25, pos).unwrap();
+            if w.invite_member(c, actor).unwrap() {
+                w.entities.get_mut(&actor).unwrap().health = 75;
+                actors.push(actor);
+                if actors.len() == 8 {
+                    break;
+                }
+            }
+        }
+        assert_eq!(actors.len(), 8);
+        assert_eq!(w.shelter_capacity_v16(c), 4);
+        w.set_finite_shelter_v16(true).unwrap();
+        assert!(w.valid());
+        (w, c, actors)
+    }
+    #[test]
+    fn shelter_v16_finite_real_daily_health_use_and_replay() {
+        let (mut w, c, actors) = shelter_camp_v16();
+        let day = w.day + 1;
+        let mut unrestricted = w.clone();
+        unrestricted.set_finite_shelter_v16(false).unwrap();
+        let mut partial = w.clone();
+        w.advance(1, u32::MAX).unwrap();
+        unrestricted.advance(1, u32::MAX).unwrap();
+        let mut p = partial.advance(1, 1).unwrap();
+        while p.pending_days > 0 {
+            partial = WorldV3::from_compact_v16(&partial.to_compact_v16().unwrap()).unwrap();
+            p = partial.advance(0, 1).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), partial.hash().unwrap());
+        let r = w.shelter_use_v16(c).unwrap();
+        assert_eq!(r.last_day, day);
+        assert_eq!(r.claims.len(), 4);
+        assert_eq!(r.total_protected_days, 4);
+        assert_eq!(w.shelter_summary_v16().unwrap().total_protected_days, 4);
+        let claims: BTreeSet<_> = r.claims.iter().map(|x| x.actor).collect();
+        let mut actual_effect = false;
+        for actor in actors {
+            if claims.contains(&actor) {
+                continue;
+            }
+            let a = w.entities[&actor].medical.last_effects();
+            let b = unrestricted.entities[&actor].medical.last_effects();
+            assert_eq!(a.day, day);
+            assert_eq!(b.day, day);
+            // Compare actual health transition to unrestricted shelter,
+            // rather than counting a decorative occupancy row.
+            actual_effect |= a.exposure_damage > b.exposure_damage
+                || a.health_recovered < b.health_recovered
+                || a.injury_recovered < b.injury_recovered
+                || a.illness_recovered < b.illness_recovered;
+        }
+        assert!(
+            actual_effect,
+            "unprotected residents must really differ in health"
+        );
+        assert!(w.valid());
+        assert_eq!(w.shelter_availability_v16(c).unwrap().used_today, 0);
+        assert_eq!(w.shelter_availability_v16(c).unwrap().day, day + 1);
+        // No place is reserved for an actor who has not yet arrived.
+        assert_eq!(
+            w.shelter_availability_v16(c).unwrap().remaining,
+            w.shelter_capacity_v16(c)
+        );
+        let mut forged = w.clone();
+        let r = forged
+            .shelter_v16
+            .as_mut()
+            .unwrap()
+            .sites
+            .get_mut(&c)
+            .unwrap();
+        r.claims[1].actor = r.claims[0].actor;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = w.clone();
+        forged
+            .shelter_v16
+            .as_mut()
+            .unwrap()
+            .sites
+            .get_mut(&c)
+            .unwrap()
+            .claims[3]
+            .capacity_at_claim = 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        assert!(unrestricted.shelter_use_v16(c).is_none());
+    }
+    #[test]
+    fn shelter_v16_damage_reduces_capacity_and_departed_claim_is_historical() {
+        let (mut w, c, _) = shelter_camp_v16();
+        // Controlled actual building-condition fixture, not an invented building.
+        w.economy_v6
+            .as_mut()
+            .unwrap()
+            .conditions
+            .get_mut(&c)
+            .unwrap()
+            .shelter
+            .as_mut()
+            .unwrap()
+            .durability = 49;
+        assert_eq!(w.shelter_capacity_v16(c), 2);
+        w.advance(1, u32::MAX).unwrap();
+        let r = w.shelter_use_v16(c).unwrap().clone();
+        assert_eq!(r.claims.len(), 2);
+        let actor = r.claims[0].actor;
+        if w.entities[&actor].life == Life::Alive {
+            w.retire_synthetic(actor).unwrap();
+        }
+        assert!(!w.memberships.contains_key(&actor));
+        assert_eq!(w.shelter_use_v16(c).unwrap(), &r);
+        assert!(w.valid());
+        // Lowering durability below the existing usability threshold disables
+        // future protection. Previous health-use rows remain historical truth.
+        w.economy_v6
+            .as_mut()
+            .unwrap()
+            .conditions
+            .get_mut(&c)
+            .unwrap()
+            .shelter
+            .as_mut()
+            .unwrap()
+            .durability = 19;
+        assert_eq!(w.shelter_capacity_v16(c), 0);
+        assert!(!w.shelter_destination_v16(c, w.day + 1));
+        w.advance(1, u32::MAX).unwrap();
+        assert_eq!(w.shelter_use_v16(c).unwrap(), &r);
+        assert_eq!(w.shelter_availability_v16(c).unwrap().remaining, 0);
+        assert!(w.valid());
+        let restored = WorldV3::from_compact_v16(&w.to_compact_v16().unwrap()).unwrap();
+        assert_eq!(w.hash().unwrap(), restored.hash().unwrap());
+    }
+    #[test]
+    fn shelter_v16_policy_and_old_domain_preserved() {
+        let (mut old, c) = camp();
+        build_fixture(&mut old, c, StructureKind::BasicShelter);
+        let (old, _) = migrate_to_v15(&old.to_json().unwrap()).unwrap();
+        let raw = old.to_compact_v15().unwrap();
+        let hash = old.hash().unwrap();
+        let (mut upgraded, receipt) = migrate_to_v16(&raw).unwrap();
+        assert_eq!(receipt.source_hash, hash);
+        assert_eq!(receipt.source_version, 15);
+        assert_eq!(
+            upgraded.shelter_summary_v16().unwrap().total_protected_days,
+            0
+        );
+        assert!(!upgraded.shelter_summary_v16().unwrap().enabled);
+        assert_eq!(old.to_compact_v15().unwrap(), raw);
+        assert_eq!(
+            WorldV3::from_compact_v15(&raw).unwrap().hash().unwrap(),
+            hash
+        );
+        assert!(WorldV3::from_compact_v15(&upgraded.to_compact_v16().unwrap()).is_err());
+        assert_eq!(upgraded.shelter_capacity_v16(c), 4);
+        let day = upgraded.day + 1;
+        upgraded.advance(2, 1).unwrap();
+        assert_eq!(upgraded.set_finite_shelter_v16(true), Err(V3Error::Busy));
+        assert_eq!(
+            upgraded.shelter_summary_v16().unwrap().total_protected_days,
+            0
+        );
+        assert!(upgraded.day < day + 1);
+    }
 }

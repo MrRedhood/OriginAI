@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.rations_v15.is_some() {
+        if self.shelter_v16.is_some() {
+            16
+        } else if self.rations_v15.is_some() {
             15
         } else if self.auto_barter_v14.is_some() {
             14
@@ -448,9 +450,9 @@ impl WorldV3 {
             .memberships
             .get(&actor)
             .and_then(|id| self.settlements.get(id));
-        let shelter = home.is_some_and(|s| self.usable_shelter_v6(s.id()));
+        let shelter = home.is_some_and(|s| self.shelter_destination_v16(s.id(), day));
         let home_pos = home
-            .filter(|s| self.usable_shelter_v6(s.id()))
+            .filter(|s| self.shelter_destination_v16(s.id(), day))
             .map(Settlement::position);
         let project = home.is_some_and(|s| s.position() == pos && s.project().is_some())
             || self.has_processing_v6(actor)
