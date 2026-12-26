@@ -21,11 +21,52 @@ _Static_assert(offsetof(OriginAIEntityV3,id)==0,"v3 entity ID layout");
 _Static_assert(offsetof(OriginAIChunkV3,capacity)==16,"v3 chunk layout");
 _Static_assert(sizeof(OriginAIProgressV3)==28,"v3 progress layout");
 
+/* Add above originai_v3_probe in tests/session_v3.c; call CHECK(travel_probe()==0)
+ * immediately after clock_gettime in existing probe. Separate world avoids
+ * disturbing existing C probe checksum or benchmark. */
+_Static_assert(sizeof(OriginAITravelDecisionV3)==20,"v3 travel decision layout");
+static int travel_probe(void) {
+    OriginAIWorldV3 *w=NULL,*copy=NULL;
+    OriginAITravelDecisionV3 d,again;
+    OriginAIEntityV3 e;
+    OriginAIProgressV3 p;
+    uint8_t h[64],h2[64];
+    uint32_t len=0;
+    CHECK(originai_v3_create(7,ORIGINAI_V3_CANONICAL,5,&w)==0);
+    CHECK(originai_v3_travel_decision(w,1,&d)==0 && !d.present && !d.reply && !d.day && !d.x && !d.y);
+    CHECK(originai_v3_hash(w,h)==0);
+    CHECK(originai_v3_offer_destination(w,1,1,0,NULL)==ORIGINAI_V3_INVALID);
+    CHECK(originai_v3_hash(w,h2)==0 && !memcmp(h,h2,64));
+    CHECK(originai_v3_offer_destination(w,1,1,0,&d)==0 && d.present && d.reply==ORIGINAI_V3_TRAVEL_ACCEPTED);
+    CHECK(d.day==0 && d.x==1 && d.y==0);
+    CHECK(originai_v3_entity(w,1,&e)==0 && e.has_destination && e.destination_x==1 && e.destination_y==0);
+    /* A far in-bounds target beyond the routing budget must be refused
+       (weather, preference, or no route), leaving the previously approved route. */
+    CHECK(originai_v3_offer_destination(w,1,3000,0,&d)==0 && d.present && d.reply>=2 && d.reply<=6);
+    CHECK(originai_v3_offer_destination(w,1,3000,0,&again)==0 && again.reply==d.reply);
+    CHECK(originai_v3_entity(w,1,&e)==0 && e.has_destination && e.destination_x==1 && e.destination_y==0);
+    CHECK(originai_v3_save(w,NULL,0,&len)==0 && len);
+    uint8_t *bytes=malloc(len); CHECK(bytes);
+    CHECK(originai_v3_save(w,bytes,len,&len)==0 && originai_v3_load(bytes,len,&copy)==0);
+    free(bytes);
+    CHECK(originai_v3_travel_decision(copy,1,&again)==0 && again.present==d.present && again.day==d.day && again.x==d.x && again.y==d.y && again.reply==d.reply);
+    CHECK(originai_v3_hash(w,h)==0 && originai_v3_hash(copy,h2)==0 && !memcmp(h,h2,64));
+    CHECK(originai_v3_advance(w,1,1,&p)==0 && p.in_progress_day==1);
+    CHECK(originai_v3_hash(w,h)==0);
+    again.reply=999;
+    CHECK(originai_v3_offer_destination(w,2,1,0,&again)==ORIGINAI_V3_BUSY && again.reply==999);
+    CHECK(originai_v3_hash(w,h2)==0 && !memcmp(h,h2,64));
+    CHECK(originai_v3_close(copy)==0 && originai_v3_close(w)==0);
+    return 0;
+}
+
+
 /* Linux and Android call exactly the same native probe. */
 int originai_v3_probe(void) {
     struct timespec begin,end;
     struct rusage usage;
     CHECK(clock_gettime(CLOCK_MONOTONIC,&begin)==0);
+    CHECK(travel_probe()==0);
     CHECK(originai_v3_version()==3);
     OriginAIWorldV3 *world=NULL,*loaded=NULL,*whole=NULL,*synthetic=NULL;
     OriginAIPopulationV3 pop;

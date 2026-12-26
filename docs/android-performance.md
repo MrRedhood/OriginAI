@@ -58,10 +58,10 @@ Do not mistake the Android v3 C probe (small workloads) for a 10,000-NPC Android
 
 | Starting humans | Living | S0 / S1 | Wall seconds | Peak process KiB incl. save/load | Cached / modified chunks | Save bytes |
 |---:|---:|---:|---:|---:|---:|---:|
-| 5 | 5 | 5 / 0 | 0.000047 | 1616 | 1 / 1 | 10715 |
-| 100 | 100 | 100 / 0 | 0.001602 | 2084 | 4 / 4 | 205940 |
-| 1000 | 1000 | 272 / 728 | 0.051852 | 5716 | 32 / 32 | 2068976 |
-| 10000 | 9710 | 272 / 9438 | 0.398711 | 43064 | 128 / 317 | 20996276 |
+| 5 | 5 | 5 / 0 | 0.000052 | 1664 | 1 / 1 | 10715 |
+| 100 | 100 | 100 / 0 | 0.001715 | 2056 | 4 / 4 | 205940 |
+| 1000 | 1000 | 272 / 728 | 0.033591 | 5772 | 32 / 32 | 2068976 |
+| 10000 | 9710 | 272 / 9438 | 0.476776 | 43704 | 128 / 317 | 20996276 |
 
 All four repeated state hashes agree and each saved/restored hash matches; exact metrics, throughput, work counters and 64-character hashes: [local shared world JSON](benchmarks/v030-local-shared-world.json). The 10,000-human case uses 295,427 actor steps; 290 die over 30 days. Streaming state hash and bounded snapshot serialization reduce process peak without changing the state hash or serialized format. Max serialized size 96 MiB; allocation and over-cap writes fail. No claim of 100,000 save support.
 

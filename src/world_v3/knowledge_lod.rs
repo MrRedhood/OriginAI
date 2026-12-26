@@ -393,6 +393,9 @@ impl WorldV3 {
         if let Some(peer) = self.spatial_index.neighbor(pos, actor) {
             self.teach_one(actor, peer, day);
         }
+        if self.return_to_safety(actor, day) {
+            return;
+        }
         // Scarcity gives spatial knowledge practical value. Attempt only one
         // bounded known route; if unavailable, explore one valid neighboring cell.
         if needs_plan {

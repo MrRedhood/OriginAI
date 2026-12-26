@@ -850,3 +850,79 @@ pub unsafe extern "C" fn originai_v3_migrate_arrival(
         Err(_) => INTERNAL,
     }
 }
+// Append to src/abi_v3.rs after integrating world_v3/directives.rs.
+// This is an additive ABI; never change layout of EntityV3 or old symbols.
+#[repr(C)]
+pub struct TravelDecisionV3 {
+    pub present: u32,
+    pub day: u32,
+    pub x: i32,
+    pub y: i32,
+    pub reply: u32,
+}
+fn travel_reply(r: TravelReply) -> u32 {
+    match r {
+        TravelReply::Accepted => 1,
+        TravelReply::RefusedHealth => 2,
+        TravelReply::RefusedScarcity => 3,
+        TravelReply::RefusedWeather => 4,
+        TravelReply::RefusedPreference => 5,
+        TravelReply::RefusedNoRoute => 6,
+    }
+}
+fn travel_record(d: Option<TravelDecision>) -> TravelDecisionV3 {
+    match d {
+        Some(d) => TravelDecisionV3 {
+            present: 1,
+            day: d.day,
+            x: d.target.x,
+            y: d.target.y,
+            reply: travel_reply(d.reply),
+        },
+        None => TravelDecisionV3 {
+            present: 0,
+            day: 0,
+            x: 0,
+            y: 0,
+            reply: 0,
+        },
+    }
+}
+/// Offer a destination for independent decision. OK means assessed, not accepted.
+/// # Safety
+/// Handle is live and exclusive; output is caller-owned writable aligned storage.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v3_offer_destination(
+    handle: *mut WorldV3,
+    actor: u64,
+    x: i32,
+    y: i32,
+    out: *mut TravelDecisionV3,
+) -> u32 {
+    guarded(|| {
+        check(out)?;
+        let w = unsafe { world(handle)? };
+        let reply = w.offer_destination(actor, Position { x, y })?;
+        let record = TravelDecision {
+            day: w.completed_day(),
+            target: Position { x, y },
+            reply,
+        };
+        unsafe { put(out, travel_record(Some(record))) }
+    })
+}
+/// Query last strategic offer, including a refusal; absent record is OK/present=0.
+/// # Safety
+/// Handle is live and exclusive; output is caller-owned writable aligned storage.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v3_travel_decision(
+    handle: *mut WorldV3,
+    actor: u64,
+    out: *mut TravelDecisionV3,
+) -> u32 {
+    guarded(|| {
+        let w = unsafe { world(handle)? };
+        let e = w.entity(actor).ok_or(V3Error::Invalid)?;
+        unsafe { put(out, travel_record(e.last_travel_decision())) }
+    })
+}

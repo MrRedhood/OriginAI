@@ -3,22 +3,22 @@
     "actor_updates_each": 295427,
     "aggregated": 0,
     "days": 30,
-    "elapsed_seconds_for_both_runs": 10.454266091,
+    "elapsed_seconds_for_both_runs": 6.889387126,
     "equal_completed_hash": true,
     "hash": "a5af9a77ca7b38b455fe00aa43f076e8811229f80157d17d1e44714244209f83",
     "independent_comparison_runs": 2,
-    "initial_rss_kib": 12664,
+    "initial_rss_kib": 13252,
     "living": 9710,
     "mid_day_save_loads": 8,
     "normal_calls": 37,
-    "peak_rss_kib": 53320,
+    "peak_rss_kib": 54160,
     "population_per_world": 10000,
     "random_budget_calls": 283,
     "s0": 272,
     "s1": 9438,
     "worlds_per_run": 1
   },
-  "elapsed_seconds": 16.633631813,
+  "elapsed_seconds": 11.64375869,
   "long_duration_survival": [
     {
       "actor_updates": 47649,
@@ -54,7 +54,7 @@
       "unresolved_ascension_boundary": true
     }
   ],
-  "peak_rss_kib": 53320,
+  "peak_rss_kib": 54160,
   "physical_android": false,
   "randomized_spatial_lod_save_stress": [
     {

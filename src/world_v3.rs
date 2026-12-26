@@ -1,7 +1,9 @@
 //! Version 3 spatial-foundation candidate. Independent from legacy World/ABI.
 //! Rust owns all mutable state; caches are derived, not part of snapshots.
 use crate::environment_v3::{drought_days, weather_for, Weather};
+mod directives;
 mod health;
+pub use directives::{TravelDecision, TravelReply};
 mod migration;
 pub use migration::{migrate_pristine_arrival, MigrationError, MigrationReceipt};
 mod persistence;
@@ -343,6 +345,8 @@ pub struct Entity {
     last_update: u32,
     mind: SpatialMind,
     medical: HealthState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_travel_offer: Option<TravelDecision>,
 }
 impl Entity {
     pub fn id(&self) -> u64 {
@@ -594,6 +598,7 @@ impl WorldV3 {
             last_update: self.day,
             mind: SpatialMind::new(self.seed, id, self.scenario == ScenarioV3::Canonical),
             medical: HealthState::new(self.day),
+            last_travel_offer: None,
         };
         if self.entities.contains_key(&id) {
             return Err(V3Error::BadSave);
@@ -1252,6 +1257,7 @@ impl WorldV3 {
         }
         self.validate_settlements(&mut inventories)
             && self.valid_cognition(latest)
+            && self.valid_travel_offers(latest)
             && chunks == self.gathered
             && (0..6)
                 .all(|i| inventories[i].checked_add(self.consumed[i]) == Some(self.gathered[i]))

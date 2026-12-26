@@ -23,6 +23,7 @@ originai_v3_knowledge_count
 originai_v3_load
 originai_v3_lod
 originai_v3_migrate_arrival
+originai_v3_offer_destination
 originai_v3_population
 originai_v3_propose_structure
 originai_v3_retire_synthetic
@@ -30,6 +31,7 @@ originai_v3_save
 originai_v3_settlement
 originai_v3_spawn_synthetic
 originai_v3_transfer
+originai_v3_travel_decision
 originai_v3_version
 originai_v3_weather
 originai_v3_withdraw

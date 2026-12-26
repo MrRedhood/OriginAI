@@ -28,6 +28,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     cat "reports/$abi.txt" | tee -a reports/android.txt
     device logcat -b crash -d > "reports/crash-$abi.txt"
     if grep -qE '>>> org.originai.probe|Process: org.originai.probe' "reports/crash-$abi.txt" ||
+        grep -q 'FAIL' "reports/$abi.txt" ||
+        [[ $(grep -cF "V3_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "PASS abi=$abi " "reports/$abi.txt") != 1 ]] ||
         ! grep -q "V3_OK abi=$abi " "reports/$abi.txt" ||
         ! grep -q "PASS abi=$abi " "reports/$abi.txt"; then
         device logcat -d -t 250 | tee "reports/logcat-$abi.txt"
@@ -41,3 +44,4 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     count=$((count+1))
 done
 test "$count" -gt 0
+if [[ -n "${ORIGINAI_REQUIRED_ABIS:-}" ]]; then test "$count" -eq "$ORIGINAI_REQUIRED_ABIS"; fi

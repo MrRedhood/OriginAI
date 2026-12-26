@@ -56,3 +56,5 @@ Status | Meaning
 9 | Explicit migration not applicable
 
 See header for fixed-width struct members and `tests/session_v3.c` for executable host and Android examples. ARM alignment can differ; callers must compile the provided header rather than assume Rust, C++ or platform-specific layouts.
+
+`originai_v3_offer_destination` assesses a player strategic travel proposal: status OK means the offer was evaluated, not necessarily accepted. `originai_v3_travel_decision` copies the latest response (present=0 if none), with target, day and reply. Refusal leaves the earlier route intact. Invalid output or partial scheduler state does not mutate; independent underlying destination API remains documented as an already accepted low-level routing operation.

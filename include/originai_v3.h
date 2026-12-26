@@ -103,6 +103,25 @@ uint32_t originai_v3_knowledge(OriginAIWorldV3 *world,uint64_t id,uint32_t index
 uint32_t originai_v3_migrate_arrival(const uint8_t *bytes,uint32_t len,OriginAIWorldV3 **out,OriginAIMigrationV3 *receipt);
 
 
+/* Insert before #ifdef __cplusplus closing block in include/originai_v3.h.
+ * OK means assessed; inspect reply to distinguish acceptance from refusal.
+ * present=0 indicates no prior offer, with all other fields zero.
+ * Malformed args and busy state leave caller output unchanged.
+ * Low-level destination remains only for already accepted routes. */
+enum {
+    ORIGINAI_V3_TRAVEL_ACCEPTED=1, ORIGINAI_V3_TRAVEL_REFUSED_HEALTH=2,
+    ORIGINAI_V3_TRAVEL_REFUSED_SCARCITY=3, ORIGINAI_V3_TRAVEL_REFUSED_WEATHER=4,
+    ORIGINAI_V3_TRAVEL_REFUSED_PREFERENCE=5, ORIGINAI_V3_TRAVEL_REFUSED_NO_ROUTE=6
+};
+typedef struct {
+    uint32_t present, day;
+    int32_t x,y;
+    uint32_t reply;
+} OriginAITravelDecisionV3;
+uint32_t originai_v3_offer_destination(OriginAIWorldV3 *world,uint64_t actor,int32_t x,int32_t y,OriginAITravelDecisionV3 *out);
+uint32_t originai_v3_travel_decision(OriginAIWorldV3 *world,uint64_t actor,OriginAITravelDecisionV3 *out);
+
+
 #ifdef __cplusplus
 }
 #endif
