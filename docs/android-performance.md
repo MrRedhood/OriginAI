@@ -22,7 +22,7 @@ The current simulation stores five people, fixed ledgers and a bounded log. Ther
 
 The CI emulator uses API 30 Google APIs on x86-64. Separate NativeActivity APKs package one ABI each, including an NDK C probe linked to liboriginai.so. The workflow exercises every advertised supported ABI, requires at least one run and fails on missing success output, digest mismatch, native crashes or nonzero exits. Unsupported ABIs are recorded separately. An ARM run on this emulator uses translation. It cannot establish physical ARM performance. API 24 is a build target until a matching device is tested.
 
-The Android result log includes the compile-time ABI, steady-clock duration of the complete C probe, process peak RSS and state hash. The save/load exercise is in memory. The harness does not test filesystem durability under OS process death. See continuity.md for execution evidence.
+Each ADB command is time-limited. The test starts without waiting for a UI frame and polls the native completion record. The Android result log includes the compile-time ABI, steady-clock duration of the complete C probe, process peak RSS and state hash. The save/load exercise is in memory. The harness does not test filesystem durability under OS process death. See continuity.md for execution evidence.
 
 ## Linux measurements for v0.2.0
 
