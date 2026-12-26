@@ -396,7 +396,8 @@ impl WorldV3 {
             .map(|p| p.goal);
         let willingness = (u16::from(e.mind.personality().cooperation)
             + u16::from(e.mind.personality().ambition))
-            / 2;
+            / 2
+            + self.culture_bonus_v7(actor, PracticeV7::ReciprocalAid);
         let b = self.tasks_v4.as_mut().unwrap();
         if b.leases.get(&actor).is_some_and(|l| {
             l.expiry_day <= day

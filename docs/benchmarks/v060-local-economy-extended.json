@@ -1,0 +1,2081 @@
+{
+  "host": "Linux x86_64; no physical device",
+  "rows": [
+    {
+      "population_initial": 5,
+      "days_requested": 30,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 1,
+        "camps": 0,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 0,
+        "finished_jobs": 0,
+        "initialization_ms": 0.146511,
+        "job_records": 0,
+        "living": 5,
+        "load_ms": 2.020333,
+        "physical_device": false,
+        "population_initial": 5,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 5362,
+        "save_load_hash_equal": true,
+        "save_ms": 0.87322,
+        "scenario": "canonical-five",
+        "seed": 12345,
+        "sim_peak_kib": 2120,
+        "simulation_ms": 1.1148639999999999,
+        "state_hash": "35ef903a4f5177cebb3c706b32ac3e2d81ecf4a94f7de83a1d72b6e76f08fc0e",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 2860,
+        "work": 563,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 1,
+        "camps": 0,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 0,
+        "finished_jobs": 0,
+        "initialization_ms": 0.060510999999999995,
+        "job_records": 0,
+        "living": 5,
+        "load_ms": 2.09086,
+        "physical_device": false,
+        "population_initial": 5,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 5362,
+        "save_load_hash_equal": true,
+        "save_ms": 1.930948,
+        "scenario": "canonical-five",
+        "seed": 12345,
+        "sim_peak_kib": 2184,
+        "simulation_ms": 0.25759,
+        "state_hash": "35ef903a4f5177cebb3c706b32ac3e2d81ecf4a94f7de83a1d72b6e76f08fc0e",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 2856,
+        "work": 563,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 5,
+      "days_requested": 365,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 3,
+        "camps": 0,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 0,
+        "finished_jobs": 0,
+        "initialization_ms": 0.047842,
+        "job_records": 0,
+        "living": 5,
+        "load_ms": 4.368522,
+        "physical_device": false,
+        "population_initial": 5,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 7795,
+        "save_load_hash_equal": true,
+        "save_ms": 1.4676369999999999,
+        "scenario": "canonical-five",
+        "seed": 12345,
+        "sim_peak_kib": 2084,
+        "simulation_ms": 6.048109999999999,
+        "state_hash": "3eacd1823eaa4b20ecd468673466d6d860f619af551549d220e95fc48ebf4459",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 2904,
+        "work": 8845,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 3,
+        "camps": 0,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 0,
+        "finished_jobs": 0,
+        "initialization_ms": 0.050537,
+        "job_records": 0,
+        "living": 5,
+        "load_ms": 1.853221,
+        "physical_device": false,
+        "population_initial": 5,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 7795,
+        "save_load_hash_equal": true,
+        "save_ms": 1.079902,
+        "scenario": "canonical-five",
+        "seed": 12345,
+        "sim_peak_kib": 2080,
+        "simulation_ms": 8.599264,
+        "state_hash": "3eacd1823eaa4b20ecd468673466d6d860f619af551549d220e95fc48ebf4459",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 2904,
+        "work": 8845,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 100,
+      "days_requested": 30,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 2,
+        "camps": 12,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 36,
+        "finished_jobs": 36,
+        "initialization_ms": 0.29792,
+        "job_records": 36,
+        "living": 100,
+        "load_ms": 17.092871,
+        "physical_device": false,
+        "population_initial": 100,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            24,
+            0,
+            12,
+            12,
+            36,
+            0
+          ],
+          [
+            48,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            12,
+            0,
+            0,
+            0,
+            0,
+            12,
+            12,
+            0,
+            0,
+            0,
+            60,
+            0,
+            12,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 57061,
+        "save_load_hash_equal": true,
+        "save_ms": 9.564634,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 2492,
+        "simulation_ms": 19.109849,
+        "state_hash": "3b24e70ac6259705ddf0b1a20e7979cb3cecda1ecfa54ad6415712753074bcf6",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 3360,
+        "work": 6754,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 2,
+        "camps": 12,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 36,
+        "finished_jobs": 36,
+        "initialization_ms": 1.562451,
+        "job_records": 36,
+        "living": 100,
+        "load_ms": 65.776,
+        "physical_device": false,
+        "population_initial": 100,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            24,
+            0,
+            12,
+            12,
+            36,
+            0
+          ],
+          [
+            48,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            12,
+            0,
+            0,
+            0,
+            0,
+            12,
+            12,
+            0,
+            0,
+            0,
+            60,
+            0,
+            12,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 57061,
+        "save_load_hash_equal": true,
+        "save_ms": 11.979123,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 2428,
+        "simulation_ms": 40.672484000000004,
+        "state_hash": "3b24e70ac6259705ddf0b1a20e7979cb3cecda1ecfa54ad6415712753074bcf6",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 3360,
+        "work": 6754,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 100,
+      "days_requested": 365,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 15,
+        "camps": 12,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 36,
+        "finished_jobs": 36,
+        "initialization_ms": 1.591364,
+        "job_records": 36,
+        "living": 38,
+        "load_ms": 16.895693,
+        "physical_device": false,
+        "population_initial": 100,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            24,
+            0,
+            12,
+            12,
+            36,
+            0
+          ],
+          [
+            48,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            12,
+            0,
+            0,
+            0,
+            0,
+            12,
+            12,
+            0,
+            0,
+            0,
+            60,
+            0,
+            12,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 97369,
+        "save_load_hash_equal": true,
+        "save_ms": 9.996376,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 2584,
+        "simulation_ms": 254.08846499999999,
+        "state_hash": "eb2526fa670c870b5779eede1a85732020d1524e728aa1c88620c73b4b021af5",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 3528,
+        "work": 60812,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 15,
+        "camps": 12,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 36,
+        "finished_jobs": 36,
+        "initialization_ms": 0.284219,
+        "job_records": 36,
+        "living": 38,
+        "load_ms": 17.816884,
+        "physical_device": false,
+        "population_initial": 100,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            24,
+            0,
+            12,
+            12,
+            36,
+            0
+          ],
+          [
+            48,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            12,
+            0,
+            0,
+            0,
+            0,
+            12,
+            12,
+            0,
+            0,
+            0,
+            60,
+            0,
+            12,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 97369,
+        "save_load_hash_equal": true,
+        "save_ms": 9.295638,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 2580,
+        "simulation_ms": 103.226925,
+        "state_hash": "eb2526fa670c870b5779eede1a85732020d1524e728aa1c88620c73b4b021af5",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 3524,
+        "work": 60812,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 1000,
+      "days_requested": 30,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 16,
+        "camps": 125,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 367,
+        "finished_jobs": 367,
+        "initialization_ms": 4.840485,
+        "job_records": 367,
+        "living": 1000,
+        "load_ms": 358.465935,
+        "physical_device": false,
+        "population_initial": 1000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            234,
+            0,
+            125,
+            125,
+            375,
+            0
+          ],
+          [
+            500,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            125,
+            0,
+            0,
+            0,
+            0,
+            125,
+            125,
+            0,
+            0,
+            0,
+            617,
+            0,
+            117,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 480477,
+        "save_load_hash_equal": true,
+        "save_ms": 112.68721199999999,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 5040,
+        "simulation_ms": 145.597364,
+        "state_hash": "0e17436a18338806ae1e30e8d962276fa16b47a250428643be8265b91b90ffa1",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 8640,
+        "work": 65010,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 16,
+        "camps": 125,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 367,
+        "finished_jobs": 367,
+        "initialization_ms": 16.106001000000003,
+        "job_records": 367,
+        "living": 1000,
+        "load_ms": 138.85028699999998,
+        "physical_device": false,
+        "population_initial": 1000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            234,
+            0,
+            125,
+            125,
+            375,
+            0
+          ],
+          [
+            500,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            125,
+            0,
+            0,
+            0,
+            0,
+            125,
+            125,
+            0,
+            0,
+            0,
+            617,
+            0,
+            117,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 480477,
+        "save_load_hash_equal": true,
+        "save_ms": 56.292659,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 5044,
+        "simulation_ms": 200.012352,
+        "state_hash": "0e17436a18338806ae1e30e8d962276fa16b47a250428643be8265b91b90ffa1",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 8644,
+        "work": 65010,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 1000,
+      "days_requested": 365,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 90,
+        "camps": 125,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 367,
+        "finished_jobs": 367,
+        "initialization_ms": 15.34119,
+        "job_records": 367,
+        "living": 88,
+        "load_ms": 159.102322,
+        "physical_device": false,
+        "population_initial": 1000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            234,
+            0,
+            125,
+            125,
+            375,
+            0
+          ],
+          [
+            516,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            125,
+            0,
+            0,
+            0,
+            0,
+            125,
+            125,
+            0,
+            0,
+            0,
+            633,
+            0,
+            117,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 853884,
+        "save_load_hash_equal": true,
+        "save_ms": 82.020776,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 5720,
+        "simulation_ms": 981.4517579999999,
+        "state_hash": "1c7e9289b2333113a6739bbdaceb16eee9b235985b4c60ef648593ac399330ff",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 10056,
+        "work": 367635,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 90,
+        "camps": 125,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 367,
+        "finished_jobs": 367,
+        "initialization_ms": 7.725129,
+        "job_records": 367,
+        "living": 88,
+        "load_ms": 168.641351,
+        "physical_device": false,
+        "population_initial": 1000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            234,
+            0,
+            125,
+            125,
+            375,
+            0
+          ],
+          [
+            516,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            125,
+            0,
+            0,
+            0,
+            0,
+            125,
+            125,
+            0,
+            0,
+            0,
+            633,
+            0,
+            117,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 853884,
+        "save_load_hash_equal": true,
+        "save_ms": 83.37159600000001,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 5656,
+        "simulation_ms": 1763.697121,
+        "state_hash": "1c7e9289b2333113a6739bbdaceb16eee9b235985b4c60ef648593ac399330ff",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 10056,
+        "work": 367635,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 10000,
+      "days_requested": 30,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 149,
+        "camps": 128,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 350,
+        "finished_jobs": 350,
+        "initialization_ms": 31.137709,
+        "job_records": 350,
+        "living": 9770,
+        "load_ms": 1321.444219,
+        "physical_device": false,
+        "population_initial": 10000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            188,
+            0,
+            128,
+            128,
+            384,
+            0
+          ],
+          [
+            528,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            128,
+            0,
+            0,
+            0,
+            0,
+            128,
+            128,
+            0,
+            0,
+            0,
+            622,
+            0,
+            94,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 4372684,
+        "save_load_hash_equal": true,
+        "save_ms": 493.72867399999996,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 27284,
+        "simulation_ms": 1927.259389,
+        "state_hash": "e10a9391646800d6b5235892431c7fad07e7d34ebb2f467e92dad425156f3356",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 54588,
+        "work": 606346,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 149,
+        "camps": 128,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 350,
+        "finished_jobs": 350,
+        "initialization_ms": 24.175194,
+        "job_records": 350,
+        "living": 9770,
+        "load_ms": 1060.285973,
+        "physical_device": false,
+        "population_initial": 10000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            188,
+            0,
+            128,
+            128,
+            384,
+            0
+          ],
+          [
+            528,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            128,
+            0,
+            0,
+            0,
+            0,
+            128,
+            128,
+            0,
+            0,
+            0,
+            622,
+            0,
+            94,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 4372684,
+        "save_load_hash_equal": true,
+        "save_ms": 584.717002,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 27288,
+        "simulation_ms": 1661.0236750000001,
+        "state_hash": "e10a9391646800d6b5235892431c7fad07e7d34ebb2f467e92dad425156f3356",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 54592,
+        "work": 606346,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 10000,
+      "days_requested": 365,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 640,
+        "camps": 128,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 350,
+        "finished_jobs": 350,
+        "initialization_ms": 26.08748,
+        "job_records": 350,
+        "living": 492,
+        "load_ms": 1244.406245,
+        "physical_device": false,
+        "population_initial": 10000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            188,
+            0,
+            128,
+            128,
+            384,
+            0
+          ],
+          [
+            580,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            128,
+            0,
+            0,
+            0,
+            0,
+            128,
+            128,
+            0,
+            0,
+            0,
+            674,
+            0,
+            94,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 7895085,
+        "save_load_hash_equal": true,
+        "save_ms": 763.37671,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 33092,
+        "simulation_ms": 8631.114399,
+        "state_hash": "e7c83c42ac71c9a8bd5e93052c1fa121cc55c3414aeb6978fb4e7b9631f14e47",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 67480,
+        "work": 2617660,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 640,
+        "camps": 128,
+        "completed_day": 365,
+        "days_requested": 365,
+        "eligible_proposals": 350,
+        "finished_jobs": 350,
+        "initialization_ms": 16.276138,
+        "job_records": 350,
+        "living": 492,
+        "load_ms": 1478.043416,
+        "physical_device": false,
+        "population_initial": 10000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            188,
+            0,
+            128,
+            128,
+            384,
+            0
+          ],
+          [
+            580,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            128,
+            0,
+            0,
+            0,
+            0,
+            128,
+            128,
+            0,
+            0,
+            0,
+            674,
+            0,
+            94,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 7895085,
+        "save_load_hash_equal": true,
+        "save_ms": 796.242574,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 33152,
+        "simulation_ms": 7543.436803,
+        "state_hash": "e7c83c42ac71c9a8bd5e93052c1fa121cc55c3414aeb6978fb4e7b9631f14e47",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 67476,
+        "work": 2617660,
+        "workers": 1
+      },
+      "repeat_equal": true
+    },
+    {
+      "population_initial": 100000,
+      "days_requested": 30,
+      "first": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 1414,
+        "camps": 128,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 336,
+        "finished_jobs": 336,
+        "initialization_ms": 541.130727,
+        "job_records": 336,
+        "living": 90256,
+        "load_ms": 12389.537079,
+        "physical_device": false,
+        "population_initial": 100000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            160,
+            0,
+            128,
+            128,
+            384,
+            0
+          ],
+          [
+            562,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            128,
+            0,
+            0,
+            0,
+            0,
+            128,
+            128,
+            0,
+            0,
+            0,
+            642,
+            0,
+            80,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 46310215,
+        "save_load_hash_equal": true,
+        "save_ms": 5814.949265,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 256080,
+        "simulation_ms": 17253.539167,
+        "state_hash": "837d53c76c86a50b8d4dc90cd7eaa714d8262362b2af521d899eff819cb17de7",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 525840,
+        "work": 5789732,
+        "workers": 1
+      },
+      "repeat": {
+        "agriculture_totals": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "barter_records": 0,
+        "budget": 4096,
+        "calls": 1414,
+        "camps": 128,
+        "completed_day": 30,
+        "days_requested": 30,
+        "eligible_proposals": 336,
+        "finished_jobs": 336,
+        "initialization_ms": 243.839133,
+        "job_records": 336,
+        "living": 90256,
+        "load_ms": 9602.910571,
+        "physical_device": false,
+        "population_initial": 100000,
+        "potable_consumed": 0,
+        "processing_totals": [
+          [
+            160,
+            0,
+            128,
+            128,
+            384,
+            0
+          ],
+          [
+            562,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            128,
+            0,
+            0,
+            0,
+            0,
+            128,
+            128,
+            0,
+            0,
+            0,
+            642,
+            0,
+            80,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "save_bytes": 46310215,
+        "save_load_hash_equal": true,
+        "save_ms": 4745.200978,
+        "scenario": "synthetic-shared-settlement-work",
+        "seed": 12345,
+        "sim_peak_kib": 256076,
+        "simulation_ms": 17436.655374,
+        "state_hash": "837d53c76c86a50b8d4dc90cd7eaa714d8262362b2af521d899eff819cb17de7",
+        "structural_totals": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "whole_peak_kib": 525836,
+        "work": 5789732,
+        "workers": 1
+      },
+      "repeat_equal": true,
+      "stretch": true
+    },
+    {
+      "population_initial": 100000,
+      "days_requested": 365,
+      "first": {
+        "population_initial": 100000,
+        "days_requested": 365,
+        "status": "failed",
+        "exit": 1,
+        "error": "Error: \"advance day 322 Capacity\"\n"
+      },
+      "repeat": null,
+      "repeat_equal": false,
+      "stretch": true
+    }
+  ]
+}

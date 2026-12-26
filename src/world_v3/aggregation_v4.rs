@@ -444,6 +444,8 @@ impl WorldV3 {
             Phase::Settlements => {
                 if let Some(id) = next_key(&self.settlements, after) {
                     self.economy_settlement_tick_v6(id, day)?;
+                    self.council_settlement_tick_v7(id, day);
+                    self.diplomacy_settlement_tick_v7(id, day);
                     let settlement = &self.settlements[&id];
                     let pos = settlement.position();
                     let stock = [
@@ -480,9 +482,13 @@ impl WorldV3 {
                     // Aggregate settlement needs request actual work, but never
                     // assign labor or move ownership until individual consent.
                     let mut added = 0;
-                    if low_tier && population > 0 {
+                    if population > 0 {
                         for r in [Resource::Food, Resource::Water] {
-                            let target = (population * 2).min(16);
+                            let governed = self.council_supply_target_v7(id, r, population);
+                            if !low_tier && governed.is_none() {
+                                continue;
+                            }
+                            let target = governed.unwrap_or((population * 2).min(16));
                             let amount = target.saturating_sub(stock[r.index()] as u32);
                             if amount > 0 && self.automatic_supply_v4(id, r, amount, day) {
                                 added += 1;

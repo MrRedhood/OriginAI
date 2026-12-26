@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.economy_v6.is_some() {
+        if self.governance_v7.is_some() {
+            7
+        } else if self.economy_v6.is_some() {
             6
         } else if self.humans_v5.is_some() {
             5
@@ -411,6 +413,7 @@ impl WorldV3 {
                 }
             }
         }
+        self.record_culture_v7(actor, peer, day, kind);
     }
     pub(super) fn cognitive_v4(
         &mut self,
@@ -783,7 +786,13 @@ impl WorldV3 {
         }
         let p = x.mind.personality();
         let roll = mix(self.seed ^ a.rotate_left(9) ^ b ^ u64::from(day)) % 100;
-        if roll >= u64::from((u16::from(p.cooperation) + u16::from(p.empathy)) / 2) {
+        if roll
+            >= u64::from(
+                (u16::from(p.cooperation) + u16::from(p.empathy)) / 2
+                    + self.culture_bonus_v7(a, PracticeV7::ReciprocalAid),
+            )
+            .min(100)
+        {
             self.social_event_v4(b, a, day, SocialOutcome::Refusal);
             return false;
         }

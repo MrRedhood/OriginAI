@@ -781,7 +781,8 @@ impl WorldV3 {
         let skill = a.mind.skill();
         let willingness = (u16::from(a.mind.personality().cooperation)
             + u16::from(a.mind.personality().ambition))
-            / 2;
+            / 2
+            + self.culture_bonus_v7(actor, PracticeV7::ReciprocalAid);
         let baseline_priority = self.highest_task_priority_v6(settlement);
         let blocked: BTreeSet<u64> = self
             .economy_v6

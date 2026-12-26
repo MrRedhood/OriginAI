@@ -26,3 +26,7 @@ The 26 Dec 2026 handover, 200-module autonomous simulation master plan, autonomo
 
 ### v5 canonical implementation boundary
 The five original named adults and roles are preserved without fixed pairing; consensual adult relationships and children can emerge through simulation. Coercion is refused and never changes consent or guarantees pregnancy. Children never enter romantic or reproductive interactions. Biological parentage is separate from voluntary guardianship. Founder lineage markers support genealogy but do not resolve fictional genetic diversity. Intact founders become the five Guardians together at Year32 and existing living descendants continue; early founder loss remains an explicit unresolved canon boundary. No species reproductive data invented. Integration remains unauthorized.
+
+## Community institutions and canonical agency
+
+All five canonical arrivals remain exactly as specified, with no provisions, forced councils, predetermined partners or new humans from political processes. A council or treaty is a locally accepted institution and does not modify canonical player boundaries. Citizens choose membership, nominations, votes and participation; leaders' authority is coordination of proposals, not direct control of other citizens. An agreement does not relocate people, assign love/consent, erase ownership or create resources. The founder-loss and fictional genetic-diversity rules remain unresolved; Year-32 and extinction rules are unchanged.

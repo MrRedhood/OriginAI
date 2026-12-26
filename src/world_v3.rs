@@ -8,10 +8,17 @@ mod genetics_v5;
 pub use family_v5::CommitmentChoice;
 pub use genetics_v5::HumanGenomeV5;
 mod economy_v6;
+mod governance_v7;
 pub use economy_v6::FarmPlotV6;
 pub use economy_v6::UtilityV6;
 pub use economy_v6::{BarterAssetV6, BarterLegV6, BarterOfferV6, BarterStatusV6};
 pub use economy_v6::{BuildingConditionV6, StructureConditionsV6};
+pub use governance_v7::{CommunityCultureV7, PersonCultureV7, PracticeRecordV7, PracticeV7};
+pub use governance_v7::{
+    CouncilEventKindV7, CouncilEventV7, CouncilPolicyV7, CouncilV7, ElectionResultV7, ElectionV7,
+    GovernanceV7, PolicyBallotV7, PolicyResultV7,
+};
+pub use governance_v7::{TreatyStatusV7, TreatyV7};
 mod pregnancy_v5;
 pub use economy_v6::{
     EconomyV6, GoodV6, GoodsStockV6, ProcessingJobV6, ProcessingStateV6, RecipeV6, GOODS_COUNT,
@@ -24,8 +31,10 @@ pub use family_v5::{
 pub use pregnancy_v5::{PregnancyStatusV5, PregnancyV5, PregnancyWorldV5, MAX_DAY_V5};
 mod migration_v5;
 mod migration_v6;
+mod migration_v7;
 pub use migration_v5::{migrate_to_v5, MigrationReceiptV5, MigrationV5Error};
 pub use migration_v6::{migrate_to_v6, MigrationReceiptV6, MigrationV6Error};
+pub use migration_v7::{migrate_to_v7, MigrationReceiptV7, MigrationV7Error};
 mod migration_v4;
 pub use migration_v4::{migrate_to_v4, MigrationReceiptV4, MigrationV4Error};
 mod compact_v4;
@@ -35,6 +44,7 @@ pub use aggregation_v4::{
 };
 pub use compact_v4::COMPACT_MAGIC_V5;
 pub use compact_v4::COMPACT_MAGIC_V6;
+pub use compact_v4::COMPACT_MAGIC_V7;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
@@ -485,6 +495,8 @@ pub struct WorldV3 {
     pregnancy_v5: Option<PregnancyWorldV5>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     economy_v6: Option<EconomyV6>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    governance_v7: Option<GovernanceV7>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
     #[serde(skip, default)]
@@ -618,6 +630,7 @@ impl WorldV3 {
             humans_v5: None,
             pregnancy_v5: None,
             economy_v6: None,
+            governance_v7: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
             route_cache: Default::default(),
@@ -988,6 +1001,8 @@ impl WorldV3 {
         let mut missing = None;
         let dependent = self.minor_v5(id) && self.entities[&id].age_years < 6;
         self.barter_tick_v6(id, day);
+        self.decay_culture_v7(id, day);
+        self.council_actor_tick_v7(id, day);
         self.child_supply_v5(id, day);
         let potable = self.drink_potable_v6(id)?;
         let mut fresh_raw_water = false;
@@ -1464,6 +1479,7 @@ impl WorldV3 {
         }
         self.validate_settlements(&mut inventories)
             && self.validate_economy_v6(latest, &mut inventories)
+            && self.validate_governance_v7(latest)
             && self.valid_cognition(latest)
             && self.valid_travel_offers(latest)
             && self.validate_v4(latest)

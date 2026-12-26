@@ -449,3 +449,4 @@ pub mod abi_v3;
 pub mod abi_v4;
 pub mod abi_v5;
 pub mod abi_v6;
+pub mod abi_v7;

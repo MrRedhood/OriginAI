@@ -246,9 +246,10 @@ impl WorldV3 {
                 / 4;
             let pressure = u16::from(e.hunger.min(5) + e.thirst.min(5)) * 4;
             let distance_penalty = (e.position.distance(target) / 64).min(30) as u16;
-            let threshold = (motivation + pressure)
-                .saturating_sub(distance_penalty)
-                .clamp(5, 95);
+            let threshold =
+                (motivation + pressure + self.treaty_migration_bonus_v7(from, destination, day))
+                    .saturating_sub(distance_penalty)
+                    .clamp(5, 95);
             let roll = mix(self.seed
                 ^ actor.rotate_left(21)
                 ^ destination.rotate_left(7)

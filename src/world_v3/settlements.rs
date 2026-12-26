@@ -238,6 +238,16 @@ impl WorldV3 {
         self.release_processing_worker_v6(actor);
         self.release_worker_v4(actor);
         if let Some(id) = self.memberships.remove(&actor) {
+            let day = if self
+                .entities
+                .get(&actor)
+                .is_some_and(|e| e.life == Life::Guardian)
+            {
+                self.day + 1
+            } else {
+                self.cursor.as_ref().map_or(self.day, |c| c.day)
+            };
+            self.council_departure_v7(actor, id, day);
             if let Some(s) = self.settlements.get_mut(&id) {
                 s.members.remove(&actor);
             }

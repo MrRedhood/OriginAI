@@ -439,7 +439,9 @@ impl WorldV3 {
         if a.position != b.position
             || a.life != Life::Alive
             || b.life != Life::Alive
-            || a.mind.personality.cooperation < 40
+            || u16::from(a.mind.personality.cooperation)
+                + self.culture_bonus_v7(teacher, PracticeV7::Teaching)
+                < 40
             || a.mind.emotions.stress > 85
         {
             return;

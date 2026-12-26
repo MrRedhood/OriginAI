@@ -27,6 +27,7 @@ jobs:
           python3 tools/hierarchical_bench.py --extended --out reports/v4-hierarchical-extended.json
           python3 tools/family_bench.py --extended --out reports/v5-family-extended.json
           python3 tools/economy_bench.py --extended --out reports/v6-economy-extended.json
+          python3 tools/governance_bench.py --extended --out reports/v7-governance-extended.json
       - name: Android NDK r28c, API 24 and ABI export checks
         run: bash tools/ci-android.sh
       - name: Package and check extracted payload
