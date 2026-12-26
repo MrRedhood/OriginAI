@@ -191,3 +191,6 @@ Actual standalone ABI13 harness executes three scenarios: default 1000×2, natur
 
 ### v0.17 host local barter
 New genuine ABI14 harness four fixture host reports passed, with actual separate natural autonomous barter scenario as described in benchmark APK docs. Actual 100k/30 local complementary-stock scenario measured 25.708 s simulation and 28,318,956-byte compact snapshot; history reached cap10k, not ongoing unlimited trade. API24/30 execution remains pending exact workflow, no physical performance claim.
+
+### v0.18 host ration fixture
+Actual ABI15/OAI16D host harness five fixture reports: separate synthetic four-person seed7 actual processed fictional water fixture, 9 setup days with 153 work then final measured day10 17 work. Two actual processed units, reserved sanitation unit preserved/spent, one actual communal consumed, total used2. Exact independent native potable hash 6fe678e21ca6d3abab4b3e097f45c5240dca1a8a01b0915435a8ac0f3afac93f, compact4147. Raw 100k/30 host simulation 34.569s, compact 26,539,921 bytes, exact hash8ec1cc16a4a07e888d120981a4bc1c81a5bc8605cfb2ca5dc785733b794c0eee. No physical Android FPS or real potable water claim.

@@ -62,10 +62,12 @@ mod migration_v11;
 mod migration_v12;
 mod migration_v13;
 mod migration_v14;
+mod migration_v15;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
 pub use migration_v14::{migrate_to_v14, MigrationReceiptV14, MigrationV14Error};
+pub use migration_v15::{migrate_to_v15, MigrationReceiptV15, MigrationV15Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -99,7 +101,7 @@ pub use compact_v4::{
 };
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
-    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14,
+    COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -113,6 +115,10 @@ pub use cognition_v4::{
     SpatialGoal, SpatialPlan,
 };
 mod auto_barter_v14;
+mod rations_v15;
+pub use rations_v15::{
+    RationEventV15, RationKindV15, RationSettlementV15, RationSummaryV15, RationsV15,
+};
 mod health;
 mod medical_aid_v13;
 pub use auto_barter_v14::{AutoBarterSummaryV14, AutoBarterV14, AUTO_BARTER_HISTORY_LIMIT_V14};
@@ -577,6 +583,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     auto_barter_v14: Option<AutoBarterV14>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    rations_v15: Option<RationsV15>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -720,6 +728,7 @@ impl WorldV3 {
             inundation_v12: None,
             medical_aid_v13: None,
             auto_barter_v14: None,
+            rations_v15: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1104,10 +1113,11 @@ impl WorldV3 {
         self.decay_culture_v7(id, day);
         self.council_actor_tick_v7(id, day);
         self.child_supply_v5(id, day);
-        let potable = self.drink_potable_v6(id)?;
+        let potable = self.drink_potable_v6(id)? || self.drink_communal_potable_v15(id, day)?;
         let mut expedition_food = false;
         let mut expedition_water = potable;
         let mut fresh_raw_water = false;
+        let mut raw_ration_events = [None; 2];
         for r in [Resource::Food, Resource::Water] {
             if r == Resource::Water && potable {
                 continue;
@@ -1115,6 +1125,20 @@ impl WorldV3 {
             if self.entities[&id].inventory(r) == 0 {
                 if dependent {
                     missing.get_or_insert(r);
+                    continue;
+                }
+                let ration_kind = if r == Resource::Food {
+                    RationKindV15::Food
+                } else {
+                    RationKindV15::RawWater
+                };
+                if let Some(event) = self.issue_raw_ration_v15(id, day, ration_kind)? {
+                    raw_ration_events[r.index()] = Some(event);
+                    // A communal raw draw is untreated in this fictional
+                    // local exposure abstraction, not a real safety claim.
+                    if r == Resource::Water {
+                        fresh_raw_water = true;
+                    }
                     continue;
                 }
                 match self.gather_at_day(id, r, 1, day) {
@@ -1201,6 +1225,16 @@ impl WorldV3 {
                 *need = 0;
             } else {
                 *need = need.saturating_add(1);
+            }
+        }
+        if expedition_food {
+            if let Some(event) = raw_ration_events[0] {
+                self.confirm_raw_ration_v15(event);
+            }
+        }
+        if expedition_water {
+            if let Some(event) = raw_ration_events[1] {
+                self.confirm_raw_ration_v15(event);
             }
         }
         let disease_illness = self.disease_step_v9(
@@ -1697,6 +1731,7 @@ impl WorldV3 {
             && self.validate_inundation_v12(latest)
             && self.validate_medical_aid_v13(latest)
             && self.validate_auto_barter_v14(latest)
+            && self.validate_rations_v15(latest)
             && self
                 .transport_v8
                 .as_ref()

@@ -1,0 +1,258 @@
+{
+  "host": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "physical_device": false,
+  "rows": [
+    {
+      "first": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "calls": 16,
+        "compact_bytes": 272938,
+        "completed_day": 30,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 1000,
+        "physical_device": false,
+        "population_initial": 1000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 282.030153,
+        "state_hash": "67a586d4a6b9fb5d78690d49f9930845f11790cc5291dfa147bc9ab6e0f653fe",
+        "work": 65100
+      },
+      "repeat": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "calls": 16,
+        "compact_bytes": 272938,
+        "completed_day": 30,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 1000,
+        "physical_device": false,
+        "population_initial": 1000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 383.667205,
+        "state_hash": "67a586d4a6b9fb5d78690d49f9930845f11790cc5291dfa147bc9ab6e0f653fe",
+        "work": 65100
+      },
+      "repeat_equal": true
+    },
+    {
+      "first": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "calls": 149,
+        "compact_bytes": 2548752,
+        "completed_day": 30,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 9768,
+        "physical_device": false,
+        "population_initial": 10000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 1992.263519,
+        "state_hash": "9a1e30875acdbbd1949be81a8197015af47afaf144cb44e771f77c0e7a830617",
+        "work": 606330
+      },
+      "repeat": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "calls": 149,
+        "compact_bytes": 2548752,
+        "completed_day": 30,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 9768,
+        "physical_device": false,
+        "population_initial": 10000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 3290.482302,
+        "state_hash": "9a1e30875acdbbd1949be81a8197015af47afaf144cb44e771f77c0e7a830617",
+        "work": 606330
+      },
+      "repeat_equal": true
+    },
+    {
+      "first": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1120,
+          1071,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1120,
+          1071,
+          0
+        ],
+        "calls": 393,
+        "compact_bytes": 3424161,
+        "completed_day": 90,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 5982,
+        "physical_device": false,
+        "population_initial": 10000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 10133.017819,
+        "state_hash": "a02d9476e773a2e37f3da0281997cedad6df5e1678d1eb84df8006e549d861b4",
+        "work": 1608835
+      },
+      "repeat": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1120,
+          1071,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1120,
+          1071,
+          0
+        ],
+        "calls": 393,
+        "compact_bytes": 3424161,
+        "completed_day": 90,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 5982,
+        "physical_device": false,
+        "population_initial": 10000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 10275.837485,
+        "state_hash": "a02d9476e773a2e37f3da0281997cedad6df5e1678d1eb84df8006e549d861b4",
+        "work": 1608835
+      },
+      "repeat_equal": true
+    },
+    {
+      "first": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "calls": 1412,
+        "compact_bytes": 26539921,
+        "completed_day": 30,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 90175,
+        "physical_device": false,
+        "population_initial": 100000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 48124.941797,
+        "state_hash": "8ec1cc16a4a07e888d120981a4bc1c81a5bc8605cfb2ca5dc785733b794c0eee",
+        "work": 5780918
+      },
+      "repeat": {
+        "actual_accepted_members": 308,
+        "actual_camps": 128,
+        "actual_consumed_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "actual_issued_food_raw_water_potable": [
+          1071,
+          1035,
+          0
+        ],
+        "calls": 1412,
+        "compact_bytes": 26539921,
+        "completed_day": 30,
+        "initial_owned_food_water_deposited": [
+          1024,
+          1024
+        ],
+        "living": 90175,
+        "physical_device": false,
+        "population_initial": 100000,
+        "ration_sites": 128,
+        "retained_events": 256,
+        "save_load_hash_equal": true,
+        "simulation_ms": 34311.97394,
+        "state_hash": "8ec1cc16a4a07e888d120981a4bc1c81a5bc8605cfb2ca5dc785733b794c0eee",
+        "work": 5780918
+      },
+      "repeat_equal": true
+    }
+  ]
+}

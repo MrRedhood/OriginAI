@@ -20,6 +20,8 @@ v8trailhash=""
 v12hash=""
 v13hash=""
 v14hash=""
+v15raw=""
+v15potable=""
 v11hash=""
 dictionary11hash=""
 v10hash0=""
@@ -54,6 +56,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "RATIONS_V15_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "AUTO_BARTER_V14_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "MEDICAL_AID_V13_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "INUNDATION_V12_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
@@ -143,6 +146,11 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current14=$(sed -n 's/.*AUTO_BARTER_V14_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current14"
     if [[ -n "$v14hash" ]]; then test "$current14" = "$v14hash"; else v14hash=$current14; fi
+    current15raw=$(sed -n 's/.*RATIONS_V15_OK abi=[^ ]* .*raw=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    current15potable=$(sed -n 's/.*RATIONS_V15_OK abi=[^ ]* .*potable=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current15raw" && test -n "$current15potable"
+    if [[ -n "$v15raw" ]]; then test "$current15raw" = "$v15raw"; else v15raw=$current15raw; fi
+    if [[ -n "$v15potable" ]]; then test "$current15potable" = "$v15potable"; else v15potable=$current15potable; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

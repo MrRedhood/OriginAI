@@ -53,6 +53,8 @@ LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$wor
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 1 1 4096 > "$out/host-fixture-coastal.json"
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 64 1 4096 > "$out/host-fixture-medical.json"
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 8 1 4096 > "$out/host-fixture-barter.json"
+LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 4 1 4096 > "$out/host-fixture-ration.json"
+python3 -m json.tool "$out/host-fixture-ration.json" >/dev/null
 python3 -m json.tool "$out/host-fixture-barter.json" >/dev/null
 python3 -m json.tool "$out/host-fixture-medical.json" >/dev/null
 python3 -m json.tool "$out/host-fixture.json" >/dev/null

@@ -109,3 +109,6 @@ Explicit spatial13/ABI13 adds a missing autonomous social-care action using the 
 
 ## v0.17 development candidate — autonomous local barter
 Explicit spatial14/ABI14 adds optional independent initiation of the existing real reciprocal barter system, disabled by default. Complementary owned stocks, bounded local search, maker consent before reservation and receiver consent on the next day. No forced exchanges or invented trade resources, no price/currency/market claim. See [autonomous local barter](docs/local-autonomous-barter.md).
+
+## v0.18 development candidate — voluntary communal subsistence
+Explicit spatial15/ABI15 adds optional adult local distribution of already owned, unreserved communal food/water. Personal supplies and existing care take priority; no confiscation, remote access, forced labor or free resources. Actual issuance/consumption reconciles with existing ledgers and reserved sanitation units. Fictional water categories are not real safety guidance. See [communal rations](docs/communal-rations.md).

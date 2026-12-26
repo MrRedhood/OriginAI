@@ -122,3 +122,6 @@ Exclusive version13 handle via include/originai_v13.h, OAI14D compact persistenc
 
 ## ABI14/spatial14 (v0.17)
 Exclusive include/originai_v14.h handle, OAI15D compact and independent checkpoint generation slots. Explicit migration preserves existing manual pending reservations and rejects queued work. Policy toggle deliberately disabled by default; bounded copied summary/maker/provenance queries, no forced actor consent or material injection. Existing ABI1–13 preserved. Headless CLI --auto-barter 0|1 accepted only for new spatial14 create; existing commands retain behavior.
+
+## ABI15/spatial15 (package v0.18)
+Exclusive include/originai_v15.h handle, OAI16D compact format and independent OAI16CK generations. Earlier ABI1–14 preserved. Explicit policy toggle off by default and completed/no-queued boundary. Copied ration summary/site/event queries preserve exact actual ownership/consumption distinction and bounded newest256 window. Source migration preserves earlier stocks and historical state without inventing assistance events. Modern CLI supports explicit spatial15 and create-only --rationing 0|1; optional --auto-barter retained for spatial14 and later.

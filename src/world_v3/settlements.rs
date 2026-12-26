@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) const MAX_SETTLEMENTS: usize = 10_000;
 const BASE_STORAGE: u32 = 100;
-const BUILT_STORAGE: u32 = 500;
+pub(super) const BUILT_STORAGE: u32 = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StructureKind {
@@ -350,6 +350,15 @@ impl WorldV3 {
         amount: u32,
     ) -> Result<(), V3Error> {
         self.ensure_boundary()?;
+        self.withdraw_owned_v15(actor, settlement, resource, amount)
+    }
+    pub(super) fn withdraw_owned_v15(
+        &mut self,
+        actor: u64,
+        settlement: u64,
+        resource: Resource,
+        amount: u32,
+    ) -> Result<(), V3Error> {
         if amount == 0 || !self.member_at(actor, settlement) {
             return Err(V3Error::Invalid);
         }

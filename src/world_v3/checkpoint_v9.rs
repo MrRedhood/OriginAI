@@ -25,6 +25,7 @@ enum CheckpointCodec {
     Spatial12Dictionary13,
     Spatial13Dictionary14,
     Spatial14Dictionary15,
+    Spatial15Dictionary16,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -74,6 +75,12 @@ const FORMAT15_SPATIAL14: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Spatial14Dictionary15,
     magic: *b"OAI15CK\x01",
     slots: ["checkpoint-a.oai15d", "checkpoint-b.oai15d"],
+};
+const FORMAT16_SPATIAL15: CheckpointFormat = CheckpointFormat {
+    version: 15,
+    codec: CheckpointCodec::Spatial15Dictionary16,
+    magic: *b"OAI16CK\x01",
+    slots: ["checkpoint-a.oai16d", "checkpoint-b.oai16d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -256,6 +263,7 @@ fn read_slot(
         CheckpointCodec::Spatial12Dictionary13 => WorldV3::from_compact_v12(&bytes[HEADER..end]),
         CheckpointCodec::Spatial13Dictionary14 => WorldV3::from_compact_v13(&bytes[HEADER..end]),
         CheckpointCodec::Spatial14Dictionary15 => WorldV3::from_compact_v14(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial15Dictionary16 => WorldV3::from_compact_v15(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -385,6 +393,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Spatial12Dictionary13 => world.write_compact_v12(&mut sink),
             CheckpointCodec::Spatial13Dictionary14 => world.write_compact_v13(&mut sink),
             CheckpointCodec::Spatial14Dictionary15 => world.write_compact_v14(&mut sink),
+            CheckpointCodec::Spatial15Dictionary16 => world.write_compact_v15(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -511,6 +520,16 @@ impl WorldV3 {
     }
     pub fn load_checkpoint_v14(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT15_SPATIAL14)
+    }
+    pub fn inspect_checkpoint_v15(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT16_SPATIAL15)
+    }
+    pub fn save_checkpoint_v15(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT16_SPATIAL15, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v15(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT16_SPATIAL15)
     }
     fn load_checkpoint_for(
         dir: &Path,
@@ -1207,6 +1226,55 @@ mod spatial11_checkpoint_tests {
         assert!(prior.auto_barter_summary_v14().unwrap().enabled);
         assert_eq!(
             WorldV3::load_checkpoint_v13(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            old.hash().unwrap()
+        );
+    }
+    // Insert inside last spatial11_checkpoint_tests module (existing Temp helper).
+    #[test]
+    fn actual_communal_rations_checkpoint_v15_recovers_prior_owned_stock() {
+        let d = Temp::new();
+        let old = WorldV3::canonical_v14(7);
+        old.save_checkpoint_v14(&d.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v15(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        let mut w = WorldV3::synthetic_region_v15(7, 1).unwrap();
+        let c = w.establish_settlement(1, "Prior stock").unwrap();
+        w.gather(1, Resource::Food, 5).unwrap();
+        w.deposit(1, c, Resource::Food, 5).unwrap();
+        w.gather(1, Resource::Water, 5).unwrap();
+        w.deposit(1, c, Resource::Water, 5).unwrap();
+        w.set_rationing_v15(true).unwrap();
+        let h = w.hash().unwrap();
+        w.save_checkpoint_v15(&d.0).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        assert_eq!(w.ration_summary_v15().unwrap().consumed, [1, 1, 0]);
+        let s = w.save_checkpoint_v15(&d.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v15(&d.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        std::fs::write(
+            d.0.join(FORMAT16_SPATIAL15.slots[s.slot as usize]),
+            b"damaged",
+        )
+        .unwrap();
+        let (prior, r) = WorldV3::load_checkpoint_v15(&d.0).unwrap();
+        assert!(r.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), h);
+        assert_eq!(prior.settlement(c).unwrap().stock(Resource::Food), 5);
+        assert_eq!(prior.ration_summary_v15().unwrap().issued, [0; 3]);
+        assert_eq!(
+            WorldV3::load_checkpoint_v14(&d.0)
                 .unwrap()
                 .0
                 .hash()

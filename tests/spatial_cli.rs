@@ -2,9 +2,9 @@
 use originai::{
     world_v3::{
         WorldV3, COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11,
-        COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V4,
-        COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7, COMPACT_MAGIC_V8, COMPACT_MAGIC_V9,
-        MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
+        COMPACT_MAGIC_V12, COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15,
+        COMPACT_MAGIC_V4, COMPACT_MAGIC_V5, COMPACT_MAGIC_V6, COMPACT_MAGIC_V7, COMPACT_MAGIC_V8,
+        COMPACT_MAGIC_V9, MAX_COMPACT_BYTES_V4, MAX_SAVE_BYTES,
     },
     Scenario, World,
 };
@@ -87,6 +87,7 @@ fn canonical(v: u32) -> WorldV3 {
         12 => WorldV3::canonical_v12(7),
         13 => WorldV3::canonical_v13(7),
         14 => WorldV3::canonical_v14(7),
+        15 => WorldV3::canonical_v15(7),
         _ => unreachable!(),
     }
 }
@@ -105,8 +106,9 @@ fn cli_creates_and_validates_each_supported_spatial_domain() {
         COMPACT_MAGIC_V12,
         COMPACT_MAGIC_V13,
         COMPACT_MAGIC_V14,
+        COMPACT_MAGIC_V15,
     ];
-    for version in 3..=14 {
+    for version in 3..=15 {
         let v = version.to_string();
         let p = d.path(&format!("v{version}.snapshot"));
         let format = if version == 3 { "json" } else { "compact" };
@@ -586,6 +588,55 @@ fn cli_auto_barter_is_explicit_spatial14_policy() {
             "--count",
             "8",
             "--auto-barter",
+            flag,
+            "--format",
+            "compact",
+            "--output",
+            &file,
+        ]);
+        assert_eq!(original, std::fs::read(&file).unwrap());
+    }
+}
+
+#[test]
+fn cli_rationing_is_explicit_spatial15_policy() {
+    let d = Temp::new();
+    let file = d.path("ration");
+    data(&[
+        "spatial-create",
+        "--version",
+        "15",
+        "--seed",
+        "12345",
+        "--scenario",
+        "synthetic_region",
+        "--count",
+        "8",
+        "--auto-barter",
+        "1",
+        "--rationing",
+        "1",
+        "--format",
+        "compact",
+        "--output",
+        &file,
+    ]);
+    let original = std::fs::read(&file).unwrap();
+    let w = WorldV3::from_compact_v15(&original).unwrap();
+    assert!(w.ration_summary_v15().unwrap().enabled);
+    assert!(w.auto_barter_summary_v14().unwrap().enabled);
+    for (v, flag) in [("14", "1"), ("15", "2")] {
+        fail(&[
+            "spatial-create",
+            "--version",
+            v,
+            "--seed",
+            "12345",
+            "--scenario",
+            "synthetic_region",
+            "--count",
+            "8",
+            "--rationing",
             flag,
             "--format",
             "compact",

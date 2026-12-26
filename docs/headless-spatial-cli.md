@@ -1,6 +1,6 @@
 # Headless spatial CLI
 
-The existing `simulate`, `resume`, `validate` and `replay` commands still operate on their original models 1 and 2 and preserve the legacy JSON output. New commands beginning with `spatial-` use the authoritative `WorldV3` spatial simulation (state schema versions 3 through 14), not a separate simplified simulator. Package releases and spatial state versions are distinct: choose the explicit spatial version, not the package semver.
+The existing `simulate`, `resume`, `validate` and `replay` commands still operate on their original models 1 and 2 and preserve the legacy JSON output. New commands beginning with `spatial-` use the authoritative `WorldV3` spatial simulation (state schema versions 3 through 15), not a separate simplified simulator. Package releases and spatial state versions are distinct: choose the explicit spatial version, not the package semver.
 
 ```sh
 cargo build --locked --release --bin originai-cli
@@ -18,7 +18,7 @@ Every create/advance/snapshot writes an explicit output path with the existing a
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
-| `spatial-create` | `--version 3..14 --seed U64 --scenario canonical\|synthetic_region --output PATH` | `--count N` (required for synthetic_region), `--reserve N` (synthetic only; 10–14), `--settlement-autonomy 0\|1` (11–14), `--format json\|compact\|dictionary` |
+| `spatial-create` | `--version 3..15 --seed U64 --scenario canonical\|synthetic_region --output PATH` | `--count N` (required for synthetic_region), `--reserve N` (synthetic only; 10–15), `--settlement-autonomy 0\|1` (11–15), `--format json\|compact\|dictionary` |
 | `spatial-advance` | `--version N --input PATH --days N --budget N --output PATH` | `--format ...` |
 | `spatial-snapshot` | `--version N --input PATH --output PATH` | `--format ...` |
 | `spatial-validate` | `--version N --input PATH` | none |
@@ -58,3 +58,5 @@ Actual local process benchmark: one 1,000-population shared domain12 world advan
 Spatial13 uses exclusive OAI14D compact format and explicit constructors with the existing optional settlement settings; no old snapshot is silently migrated.
 
 Spatial14 uses exclusive OAI15D. Optional create-only --auto-barter 0|1 applies only to explicit spatial14; default false. It enables independent bounded local initiation of existing barter, not a forced offer or trade. No prior snapshot is silently migrated.
+
+Spatial15 exclusive OAI16D. Explicit create-only --rationing 0|1 (version15 only) enables actual onsite adult communal subsistence; default false. --auto-barter available spatial14 or later. No implicit save migration.

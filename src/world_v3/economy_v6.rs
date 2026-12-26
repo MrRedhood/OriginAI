@@ -1154,6 +1154,53 @@ impl WorldV3 {
     }
 }
 
+// Append within economy_v6.rs before tests. PotableWater is an existing
+// fictional processed good, not a real purification method.
+impl WorldV3 {
+    pub(super) fn drink_communal_potable_v15(
+        &mut self,
+        actor: u64,
+        day: u32,
+    ) -> Result<bool, V3Error> {
+        let Some(site) = self.ration_member_v15(actor, day) else {
+            return Ok(false);
+        };
+        // The caller already tried personal potable. Preserve owned raw
+        // water priority too; no public stock use merely for convenience.
+        if self.entities[&actor].inventory(Resource::Water) > 0 {
+            return Ok(false);
+        }
+        let e = self.economy_v6.as_ref().ok_or(V3Error::BadSave)?;
+        let i = GoodV6::PotableWater.index();
+        let available = e.stores.get(&site).map_or(0, |s| s.quantities[i]);
+        if available == 0 {
+            return Ok(false);
+        }
+        let consumed = e.potable_consumed.checked_add(1).ok_or(V3Error::Overflow)?;
+        let used = e.used[i].checked_add(1).ok_or(V3Error::Overflow)?;
+        let prepared = self.prepare_ration_v15(
+            actor,
+            site,
+            day,
+            RationKindV15::PotableWater,
+            available,
+            true,
+        )?;
+        // One actual communal unit is handed to the onsite adult's current
+        // drink and consumed immediately, exactly as existing personal
+        // potable accounting. No raw Water is counted a second time.
+        let e = self.economy_v6.as_mut().expect("prepared communal potable");
+        e.stores
+            .get_mut(&site)
+            .expect("prepared available water")
+            .quantities[i] -= 1;
+        e.potable_consumed = consumed;
+        e.used[i] = used;
+        self.commit_ration_v15(prepared);
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2060,5 +2107,301 @@ mod tests {
             original_hash
         );
         assert_eq!(w.spatial_version(), 12);
+    }
+    // Insert inside economy_v6.rs tests (existing put_raw, cleanup fixture helpers).
+    fn ration_camp_v15(food: u32, water: u32, enabled: bool) -> (WorldV3, u64) {
+        let mut w = WorldV3::synthetic_region_v15(7, 1).unwrap();
+        assert!(!w.ration_summary_v15().unwrap().enabled);
+        let c = w.establish_settlement(1, "Ration camp").unwrap();
+        if food > 0 {
+            put_raw(&mut w, c, Resource::Food, food);
+        }
+        if water > 0 {
+            put_raw(&mut w, c, Resource::Water, water);
+        }
+        w.set_rationing_v15(enabled).unwrap();
+        (w, c)
+    }
+    #[test]
+    fn actual_communal_rations_v15_prevent_unnecessary_wild_harvest_and_replay() {
+        let (mut w, c) = ration_camp_v15(5, 5, true);
+        let before = w.clone();
+        let gathered = w.gathered;
+        let consumed = w.consumed;
+        w.advance(1, u32::MAX).unwrap();
+        let s = w.ration_summary_v15().unwrap();
+        assert_eq!(s.issued, [1, 1, 0]);
+        assert_eq!(s.consumed, [1, 1, 0]);
+        assert_eq!(w.ration_settlement_v15(c).unwrap().issued_today, [1, 1, 0]);
+        assert_eq!(w.settlement(c).unwrap().stock(Resource::Food), 4);
+        assert_eq!(w.settlement(c).unwrap().stock(Resource::Water), 4);
+        assert_eq!(
+            w.gathered[Resource::Food.index()],
+            gathered[Resource::Food.index()]
+        );
+        assert_eq!(
+            w.gathered[Resource::Water.index()],
+            gathered[Resource::Water.index()]
+        );
+        assert_eq!(
+            w.consumed[Resource::Food.index()],
+            consumed[Resource::Food.index()] + 1
+        );
+        assert_eq!(
+            w.consumed[Resource::Water.index()],
+            consumed[Resource::Water.index()] + 1
+        );
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Food), 0);
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Water), 0);
+        for id in 1..=2 {
+            let e = w.ration_event_v15(id).unwrap();
+            assert_eq!((e.actor, e.settlement, e.day, e.stock_before), (1, c, 1, 5));
+            assert!(e.consumed);
+        }
+        let mut split = before;
+        let mut p = split.advance(1, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_json(&split.to_json().unwrap()).unwrap();
+            p = split.advance(0, 3).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), split.hash().unwrap());
+        let compact = w.to_compact_v15().unwrap();
+        let restored = WorldV3::from_compact_v15(&compact).unwrap();
+        assert_eq!(w.hash().unwrap(), restored.hash().unwrap());
+        assert_eq!(w.ration_summary_v15(), restored.ration_summary_v15());
+        assert!(w.valid());
+        let mut forged = w.clone();
+        forged
+            .rations_v15
+            .as_mut()
+            .unwrap()
+            .settlements
+            .get_mut(&c)
+            .unwrap()
+            .issued[0] += 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = w.clone();
+        forged
+            .rations_v15
+            .as_mut()
+            .unwrap()
+            .recent
+            .front_mut()
+            .unwrap()
+            .stock_before = 0;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+    }
+    #[test]
+    fn ration_own_supplies_and_insufficient_stock_fallback_remain_actual() {
+        let (mut own, c) = ration_camp_v15(5, 5, true);
+        own.gather(1, Resource::Food, 3).unwrap();
+        own.gather(1, Resource::Water, 3).unwrap();
+        own.advance(1, u32::MAX).unwrap();
+        assert_eq!(own.ration_summary_v15().unwrap().issued, [0; 3]);
+        assert_eq!(own.settlement(c).unwrap().stock(Resource::Food), 5);
+        assert_eq!(own.settlement(c).unwrap().stock(Resource::Water), 5);
+        let (mut w, c) = ration_camp_v15(1, 0, true);
+        let before = w.gathered;
+        w.advance(1, u32::MAX).unwrap();
+        assert_eq!(w.ration_summary_v15().unwrap().consumed, [1, 0, 0]);
+        assert_eq!(w.settlement(c).unwrap().stock(Resource::Food), 0);
+        assert_eq!(
+            w.gathered[Resource::Food.index()],
+            before[Resource::Food.index()]
+        );
+        assert_eq!(
+            w.gathered[Resource::Water.index()],
+            before[Resource::Water.index()] + 1
+        );
+        w.advance(1, u32::MAX).unwrap();
+        assert_eq!(w.ration_summary_v15().unwrap().issued, [1, 0, 0]);
+        assert_eq!(
+            w.gathered[Resource::Food.index()],
+            before[Resource::Food.index()] + 1
+        );
+        assert!(w.valid());
+    }
+    #[test]
+    fn ration_access_and_capacity_cannot_touch_nonmember_or_reserved_stock() {
+        let (mut w, c) = ration_camp_v15(2, 0, true);
+        let job = w
+            .offer_processing_v6(1, c, RecipeV6::SelectSeed, 100)
+            .unwrap();
+        assert_eq!(
+            w.processing_job_v6(job).unwrap().raw[Resource::Food.index()],
+            2
+        );
+        assert_eq!(w.settlement(c).unwrap().stock(Resource::Food), 0);
+        let before = w.gathered;
+        w.advance(1, u32::MAX).unwrap();
+        assert_eq!(w.ration_summary_v15().unwrap().issued, [0; 3]);
+        assert_eq!(
+            w.gathered[Resource::Food.index()],
+            before[Resource::Food.index()] + 1
+        );
+        assert!(w.valid());
+        let (mut w, c) = ration_camp_v15(5, 5, true);
+        let local = w
+            .spawn_synthetic(SpeciesId::Human, 25, Position::ORIGIN)
+            .unwrap();
+        let remote = w
+            .spawn_synthetic(SpeciesId::Human, 25, Position { x: 4, y: 0 })
+            .unwrap();
+        let minor = w
+            .spawn_synthetic(SpeciesId::Human, 17, Position::ORIGIN)
+            .unwrap();
+        assert!(w
+            .issue_raw_ration_v15(local, 1, RationKindV15::Food)
+            .unwrap()
+            .is_none());
+        assert!(w
+            .issue_raw_ration_v15(remote, 1, RationKindV15::Food)
+            .unwrap()
+            .is_none());
+        assert!(w
+            .issue_raw_ration_v15(minor, 1, RationKindV15::Food)
+            .unwrap()
+            .is_none());
+        w.gather(1, Resource::Wood, 100).unwrap();
+        assert!(w
+            .issue_raw_ration_v15(1, 1, RationKindV15::Food)
+            .unwrap()
+            .is_none());
+        assert_eq!(w.settlement(c).unwrap().stock(Resource::Food), 5);
+        assert_eq!(w.ration_summary_v15().unwrap().issued, [0; 3]);
+        assert!(w.valid());
+        // An existing member who actually travels away is still a member,
+        // but cannot take communal stock from another location.
+        let mut found = false;
+        for seed in 1..=128 {
+            let mut x = WorldV3::synthetic_region_v15(seed, 1).unwrap();
+            let site = x.establish_settlement(1, "Travel camp").unwrap();
+            put_raw(&mut x, site, Resource::Food, 4);
+            if x.offer_destination(1, Position { x: 6, y: 0 }).unwrap() != TravelReply::Accepted {
+                continue;
+            }
+            x.advance(1, u32::MAX).unwrap();
+            if x.entity(1).unwrap().position() == Position::ORIGIN
+                || x.memberships.get(&1) != Some(&site)
+            {
+                continue;
+            }
+            x.set_rationing_v15(true).unwrap();
+            assert!(x
+                .issue_raw_ration_v15(1, x.completed_day() + 1, RationKindV15::Food)
+                .unwrap()
+                .is_none());
+            assert_eq!(x.settlement(site).unwrap().stock(Resource::Food), 4);
+            found = true;
+            break;
+        }
+        assert!(found, "actual remote member fixture");
+    }
+    #[test]
+    fn actual_communal_potable_rations_v15_preserve_cleanup_reservation_and_use_ledger() {
+        let (old, c) = cleanup_fixture_v9();
+        let (mut w, _) = migrate_to_v15(&old.to_compact_v9().unwrap()).unwrap();
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            2
+        );
+        let (_, job) = cleanup_offer_v9(&mut w, c);
+        assert_eq!(w.sanitation_reserved_mass_v9(c), 1);
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            1
+        );
+        let raw = w.consumed[Resource::Water.index()];
+        let potable = w.potable_consumed_v6();
+        let spent = w.sanitation_spent_v9();
+        let living = w.get_living_humans() as u64;
+        w.set_rationing_v15(true).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        let s = w.ration_summary_v15().unwrap();
+        assert_eq!(s.issued[2], 1);
+        assert_eq!(s.consumed[2], 1);
+        assert_eq!(w.potable_consumed_v6(), potable + 1);
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            0
+        );
+        assert!(matches!(
+            w.sanitation_job_v9(job).unwrap().status,
+            SanitationStatusV9::Open | SanitationStatusV9::Completed
+        ));
+        assert_eq!(
+            u64::from(w.sanitation_reserved_mass_v9(c)) + w.sanitation_spent_v9() - spent,
+            1
+        );
+        assert_eq!(
+            w.processing_totals_v6().unwrap().3[GoodV6::PotableWater.index()],
+            w.potable_consumed_v6() + w.sanitation_spent_v9()
+        );
+        // A processed drink does not add a second raw water consumption.
+        assert!(w.consumed[Resource::Water.index()] - raw < living);
+        assert!(w.valid());
+    }
+    #[test]
+    fn rations_v15_off_by_default_and_legacy_spatial14_keeps_original_behavior() {
+        let (mut new, c) = ration_camp_v15(5, 5, false);
+        let initial = new.gathered;
+        new.advance(1, u32::MAX).unwrap();
+        assert_eq!(new.ration_summary_v15().unwrap().issued, [0; 3]);
+        assert_eq!(new.settlement(c).unwrap().stock(Resource::Food), 5);
+        assert_eq!(
+            new.gathered[Resource::Food.index()],
+            initial[Resource::Food.index()] + 1
+        );
+        let mut old = WorldV3::synthetic_region_v14(7, 1).unwrap();
+        let c = old.establish_settlement(1, "Legacy camp").unwrap();
+        put_raw(&mut old, c, Resource::Food, 5);
+        put_raw(&mut old, c, Resource::Water, 5);
+        let raw = old.to_compact_v14().unwrap();
+        let mut restored = WorldV3::from_compact_v14(&raw).unwrap();
+        old.advance(1, u32::MAX).unwrap();
+        restored.advance(1, u32::MAX).unwrap();
+        assert_eq!(old.hash().unwrap(), restored.hash().unwrap());
+        assert_eq!(old.settlement(c).unwrap().stock(Resource::Food), 5);
+        assert!(old.ration_summary_v15().is_none());
+    }
+
+    #[test]
+    fn actual_communal_raw_ration_enters_existing_fictional_untreated_exposure_path() {
+        let mut found = false;
+        for seed in 1..=128 {
+            let mut w = WorldV3::synthetic_region_v15(seed, 1).unwrap();
+            let c = (-5..=5)
+                .flat_map(|x| (-5..=5).map(move |y| ChunkCoord { x, y }))
+                .find(|p| matches!(terrain_for(seed, *p), Terrain::Wetlands | Terrain::Coast));
+            let Some(c) = c else {
+                continue;
+            };
+            let pos = Position {
+                x: c.x * CHUNK_SIDE,
+                y: c.y * CHUNK_SIDE,
+            };
+            let actor = w.spawn_synthetic(SpeciesId::Human, 25, pos).unwrap();
+            let site = w.establish_settlement(actor, "Raw draw test").unwrap();
+            w.gather(actor, Resource::Water, 2).unwrap();
+            w.deposit(actor, site, Resource::Water, 2).unwrap();
+            w.set_rationing_v15(true).unwrap();
+            w.advance(1, u32::MAX).unwrap();
+            if w.disease_case_v9(actor)
+                .is_some_and(|d| d.source == ExposureV9::Environment)
+            {
+                let e = w.ration_event_v15(1).unwrap();
+                assert_eq!(e.actor, actor);
+                assert_eq!(e.kind, RationKindV15::RawWater);
+                assert!(e.consumed);
+                assert_eq!(w.settlement(site).unwrap().stock(Resource::Water), 1);
+                assert!(w.valid());
+                found = true;
+                break;
+            }
+        }
+        assert!(
+            found,
+            "actual fictional environmental exposure after communal raw intake"
+        );
     }
 }

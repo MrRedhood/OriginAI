@@ -32,3 +32,5 @@ v0.15 adds the real modern headless CLI and regression coverage; no new simulati
 v0.16 local voluntary adult aid uses real ownership and actual existing treatment, without attempting a full health service, maternal/child care, clinical diagnosis, disease research or unsupported species medicine. Next targeted dependency is optional autonomous initiation of existing reciprocal barter, not a speculative universal market.
 
 v0.17 closes a missing autonomous initiation slice for real local barter, not a full economy market. Next proposed implementation is explicit optional autonomous onsite communal subsistence (unreserved owned shared stock, actual consumption and access; no forced ownership).
+
+v0.18 adds adult onsite communal food/water issuance and actual consumption from existing unreserved property; lacks general welfare, calibrated fairness, universal distribution, stock transport and child/multispecies policies. Next finite daily shelter capacity should affect actual health, without rewriting unresolved family/canon.

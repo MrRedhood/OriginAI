@@ -180,3 +180,6 @@ The existing actor health phase may consult at most eight same-cell candidates u
 
 ### Spatial14 autonomous barter
 The existing v6 ownership and reservation ledger remains sole authority for local exchanges. The optional policy permits an independently willing actor to search at most eight same-cell candidates at bounded cadence and propose complementary actual owned raw materials. Maker evaluates terms before reservation; receiver later evaluates and can decline; changing needs or availability can withdraw. Sparse maker cadence and provenance are retained, automatic history cap10k within existing broader ledger, no invisible deletion. Older domains cannot have automatic provenance or policy.
+
+### Spatial15 adult communal subsistence
+The existing authoritative actor survival and settlement inventory phases remain sole owners. With explicit optional policy enabled, actual onsite adult members with missing personal supplies can request one unit via existing access; own supplies and existing guardian/personal processed categories take priority. Only unreserved communal stock is eligible; unavailable stock falls back to existing gathering. Separate actual issued/consumed event counts and bounded recent history preserve reproducible actor order, not a universal fairness promise. No forced personal transfer, no real purification model or additional economy.
