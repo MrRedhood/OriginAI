@@ -10,14 +10,14 @@ Commit 99d83f59ce15ba18e8ddd53e6e81a3923cc38823 and [CI 51948726417](https://git
 
 - Model 2 runs through World::autonomous or the CLI flag --model 2. It shares the existing Rust transaction, clock, ledger, extinction rule and intact-founder ascension. Only Rust commits state.
 - Seeded personality, ten emotions, bounded memory and sparse directed edges affect a C++20 utility planner. Decisions include purposes, reasons, competing scores and directive responses. Contact, warnings, tips, assistance, skill and shelter have simulation effects.
-- Budgeted session advancement, C storage lifecycle, snapshot validation, pending work and deterministic replay passed tests. The 365-day reference with seed 12345 has five survivors, 2,786 messages and 1,825 units consumed per resource.
-- All 28 Rust tests, C++ tests, both C consumers, Clippy, formatting and CLI checks passed. Local native ASan and UBSan passed. Local leak detection requires an untraced environment.
+- Budgeted session advancement, C storage lifecycle, snapshot validation, pending work and deterministic replay passed tests. The 365-day reference with seed 12345 has five survivors, 2,411 messages and 1,825 units consumed per resource.
+- All 29 Rust tests, C++ tests, both C consumers, Clippy, formatting and CLI checks passed. Local native ASan and UBSan passed. Local leak detection requires an untraced environment.
 - Eight 32-year autonomous runs passed with 1,024 randomized directives, 96 checkpoints and memory checks. The largest workload held 2,000 independent worlds. See docs/android-performance.md for measurements.
 - API 24 builds for ARM64, ARMv7 and x86-64, signed test-only APKs and private candidate packaging passed local checks.
 
 ## Implemented but not yet verified
 
-The reusable emulator job validates advertised ABIs. See the Actions run for the exact push. Scheduled nightly and version-tag release execution remain unverified.
+The [first v2 run](https://github.com/MrRedhood/OriginAI/actions/runs/51951001003) passed Linux CI and Android builds. Its emulator could not allocate the default data partition. The job now specifies a 2 GiB partition for testing advertised ABIs. See the Actions run for the exact push. Scheduled nightly and version-tag release execution remain unverified.
 
 ## Partially implemented
 

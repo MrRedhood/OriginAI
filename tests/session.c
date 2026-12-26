@@ -45,7 +45,7 @@ static int probe(void) {
     CHECK(!full.status && !memcmp(full.state_hash,r.state_hash,32));
     char hash[65];
     for(size_t i=0;i<32;i++) snprintf(hash+2*i,3,"%02x",(unsigned)r.state_hash[i]);
-    CHECK(!strcmp(hash,"bc3f1d0937e963a949235ecda05aac0c83dedeaefdb0ac99ab7ae8d2cca3d09b"));
+    CHECK(!strcmp(hash,"17a7011fb430185a823933692e378ecfce038bb534024b850404880955e7dfea"));
     CHECK(originai_order_v2(&a,366,1,ORIGINAI_REST).status==0);
     CHECK(originai_order_v2(&a,366,1,ORIGINAI_GATHER).status==ORIGINAI_INVALID);
     CHECK(!originai_close_v2(&a) && !originai_close_v2(&b));

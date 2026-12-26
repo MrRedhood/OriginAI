@@ -133,3 +133,30 @@ fn v2_extinction_and_ascension_halt_pending_work() {
             .unwrap()
     );
 }
+
+#[test]
+fn annual_contact_rounds_share_both_sites_and_include_real_choices() {
+    let mut w = World::autonomous(12345, FiveFounders);
+    let mut sites = [false; 2];
+    let mut agrees = 0;
+    let mut declines = 0;
+    let mut goals = std::collections::BTreeSet::new();
+    for _ in 0..365 {
+        w.step().unwrap();
+        let society = w.society().unwrap();
+        for message in &society.messages {
+            match message.signal {
+                Signal::Location(place) => sites[(place - 1) as usize] = true,
+                Signal::Agree => agrees += 1,
+                Signal::Decline => declines += 1,
+                _ => {}
+            }
+        }
+        for m in &society.minds {
+            goals.insert(m.decision.unwrap().goal as u8);
+        }
+    }
+    assert_eq!(sites, [true, true]);
+    assert!(agrees > 0 && declines > 0);
+    assert_eq!(goals.len(), 15);
+}

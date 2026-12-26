@@ -26,13 +26,13 @@ The Android result log includes the compile-time ABI, steady-clock duration of t
 
 ## Linux measurements for v0.2.0
 
-Local release build on Linux x86-64. Three fresh processes per size, 120 warm-up days, median elapsed time for the following 30 days. Peak RSS is the maximum Linux VmHWM across the three complete processes. Times exclude initialization, warm-up, save and load. Shared-host timings vary.
+Local release build on Linux x86-64. Three fresh processes per size, 120 warm-up days, median elapsed time for the following 365 days. Peak RSS is the maximum Linux VmHWM across the three complete processes. Times exclude initialization, warm-up, save and load. The benchmark shared the host with builds. Times vary with load.
 
-| Active NPCs | Independent five-person worlds | Median ms for 30 days | Peak RSS KiB |
+| Active NPCs | Independent five-person worlds | Median ms for 365 days | Peak RSS KiB |
 | ---: | ---: | ---: | ---: |
-| 5 | 1 | 0.762 | 1,268 |
-| 100 | 20 | 6.170 | 1,424 |
-| 1,000 | 200 | 57.013 | 2,544 |
-| 10,000 | 2,000 | 561.991 | 13,036 |
+| 5 | 1 | 1.795 | 1,276 |
+| 100 | 20 | 46.395 | 1,468 |
+| 1,000 | 200 | 890.034 | 2,808 |
+| 10,000 | 2,000 | 10,500.424 | 15,524 |
 
 This measures a batch of isolated simulations. IDs, food, knowledge and relationships are local to each world. No connected 10,000-person graph or million-person scaling result is implied. Extended checks time 365 days after warm-up. They enforce retained memory and edge limits and flag process RSS growth of 4,096 KiB plus one KiB per actor or more. This regression guard complements native sanitizers.

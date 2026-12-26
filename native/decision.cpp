@@ -44,7 +44,7 @@ extern "C" ChoiceV2 originai_plan_v2(ContextV2 x) noexcept {
     u[Train] = x.skill < 100 ? (drive + patience + confidence)/3 + 10 - x.skill/3 : -100;
     u[Bond] = x.partner ? (outgoing + happy + lonely + trust)/3 + lonely/2 - x.rejection/2 : -100;
     u[Contribute] = (teamwork + empathy + hope)/3 + 8 - x.shelter/4;
-    u[Project] = (drive + independent + curious)/3 + 8 - grief/3;
+    u[Project] = (drive + independent + curious)/3 + 8 - grief/3 - x.skill/4;
     // Keep a long-term objective across immediate interruptions. Retire
     // completed training/construction projects and unavailable social plans.
     if (x.shelter == 100) u[Contribute] = -100;

@@ -201,12 +201,19 @@ impl Society {
                 Signal::Offer
             } else if m.skill > self.minds[j].skill {
                 Signal::Lesson
-            } else if let Some(e) = m
-                .history
-                .entries
-                .iter()
-                .find(|e| e.kind == Kind::Discovery && (day + m.id).is_multiple_of(5))
-            {
+            } else if (day + m.id).is_multiple_of(5) {
+                // Alternate known sites so a first discovery cannot permanently
+                // crowd out a second one when the current contact is busy.
+                let preferred = 1 + ((day / 5) % 2) as u8;
+                let Some(e) = m
+                    .history
+                    .entries
+                    .iter()
+                    .filter(|e| e.kind == Kind::Discovery)
+                    .min_by_key(|e| e.place != preferred)
+                else {
+                    continue;
+                };
                 Signal::Location(e.place)
             } else {
                 continue;

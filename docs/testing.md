@@ -28,9 +28,9 @@ A local pass does not establish a hosted pass. Check workflow conclusions for th
 
 ## Model 2 verification
 
-The autonomous Linux reference for seed 12345 at 365 days is `bc3f1d0937e963a949235ecda05aac0c83dedeaefdb0ac99ab7ae8d2cca3d09b`. The C harness compares a continuous run and a save at day 31 followed by 334 queued days. It checks truncated input, buffer bounds, scheduling and duplicate rejection. Android compiles the same consumer into the probe.
+The autonomous Linux reference for seed 12345 at 365 days is `17a7011fb430185a823933692e378ecfce038bb534024b850404880955e7dfea`. The C harness compares a continuous run and a save at day 31 followed by 334 queued days. It checks truncated input, buffer bounds, scheduling and duplicate rejection. Android compiles the same consumer into the probe.
 
-The Rust suite contains 15 baseline tests and 13 additions covering trait-only differences, emotion and goal changes, fatigue, experience, protected memories, directed ties, local knowledge transfer, grief, forged IDs, conservation, ascension and extinction. A 512-command stream must match across budgets of 1, 7, 50 and 365, including serialization while paused. CTest checks copied input and output layouts and native priorities.
+The Rust suite contains 15 baseline tests and 14 additions covering trait-only differences, emotion and goal changes, fatigue, experience, protected memories, directed ties, local knowledge transfer, grief, forged IDs, conservation, ascension and extinction. A 512-command stream must match across budgets of 1, 7, 50 and 365, including serialization while paused. An annual contact trace checks that all 15 goals, both site tips and positive and negative cooperation responses occur. CTest checks copied input and output layouts and native priorities.
 
 After check.sh, run `python3 tools/behavior.py --extended` for eight seeded autonomous 32-year runs with 128 orders and 12 incremental checkpoints each. Python recomputes the hash, checks both ledgers and response counts, compares continuous and resumed results, validates the final replay and writes reports/behavior-stress.json. Normal checks run three one-year scenarios. Reports also include Linux cohort measurements.
 
