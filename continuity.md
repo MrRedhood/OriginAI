@@ -15,9 +15,17 @@ Commit 99d83f59ce15ba18e8ddd53e6e81a3923cc38823 and [CI 51948726417](https://git
 - Eight 32-year autonomous runs passed with 1,024 randomized directives, 96 checkpoints and memory checks. The largest workload held 2,000 independent worlds. See docs/android-performance.md for measurements.
 - API 24 builds for ARM64, ARMv7 and x86-64, signed test-only APKs and private candidate packaging passed local checks.
 
+## Verified on GitHub Actions
+
+[CI 51956186779](https://github.com/MrRedhood/OriginAI/actions/runs/51956186779) passed on f12cf72c44b758ab898a4144a3f940764bd3f11a. All 29 Rust tests, native tests and sanitizer checks including leak detection passed. The API 30 x86-64 emulator ran the x86-64, ARM64 and ARMv7 probes. The two ARM probes used binary translation. All three matched the Linux reference after checkpoint restoration. See docs/android-performance.md for timings and process memory.
+
+## Resolved validation issues
+
+The [first v2 run](https://github.com/MrRedhood/OriginAI/actions/runs/51951001003) passed Linux CI and Android builds. Its emulator could not allocate the default data partition. A [second run](https://github.com/MrRedhood/OriginAI/actions/runs/51952695163) passed 29 Rust tests and native sanitizers but the emulator still required 7.2 GiB despite a smaller requested size. The emulator now uses a separate disposable runner with no build-time NDKs. The [fresh-host run](https://github.com/MrRedhood/OriginAI/actions/runs/51953693419) booted API 30 and advertised x86-64, ARM64 and ARMv7. It timed out waiting for a first frame on the headless activity. Tests now wait for the native result and bound ADB calls.
+
 ## Implemented but not yet verified
 
-The [first v2 run](https://github.com/MrRedhood/OriginAI/actions/runs/51951001003) passed Linux CI and Android builds. Its emulator could not allocate the default data partition. A [second run](https://github.com/MrRedhood/OriginAI/actions/runs/51952695163) passed 29 Rust tests and native sanitizers but the emulator still required 7.2 GiB despite a smaller requested size. The emulator now uses a separate disposable runner with no build-time NDKs. The [fresh-host run](https://github.com/MrRedhood/OriginAI/actions/runs/51953693419) booted API 30 and advertised x86-64, ARM64 and ARMv7. It timed out waiting for a first frame on the headless activity. Tests now wait for the native result and bound ADB calls. See the Actions run for the exact push. Scheduled nightly and version-tag release execution remain unverified.
+Scheduled nightly and version-tag release execution remain unverified. The API 24 minimum is a build target. API 24 execution, hardware ARM performance and filesystem recovery after process death still need device testing.
 
 ## Partially implemented
 
