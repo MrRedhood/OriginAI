@@ -874,3 +874,62 @@ fn cli_work_proficiency_is_explicit_spatial19_policy() {
         assert_eq!(original, std::fs::read(&file).unwrap());
     }
 }
+
+#[test]
+fn cli_soil_care_is_explicit_spatial20_policy() {
+    let d = Temp::new();
+    let file = d.path("soil-care");
+    data(&[
+        "spatial-create",
+        "--version",
+        "20",
+        "--seed",
+        "12345",
+        "--scenario",
+        "synthetic_region",
+        "--count",
+        "8",
+        "--rationing",
+        "1",
+        "--auto-barter",
+        "1",
+        "--finite-shelter",
+        "1",
+        "--survey-diffusion",
+        "1",
+        "--demand-cargo",
+        "1",
+        "--work-proficiency",
+        "1",
+        "--soil-care",
+        "1",
+        "--format",
+        "compact",
+        "--output",
+        &file,
+    ]);
+    let original = std::fs::read(&file).unwrap();
+    let w = WorldV3::from_compact_v20(&original).unwrap();
+    assert!(w.soil_summary_v20().unwrap().enabled);
+    assert!(w.proficiency_summary_v19().unwrap().enabled);
+    for (v, flag) in [("19", "1"), ("20", "2")] {
+        fail(&[
+            "spatial-create",
+            "--version",
+            v,
+            "--seed",
+            "12345",
+            "--scenario",
+            "synthetic_region",
+            "--count",
+            "8",
+            "--soil-care",
+            flag,
+            "--format",
+            "compact",
+            "--output",
+            &file,
+        ]);
+        assert_eq!(original, std::fs::read(&file).unwrap());
+    }
+}

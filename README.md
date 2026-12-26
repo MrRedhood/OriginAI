@@ -124,3 +124,6 @@ Explicit spatial18/ABI18 adds optional actual local observation of an existing f
 
 ## v0.22 development candidate — work-proven specialization
 Explicit spatial19/ABI19 adds optional processing experience in five real recipe domains. Only independently accepted successful labor contributes, and bounded additional useful progress after six actual same-domain workdays never creates extra output or bypasses materials or tool wear. Old behavior remains default off.
+
+## v0.23 development candidate — soil fertility
+Explicit spatial20/ABI20 optional bounded soil history makes subsequent harvests respond to actual past crop removal. Existing fallow recovery is gradual; actual independently accepted amendment consumes privately accounted free manufactured Compost. The provisional fictional rates are not real agricultural advice.

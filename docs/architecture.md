@@ -195,3 +195,6 @@ The existing authoritative v10 cargo reservation, physical travel, independent r
 
 ### Spatial19 work proficiency
 Bounded sparse state records actual accepted useful processing labor, disjoint recipe domains and initial baseline. The existing Rust economy remains authoritative. Bonus advances useful work only, capped to the recipe's remaining units, and all prior material, tools, ownership, capacity and voluntary lease gates remain intact. No new labor authority or fabricated history.
+
+### Spatial20 soil care
+Actual planted fertility persists with each crop. Harvest produces measured depletion and no retrospective changes to the crop just harvested. Fallow recovery and actual eligible adult onsite amendment update a bounded per-site ledger; Compost is a manufactured material incorporated into soil, not a vanished good, and is explicitly included in the existing manufactured mass identity. Existing resource, work and ownership mechanisms remain authoritative.

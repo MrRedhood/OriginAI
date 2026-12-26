@@ -67,6 +67,7 @@ mod migration_v16;
 mod migration_v17;
 mod migration_v18;
 mod migration_v19;
+mod migration_v20;
 pub use migration_v11::{migrate_to_v11, MigrationReceiptV11, MigrationV11Error};
 pub use migration_v12::{migrate_to_v12, MigrationReceiptV12, MigrationV12Error};
 pub use migration_v13::{migrate_to_v13, MigrationReceiptV13, MigrationV13Error};
@@ -76,6 +77,7 @@ pub use migration_v16::{migrate_to_v16, MigrationReceiptV16, MigrationV16Error};
 pub use migration_v17::{migrate_to_v17, MigrationReceiptV17, MigrationV17Error};
 pub use migration_v18::{migrate_to_v18, MigrationReceiptV18, MigrationV18Error};
 pub use migration_v19::{migrate_to_v19, MigrationReceiptV19, MigrationV19Error};
+pub use migration_v20::{migrate_to_v20, MigrationReceiptV20, MigrationV20Error};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -110,7 +112,7 @@ pub use compact_v4::{
 pub use compact_v4::{
     COMPACT_DICTIONARY_MAGIC_V11, COMPACT_MAGIC_V10, COMPACT_MAGIC_V11, COMPACT_MAGIC_V12,
     COMPACT_MAGIC_V13, COMPACT_MAGIC_V14, COMPACT_MAGIC_V15, COMPACT_MAGIC_V16, COMPACT_MAGIC_V17,
-    COMPACT_MAGIC_V18, COMPACT_MAGIC_V19,
+    COMPACT_MAGIC_V18, COMPACT_MAGIC_V19, COMPACT_MAGIC_V20,
 };
 mod spatial_v4;
 pub use spatial_v4::{
@@ -126,10 +128,12 @@ pub use cognition_v4::{
 mod auto_barter_v14;
 mod demand_cargo_v18;
 mod proficiency_v19;
+mod soil_v20;
 pub use proficiency_v19::{
     ProficiencySummaryV19, ProficiencyV19, WorkDomainV19, WorkProfileV19, PRACTICE_THRESHOLD_V19,
     PROFICIENCY_DOMAINS_V19,
 };
+pub use soil_v20::{SoilPlantV20, SoilSiteV20, SoilSummaryV20, SoilV20};
 mod diffusion_v17;
 pub use demand_cargo_v18::{
     DemandCargoLinkV18, DemandCargoSummaryV18, DemandCargoV18, TaskDemandV18,
@@ -619,6 +623,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proficiency_v19: Option<ProficiencyV19>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    soil_v20: Option<SoilV20>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -767,6 +773,7 @@ impl WorldV3 {
             diffusion_v17: None,
             demand_cargo_v18: None,
             proficiency_v19: None,
+            soil_v20: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1455,14 +1462,33 @@ impl WorldV3 {
             } else {
                 false
             };
+            let soil_work = if !cargo_day
+                && !expedition_day
+                && !diffusion_work
+                && !agenda_work
+                && !researched
+                && !cleaned
+                && !self.minor_v5(id)
+            {
+                self.soil_amend_work_v20(id, day)?
+            } else {
+                false
+            };
             processed = if cargo_day
+                || soil_work
                 || expedition_day
                 || diffusion_work
                 || researched
                 || agenda_work
                 || cleaned
             {
-                cargo_delivery || surveyed || diffusion_work || researched || agenda_work || cleaned
+                cargo_delivery
+                    || surveyed
+                    || diffusion_work
+                    || researched
+                    || agenda_work
+                    || cleaned
+                    || soil_work
             } else {
                 self.processing_work_v6(id, day)?
             };
@@ -1796,6 +1822,7 @@ impl WorldV3 {
             && self.validate_diffusion_v17(latest)
             && self.validate_demand_cargo_v18(latest)
             && self.validate_proficiency_v19(latest)
+            && self.validate_soil_v20(latest)
             && self
                 .transport_v8
                 .as_ref()

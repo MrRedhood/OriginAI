@@ -115,6 +115,7 @@ impl<'a, W: Write> Encoder<'a, W> {
                 || magic == &COMPACT_MAGIC_V17
                 || magic == &COMPACT_MAGIC_V18
                 || magic == &COMPACT_MAGIC_V19
+                || magic == &COMPACT_MAGIC_V20
             {
                 2
             } else {
@@ -662,6 +663,7 @@ pub const COMPACT_MAGIC_V16: [u8; 8] = *b"OAI17D\0\x01";
 pub const COMPACT_MAGIC_V17: [u8; 8] = *b"OAI18D\0\x01";
 pub const COMPACT_MAGIC_V18: [u8; 8] = *b"OAI19D\0\x01";
 pub const COMPACT_MAGIC_V19: [u8; 8] = *b"OAI20D\0\x01";
+pub const COMPACT_MAGIC_V20: [u8; 8] = *b"OAI21D\0\x01";
 impl WorldV3 {
     /// Bounded dictionary wire encoding with the existing compressed/raw caps.
     /// Canonical state hash is unchanged; encoder checksum covers dictionary JSON.
@@ -857,6 +859,29 @@ impl WorldV3 {
     }
     pub fn compact_preflight_spatial_v19(&self) -> Result<CompactPreflightV10, V3Error> {
         self.dictionary_preflight_for(19, &COMPACT_MAGIC_V19)
+    }
+    pub fn write_compact_v20(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
+        self.write_dictionary_version(sink, 20, &COMPACT_MAGIC_V20)
+    }
+    pub fn to_compact_v20(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 20 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_v20(&mut bytes).map_err(encode_error)?;
+        Ok(bytes)
+    }
+    pub fn from_compact_v20(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::from_dictionary_version(bytes, 20, &COMPACT_MAGIC_V20)
+    }
+    pub fn save_compact_atomic_v20(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_dictionary_atomic_for(path, 20, &COMPACT_MAGIC_V20)
+    }
+    pub fn load_compact_file_v20(path: &Path) -> io::Result<Self> {
+        Self::load_dictionary_file_for(path, 20, &COMPACT_MAGIC_V20)
+    }
+    pub fn compact_preflight_spatial_v20(&self) -> Result<CompactPreflightV10, V3Error> {
+        self.dictionary_preflight_for(20, &COMPACT_MAGIC_V20)
     }
     fn write_dictionary_version(
         &self,

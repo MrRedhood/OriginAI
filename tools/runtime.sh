@@ -26,6 +26,7 @@ v16hash=""
 v17hash=""
 v18hash=""
 v19hash=""
+v20hash=""
 v11hash=""
 dictionary11hash=""
 v10hash0=""
@@ -60,6 +61,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "SOIL_V20_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "PROFICIENCY_V19_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "DEMAND_CARGO_V18_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "DIFFUSION_V17_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
@@ -171,6 +173,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current19=$(sed -n 's/.*PROFICIENCY_V19_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current19"
     if [[ -n "$v19hash" ]]; then test "$current19" = "$v19hash"; else v19hash=$current19; fi
+    current20=$(sed -n 's/.*SOIL_V20_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current20"
+    if [[ -n "$v20hash" ]]; then test "$current20" = "$v20hash"; else v20hash=$current20; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

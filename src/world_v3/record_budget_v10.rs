@@ -40,7 +40,7 @@ impl WorldV3 {
     /// synthetic scenarios. No hidden automatic bump, no canonical override.
     pub fn configure_record_limit_v10(&mut self, max: u32) -> Result<(), V3Error> {
         self.ensure_boundary()?;
-        if !(10..=19).contains(&self.spatial_version())
+        if !(10..=20).contains(&self.spatial_version())
             || self.scenario != ScenarioV3::Synthetic
             || self.day != 0
             || self.pending_days != 0
@@ -76,7 +76,7 @@ impl WorldV3 {
     }
     pub(super) fn validate_record_budget_v10(&self) -> bool {
         self.record_budget_v10.as_ref().is_none_or(|b| {
-            (10..=19).contains(&self.spatial_version())
+            (10..=20).contains(&self.spatial_version())
                 && self.scenario == ScenarioV3::Synthetic
                 && valid_limit(b.max_lifetime_records)
         })

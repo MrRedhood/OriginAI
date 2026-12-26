@@ -31,9 +31,9 @@ int main(void){
     assert(autonomy.lifecycle.occupied==autonomy_sliced.lifecycle.occupied&&autonomy.lifecycle.vacant==autonomy_sliced.lifecycle.vacant&&autonomy.lifecycle.abandoned==autonomy_sliced.lifecycle.abandoned);
     Result wrong_autonomy=run(1000,2,4096,12345,0,2,(Observer){0});
     assert(!strcmp(wrong_autonomy.status,"error")&&!wrong_autonomy.initialized);
-    assert(a.version==19&&b.version==19&&founder.version==19&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
-    assert(a.persistence_format==20&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
-    printf("OAI20D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
+    assert(a.version==20&&b.version==20&&founder.version==20&&a.capacity.lifetime_limit==100000&&!a.capacity.opted_in);
+    assert(a.persistence_format==21&&a.payload_metrics&&a.compressed_payload_bytes+56==a.save_bytes&&a.lifecycle_reload_equal&&a.settlement_autonomy==0);
+    printf("OAI21D %u-byte container, raw %" PRIu64 "; lifecycle %u occupied/%u vacant/%u abandoned; enabled run %u/%u/%u.\n",
         a.save_bytes,a.raw_payload_bytes,a.lifecycle.occupied,a.lifecycle.vacant,a.lifecycle.abandoned,
         autonomy.lifecycle.occupied,autonomy.lifecycle.vacant,autonomy.lifecycle.abandoned);
     Result coast=run(1,1,4096,12345,0,0,(Observer){0});
@@ -112,6 +112,15 @@ int main(void){
     assert(a.have_proficiency&&a.proficiency_reload_equal&&!a.proficiency.enabled&&!a.proficiency.profiles);
     printf("Work proficiency: 3 actual prior jobs, bonus %" PRIu64 ", experienced day %u vs control day %u, exact hash %s.\n",
         proficiency.proficiency.bonus[0],proficiency.days,proficiency.control_completed_day,proficiency.hash);
-    printf("ABI19 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
+    Result soil=run(6,1,4096,12345,0,0,(Observer){0});
+    Result soil_small_budget=run(6,1,256,12345,0,0,(Observer){0});
+    assert(!strcmp(soil.status,"passed")&&soil.hash_verified&&soil.have_soil_result&&soil.soil_reload_equal);
+    assert(!strcmp(soil_small_budget.status,"passed")&&soil_small_budget.hash_verified&&soil_small_budget.soil_reload_equal);
+    assert(!strcmp(soil.hash,soil_small_budget.hash)&&same_soil_summary(&soil.soil_summary,&soil_small_budget.soil_summary)&&same_soil_site(&soil.soil_site,&soil_small_budget.soil_site));
+    assert(soil.soil_first.yield==soil.soil_control_first.yield&&soil.soil_second.yield<soil.soil_control_second.yield&&soil.soil_site.amendments>soil.soil_prior_amendments&&soil.soil_compost_used_after==soil.soil_compost_used_before+1);
+    assert(a.have_soil&&a.soil_reload_equal&&!a.soil_summary.enabled&&!a.soil_summary.harvests);
+    printf("Soil: first yield %u, repeated yield %u vs control %u, amended %u to %u, exact hash %s.\n",
+        soil.soil_first.yield,soil.soil_second.yield,soil.soil_control_second.yield,soil.soil_prior_fertility,soil.soil_site.current,soil.hash);
+    printf("ABI20 harness host boundaries passed; deterministic hash %s (calls %" PRIu64 " vs %" PRIu64 "); cancellation after %" PRIu64 " call.\n",a.hash,a.calls,b.calls,c.calls);
     return 0;
 }

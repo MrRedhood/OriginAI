@@ -58,6 +58,8 @@ LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$wor
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 21 1 4096 > "$out/host-fixture-diffusion.json"
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 2 1 4096 > "$out/host-fixture-demand.json"
 LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 3 1 4096 > "$out/host-fixture-proficiency.json"
+LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/host-benchmark" 6 1 4096 > "$out/host-fixture-soil.json"
+python3 -m json.tool "$out/host-fixture-soil.json" >/dev/null
 python3 -m json.tool "$out/host-fixture-proficiency.json" >/dev/null
 python3 -m json.tool "$out/host-fixture-demand.json" >/dev/null
 python3 -m json.tool "$out/host-fixture-diffusion.json" >/dev/null

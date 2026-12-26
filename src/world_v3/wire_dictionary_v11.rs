@@ -459,6 +459,7 @@ fn member_limit(name: &str, field: &str) -> usize {
         ("DiffusionV17", "sites") => 10_000,
         ("DemandCargoV18", "contacts" | "links") => 20_000,
         ("ProficiencyV19", "profiles") => 60_000,
+        ("SoilV20", "sites") => 10_000,
         _ => WIRE_COLLECTION_LIMIT,
     }
 }

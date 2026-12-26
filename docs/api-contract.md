@@ -137,3 +137,6 @@ Exclusive include/originai_v18.h and OAI19D compact/checkpoint. Explicit policy 
 
 ### ABI19/spatial19 (v0.22 candidate)
 New include/originai_v19.h, OAI20D/CK, explicit create-only CLI domain19 and --work-proficiency 0|1. Copied per-worker profile, job-domain and aggregate accounting; default disabled. Existing ABI1–18 and prior compact snapshots continue unchanged; explicit upgrade creates zero training records. Disable retains records, stops new benefits.
+
+### ABI20/spatial20
+Include/originai_v20.h, OAI21D/CK. Copied soil state, summary and recorded harvested fertility. CLI explicit --soil-care 0|1 with domain20, default off; older formats and ABI versions unchanged. No invented past fertility loss on migration.

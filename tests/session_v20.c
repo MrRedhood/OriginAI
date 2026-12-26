@@ -1,0 +1,114 @@
+#include "originai_v20.h"
+#include "originai_v19.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#define REPORT(...) __android_log_print(ANDROID_LOG_INFO,"OriginAI",__VA_ARGS__)
+#else
+#define REPORT(...) printf(__VA_ARGS__)
+#define TEST_ABI "host"
+#endif
+#define CHECK(x) do{if(!(x)){REPORT("FAIL soil abi=%s line=%d\n",TEST_ABI,__LINE__);return 1;}}while(0)
+typedef struct {uint64_t ids[4];unsigned count;uint64_t site;} Camp;
+typedef struct {uint32_t yield,fertility,health,planted,day;} CropResult;
+static uint64_t farmer(OriginAIWorldV20*w,const Camp*c){
+    for(unsigned i=0;i<c->count;i++){OriginAIEntityV20 e;if(originai_v20_entity(w,c->ids[i],&e)==0&&e.life==1&&e.x==0&&e.y==0)return c->ids[i];}
+    return 0;
+}
+static int job(OriginAIWorldV20*w,const Camp*c,uint32_t recipe,uint64_t*out){
+    uint64_t a=farmer(w,c);if(!a||originai_v20_offer_processing(w,a,c->site,recipe,100,out)!=0)return 0;
+    OriginAIProcessingV20 j;OriginAIProgressV20 p;
+    for(unsigned n=0;n<60;n++){
+        if(originai_v20_processing(w,*out,&j)!=0)return 0;
+        if(j.state==ORIGINAI_V20_PROCESS_COMPLETE)return 1;
+        if(j.state!=ORIGINAI_V20_PROCESS_OPEN||originai_v20_advance(w,1,UINT32_MAX,&p)!=0)return 0;
+    }
+    return 0;
+}
+static int cycle(OriginAIWorldV20*w,const Camp*c,CropResult*out){
+    uint64_t a=farmer(w,c),id;if(!a)return 0;
+    if(originai_v20_gather(w,a,ORIGINAI_V3_FOOD,2)!=0||originai_v20_deposit(w,a,c->site,ORIGINAI_V3_FOOD,2)!=0)return 0;
+    OriginAISettlementV20 s;if(originai_v20_settlement(w,c->site,&s)!=0)return 0;
+    if(s.stock[ORIGINAI_V3_WATER]<40){
+        uint32_t n=40-s.stock[ORIGINAI_V3_WATER];
+        if(originai_v20_gather(w,a,ORIGINAI_V3_WATER,n)==0)(void)originai_v20_deposit(w,a,c->site,ORIGINAI_V3_WATER,n);
+    }
+    if(!job(w,c,ORIGINAI_V20_RECIPE_SELECT_SEED,&id)||!job(w,c,ORIGINAI_V20_RECIPE_PLANT_CROP,&id))return 0;
+    OriginAICropV20 p;OriginAIProgressV20 progress;
+    if(originai_v20_crop(w,c->site,&p)!=0||!p.present)return 0;
+    out->fertility=p.fertility;out->planted=p.planted_day;
+    for(unsigned n=0;n<85;n++){
+        if(originai_v20_crop(w,c->site,&p)!=0||!p.present)return 0;
+        if(p.ripe)break;
+        if(originai_v20_advance(w,1,UINT32_MAX,&progress)!=0)return 0;
+    }
+    if(!p.ripe)return 0;
+    out->health=p.health;
+    if(!job(w,c,ORIGINAI_V20_RECIPE_HARVEST_CROP,&id))return 0;
+    OriginAIProcessingV20 j;OriginAIPopulationV20 pop;
+    if(originai_v20_processing(w,id,&j)!=0||originai_v20_population(w,&pop)!=0)return 0;
+    out->yield=j.result_units;out->day=pop.completed_day;return 1;
+}
+static uint8_t* save(OriginAIWorldV20*w,uint32_t*len){
+    *len=0;if(originai_v20_save(w,ORIGINAI_V20_COMPACT,NULL,0,len)!=0)return NULL;
+    uint8_t*b=malloc(*len);if(!b)return NULL;
+    if(originai_v20_save(w,ORIGINAI_V20_COMPACT,b,*len,len)!=0){free(b);return NULL;}return b;
+}
+int originai_v20_probe(void){
+    CHECK(originai_v20_version()==20);
+    const uint8_t name[]="Farm";
+    for(uint64_t seed=1;seed<=200;seed++){
+        OriginAIWorldV20*w=NULL,*old=NULL,*split=NULL;Camp c={{1,0,0,0},1,0};
+        CHECK(originai_v20_create(seed,ORIGINAI_V20_SYNTHETIC_REGION,4,&w)==0);
+        CHECK(originai_v20_establish(w,1,name,4,&c.site)==0);
+        OriginAISoilSiteV20 soil;
+        CHECK(originai_v20_soil_site(w,c.site,&soil)==0&&!soil.present);
+        if(!soil.supported){originai_v20_close(w);continue;}
+        for(uint64_t id=2;id<=4;id++){uint32_t accepted;CHECK(originai_v20_invite(w,c.site,id,&accepted)==0);if(accepted)c.ids[c.count++]=id;}
+        uint32_t len;uint8_t*b=save(w,&len);CHECK(b);CHECK(originai_v20_load(b,len,&old)==0);free(b);
+        CHECK(originai_v20_set_soil_care(w,2)==ORIGINAI_V20_INVALID&&originai_v20_set_soil_care(w,1)==0);
+        CropResult first,old_first,second,old_second;
+        if(!cycle(w,&c,&first)||!cycle(old,&c,&old_first)||first.yield!=old_first.yield||first.day!=old_first.day||
+           !cycle(w,&c,&second)||!cycle(old,&c,&old_second)||second.yield>=old_second.yield||second.fertility>=old_second.fertility||
+           second.health!=old_second.health||second.planted!=old_second.planted||second.day!=old_second.day){originai_v20_close(old);originai_v20_close(w);continue;}
+        CHECK(originai_v20_soil_site(w,c.site,&soil)==0&&soil.present&&soil.harvests==2&&soil.current<soil.base&&soil.depleted>0);
+        OriginAISoilSiteV20 absent;CHECK(originai_v20_soil_site(old,c.site,&absent)==0&&!absent.present);
+        CHECK(originai_v20_close(old)==0);
+        CHECK(originai_v20_set_soil_care(w,0)==0);
+        OriginAIGoodsV20 goods;OriginAIEconomyTotalsV20 before,after;
+        CHECK(originai_v20_goods(w,c.site,&goods)==0&&originai_v20_economy_totals(w,&before)==0);
+        uint64_t compost;
+        if(goods.amounts[ORIGINAI_V20_ORGANIC_WASTE]<2||!job(w,&c,ORIGINAI_V20_RECIPE_COMPOST,&compost)){originai_v20_close(w);continue;}
+        CHECK(originai_v20_goods(w,c.site,&goods)==0&&goods.amounts[ORIGINAI_V20_COMPOST]==2);
+        CHECK(originai_v20_economy_totals(w,&after)==0&&after.used[ORIGINAI_V20_ORGANIC_WASTE]==before.used[ORIGINAI_V20_ORGANIC_WASTE]+2);
+        CHECK(originai_v20_soil_site(w,c.site,&soil)==0);
+        uint32_t prior_fertility=soil.current,prior_amendments=soil.amendments;
+        CHECK(originai_v20_set_soil_care(w,1)==0);
+        b=save(w,&len);CHECK(b&&!memcmp(b,"OAI21D",6));
+        OriginAIWorldV19*previous=NULL;CHECK(originai_v19_load(b,len,&previous)!=0&&previous==NULL);
+        CHECK(originai_v20_load(b,len,&split)==0);free(b);
+        OriginAIProgressV20 p;uint32_t days=0;
+        for(;days<20;days++){
+            CHECK(originai_v20_advance(w,1,UINT32_MAX,&p)==0);
+            CHECK(originai_v20_soil_site(w,c.site,&soil)==0);
+            if(soil.amendments>prior_amendments){days++;break;}
+        }
+        if(soil.amendments==prior_amendments){originai_v20_close(split);originai_v20_close(w);continue;}
+        CHECK(soil.current>prior_fertility&&soil.last_amender&&soil.last_amend_gain&&soil.last_amend_gain<=6);
+        OriginAIEconomyTotalsV20 final;CHECK(originai_v20_economy_totals(w,&final)==0);
+        CHECK(final.used[ORIGINAI_V20_COMPOST]==after.used[ORIGINAI_V20_COMPOST]+soil.amendments-prior_amendments);
+        CHECK(originai_v20_advance(split,days,1,&p)==0);
+        while(p.core.pending_days)CHECK(originai_v20_advance(split,0,7,&p)==0);
+        uint8_t hash[64],other[64];CHECK(originai_v20_hash(w,hash)==0&&originai_v20_hash(split,other)==0&&!memcmp(hash,other,64));
+        REPORT("SOIL_V20_OK abi=%s hash=%.*s depleted_yield=%u old_yield=%u amendments=%u\n",TEST_ABI,64,(const char*)hash,second.yield,old_second.yield,soil.amendments);
+        CHECK(originai_v20_close(split)==0&&originai_v20_close(w)==0);return 0;
+    }
+    REPORT("FAIL no actual paired repeated crop and compost fixture abi=%s\n",TEST_ABI);return 1;
+}
+#ifndef __ANDROID__
+int main(void){return originai_v20_probe();}
+#endif
+

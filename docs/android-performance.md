@@ -206,3 +206,6 @@ Actual new ABI18 eight native host scenarios passed; separate synthetic observed
 
 ### v0.22 processing proficiency host fixture
 Nine actual independent host APK harness paths, including same-world trained/generic pair. Proficiency advances one real job day sooner with same resources and tool wear, not a broad scalability benchmark. Hosted exact Android results pending; no physical phone measurements.
+
+### v0.23 soil care host fixture
+Actual paired two harvest scenarios, actual manufactured Compost and local accepted labor. No claimed physical Android performance. Earlier hosted exact v0.19 14 and v0.20 16 distinct actual APK reports saved under docs/benchmarks; native x86 API24/30 and translated ARM64/ARMv7 on API30. All four CI jobs passed for each revision.

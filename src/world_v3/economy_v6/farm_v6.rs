@@ -50,7 +50,7 @@ impl WorldV3 {
     pub(in crate::world_v3) fn cultivated_food_v6(&self) -> u64 {
         self.economy_v6.as_ref().map_or(0, |e| e.cultivated_food)
     }
-    fn field_fertility_v6(&self, id: u64) -> Option<u8> {
+    pub(in crate::world_v3) fn field_fertility_v6(&self, id: u64) -> Option<u8> {
         match terrain_for(self.seed, self.settlements.get(&id)?.position().chunk()) {
             Terrain::Plains => Some(85),
             Terrain::Forest => Some(70),
@@ -99,7 +99,7 @@ impl WorldV3 {
             RecipeV6::PlantCrop => {
                 let used = e.used[seed].checked_add(1).ok_or(V3Error::Overflow)?;
                 let sown = e.sown_seeds.checked_add(1).ok_or(V3Error::Overflow)?;
-                let fertility = self.field_fertility_v6(j.settlement).unwrap();
+                let (fertility, soil) = self.prepare_soil_plant_v20(j.settlement, day)?;
                 let e = self.economy_v6.as_mut().unwrap();
                 e.used[seed] = used;
                 e.sown_seeds = sown;
@@ -116,9 +116,13 @@ impl WorldV3 {
                         dry_days: 0,
                     },
                 );
+                if let Some(r) = soil {
+                    self.commit_soil_v20(r);
+                }
             }
             RecipeV6::HarvestCrop => {
                 result = self.farm_plot_v6(j.settlement).unwrap().yield_units();
+                let soil = self.prepare_soil_harvest_v20(j.settlement, day, result)?;
                 let total = e
                     .cultivated_food
                     .checked_add(u64::from(result))
@@ -131,6 +135,9 @@ impl WorldV3 {
                 let e = self.economy_v6.as_mut().unwrap();
                 e.cultivated_food = total;
                 e.farms.remove(&j.settlement);
+                if let Some(r) = soil {
+                    self.commit_soil_v20(r);
+                }
             }
             _ => return Err(V3Error::Invalid),
         }
@@ -144,7 +151,8 @@ impl WorldV3 {
         j.result_units = result;
         Ok(())
     }
-    pub(super) fn fail_farm_v6(&mut self, id: u64) -> Result<(), V3Error> {
+    pub(super) fn fail_farm_v6(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
+        let soil = self.prepare_soil_failed_crop_v20(id, day)?;
         // Losing a standing crop does not delete any inventory. A previously
         // reserved harvest has no materials to return; cancel it and release its worker.
         let pending = self
@@ -169,6 +177,9 @@ impl WorldV3 {
             j.state = ProcessingStateV6::Cancelled;
             j.raw = [0; 6];
             j.goods = [0; GOODS_COUNT];
+        }
+        if let Some(r) = soil {
+            self.commit_soil_v20(r);
         }
         Ok(())
     }
@@ -230,7 +241,7 @@ impl WorldV3 {
             }
         }
         if p.health == 0 {
-            self.fail_farm_v6(id)?;
+            self.fail_farm_v6(id, day)?;
         } else {
             self.economy_v6.as_mut().unwrap().farms.insert(id, p);
         }
@@ -280,7 +291,7 @@ impl EconomyV6 {
             return false;
         }
         self.farms.iter().all(|(&id, p)| {
-            w.field_fertility_v6(id) == Some(p.fertility)
+            w.valid_plot_fertility_v20(id, p)
                 && p.planted_day <= p.last_growth_day
                 && p.last_growth_day <= latest
                 && p.growth <= GROWTH_TARGET

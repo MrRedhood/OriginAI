@@ -459,6 +459,7 @@ impl EconomyV6 {
                     x.checked_add(self.sown_seeds)
                         .and_then(|v| v.checked_add(self.potable_consumed))
                         .and_then(|v| v.checked_add(w.sanitation_spent_v9()))
+                        .and_then(|v| v.checked_add(w.soil_compost_spent_v20()))
                 })
             && self.valid_farms(w, latest)
             && self.valid_utilities(w, latest)
@@ -948,8 +949,24 @@ impl WorldV3 {
     }
     /// Daily coarse storage exposure. Food units physically change into waste;
     /// no unbounded lot scan, no claims about real-world food safety.
+    /// Actual manufactured good is not raw consumption a second time.
+    pub(super) fn consume_soil_compost_v20(&mut self, id: u64) -> Result<bool, V3Error> {
+        let e = self.economy_v6.as_mut().ok_or(V3Error::BadSave)?;
+        let k = GoodV6::Compost.index();
+        let Some(s) = e.stores.get_mut(&id) else {
+            return Ok(false);
+        };
+        if s.quantities[k] == 0 {
+            return Ok(false);
+        }
+        let used = e.used[k].checked_add(1).ok_or(V3Error::Overflow)?;
+        s.quantities[k] -= 1;
+        e.used[k] = used;
+        Ok(true)
+    }
     pub(super) fn economy_settlement_tick_v6(&mut self, id: u64, day: u32) -> Result<(), V3Error> {
         self.condition_tick_v6(id, day);
+        self.soil_fallow_tick_v20(id, day)?;
         self.inundation_economy_tick_v12(id, day)?;
         self.farm_tick_v6(id, day)?;
         let storage_usable = self.usable_storage_v6(id);
@@ -1148,7 +1165,7 @@ impl WorldV3 {
             p.moisture = 100;
             p.health -= crop_loss;
             if crop_failed {
-                self.fail_farm_v6(id)?;
+                self.fail_farm_v6(id, day)?;
             } else {
                 self.economy_v6.as_mut().unwrap().farms.insert(id, p);
             }
@@ -2872,5 +2889,381 @@ mod tests {
         assert!(w.valid());
         w.advance(2, 1).unwrap();
         assert_eq!(w.set_work_proficiency_v19(true), Err(V3Error::Busy));
+    }
+    fn local_farmer_v20(w: &WorldV3, site: u64) -> Option<u64> {
+        let pos = w.settlement(site)?.position();
+        w.settlement(site)?.members().find(|&id| {
+            w.entity(id)
+                .is_some_and(|a| a.life() == Life::Alive && a.position() == pos)
+                && !w.minor_v5(id)
+        })
+    }
+    fn soil_job_v20(w: &mut WorldV3, site: u64, recipe: RecipeV6) -> Option<u64> {
+        let a = local_farmer_v20(w, site)?;
+        let j = w.offer_processing_v6(a, site, recipe, 100).ok()?;
+        for _ in 0..60 {
+            let job = w.processing_job_v6(j)?;
+            if job.state == ProcessingStateV6::Completed {
+                return Some(j);
+            }
+            if job.state != ProcessingStateV6::Open {
+                return None;
+            }
+            w.advance(1, u32::MAX).ok()?;
+        }
+        None
+    }
+    fn soil_cycle_v20(w: &mut WorldV3, site: u64) -> Option<(u32, u8, u8, u32)> {
+        let a = local_farmer_v20(w, site)?;
+        w.gather(a, Resource::Food, 2).ok()?;
+        w.deposit(a, site, Resource::Food, 2).ok()?;
+        let available = w.settlement(site)?.stock(Resource::Water);
+        if available < 40 {
+            let amount = 40 - available;
+            // Actual free space/owned water. A naturally wetter seed can still
+            // succeed if additional water cannot all be gathered.
+            if w.gather(a, Resource::Water, amount).is_ok() {
+                let _ = w.deposit(a, site, Resource::Water, amount);
+            }
+        }
+        soil_job_v20(w, site, RecipeV6::SelectSeed)?;
+        soil_job_v20(w, site, RecipeV6::PlantCrop)?;
+        let planted = w.farm_plot_v6(site)?.planted_day;
+        let fertility = w.farm_plot_v6(site)?.fertility;
+        for _ in 0..85 {
+            if w.farm_plot_v6(site)?.ripe() {
+                break;
+            }
+            w.advance(1, u32::MAX).ok()?;
+        }
+        let p = w.farm_plot_v6(site)?;
+        if !p.ripe() {
+            return None;
+        }
+        let health = p.health;
+        let j = soil_job_v20(w, site, RecipeV6::HarvestCrop)?;
+        Some((
+            w.processing_job_v6(j)?.result_units,
+            fertility,
+            health,
+            planted,
+        ))
+    }
+    type SoilFixtureV20 = (
+        WorldV3,
+        WorldV3,
+        u64,
+        (u32, u8, u8, u32),
+        (u32, u8, u8, u32),
+        (u32, u8, u8, u32),
+    );
+    fn repeated_soil_fixture_v20() -> SoilFixtureV20 {
+        for seed in 1..=200 {
+            if !matches!(
+                terrain_for(seed, Position::ORIGIN.chunk()),
+                Terrain::Plains | Terrain::Forest | Terrain::Hills | Terrain::Coast
+            ) {
+                continue;
+            }
+            if (1..=130)
+                .filter(|day| {
+                    (50..=350).contains(
+                        &weather_for(seed, Position::ORIGIN.chunk(), *day).temperature_deci_c,
+                    )
+                })
+                .count()
+                < 90
+            {
+                continue;
+            }
+            let mut old = WorldV3::synthetic_region_v20(seed, 4).unwrap();
+            let c = old.establish_settlement(1, "Farm").unwrap();
+            for id in 2..=4 {
+                let _ = old.invite_member(c, id).unwrap();
+            }
+            let mut w = old.clone();
+            w.set_soil_care_v20(true).unwrap();
+            let Some(first) = soil_cycle_v20(&mut w, c) else {
+                continue;
+            };
+            let Some(old_first) = soil_cycle_v20(&mut old, c) else {
+                continue;
+            };
+            if first != old_first || w.day != old.day {
+                continue;
+            }
+            let Some(second) = soil_cycle_v20(&mut w, c) else {
+                continue;
+            };
+            let Some(old_second) = soil_cycle_v20(&mut old, c) else {
+                continue;
+            };
+            if second.0 < old_second.0
+                && second.1 < old_second.1
+                && second.2 == old_second.2
+                && second.3 == old_second.3
+                && w.day == old.day
+                && local_farmer_v20(&w, c).is_some()
+            {
+                return (w, old, c, first, second, old_second);
+            }
+        }
+        panic!("no actual paired repeated-harvest fertility difference");
+    }
+    #[test]
+    fn soil_v20_real_repeated_harvest_depletes_and_changes_actual_yield() {
+        let (w, old, c, first, second, old_second) = repeated_soil_fixture_v20();
+        assert_eq!(first.1, old_second.1);
+        assert!(second.1 < old_second.1 && second.0 < old_second.0);
+        assert_eq!(second.2, old_second.2);
+        assert_eq!(second.3, old_second.3);
+        let s = w.soil_site_v20(c).unwrap();
+        assert_eq!(s.harvests, 2);
+        assert!(s.depleted > 0 && s.current < s.base);
+        assert_eq!(s.last_harvest_day, Some(w.day));
+        assert!(s.active_plant.is_none());
+        assert_eq!(s.fallow_anchor, Some(w.day));
+        assert_eq!(
+            u64::from(s.base) + s.natural_recovered + s.compost_recovered,
+            u64::from(s.current) + s.depleted
+        );
+        assert_eq!(
+            w.agriculture_totals_v6().unwrap().2,
+            u64::from(first.0 + second.0)
+        );
+        assert_eq!(
+            old.agriculture_totals_v6().unwrap().2,
+            u64::from(first.0 + old_second.0)
+        );
+        assert!(old.soil_site_v20(c).is_none());
+        assert!(!old.soil_summary_v20().unwrap().enabled);
+        assert!(w.valid());
+        assert!(old.valid());
+        let mut forged = w.clone();
+        forged
+            .soil_v20
+            .as_mut()
+            .unwrap()
+            .sites
+            .get_mut(&c)
+            .unwrap()
+            .current += 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = w.clone();
+        forged
+            .soil_v20
+            .as_mut()
+            .unwrap()
+            .sites
+            .get_mut(&c)
+            .unwrap()
+            .amendments += 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+    }
+    #[test]
+    fn soil_v20_real_compost_from_waste_and_actual_owned_free_stock() {
+        let (mut w, _, c, _, _, _) = repeated_soil_fixture_v20();
+        w.set_soil_care_v20(false).unwrap();
+        assert!(w.goods_stock_v6(c).unwrap()[GoodV6::OrganicWaste.index()] >= 2);
+        let organics = w.goods_stock_v6(c).unwrap()[GoodV6::OrganicWaste.index()];
+        let before = w.processing_totals_v6().unwrap();
+        soil_job_v20(&mut w, c, RecipeV6::Compost).expect("actual voluntary waste compost work");
+        let after = w.processing_totals_v6().unwrap();
+        assert_eq!(
+            after.3[GoodV6::OrganicWaste.index()],
+            before.3[GoodV6::OrganicWaste.index()] + 2
+        );
+        assert_eq!(
+            after.2[GoodV6::Compost.index()],
+            before.2[GoodV6::Compost.index()] + 2
+        );
+        assert_eq!(w.goods_stock_v6(c).unwrap()[GoodV6::Compost.index()], 2);
+        assert!(w.goods_stock_v6(c).unwrap()[GoodV6::OrganicWaste.index()] >= organics - 2);
+        // An actual standing crop retains its planted fertility; the available
+        // compost is not consumed by the fallow-only amendment policy.
+        let mut standing = w.clone();
+        let a = local_farmer_v20(&standing, c).unwrap();
+        standing.gather(a, Resource::Food, 2).unwrap();
+        standing.deposit(a, c, Resource::Food, 2).unwrap();
+        soil_job_v20(&mut standing, c, RecipeV6::SelectSeed).unwrap();
+        soil_job_v20(&mut standing, c, RecipeV6::PlantCrop).unwrap();
+        let planted = standing.farm_plot_v6(c).unwrap().fertility;
+        standing.set_soil_care_v20(true).unwrap();
+        standing.advance(3, u32::MAX).unwrap();
+        assert_eq!(
+            standing.goods_stock_v6(c).unwrap()[GoodV6::Compost.index()],
+            2
+        );
+        assert_eq!(standing.farm_plot_v6(c).unwrap().fertility, planted);
+        assert_eq!(standing.soil_site_v20(c).unwrap().amendments, 0);
+        assert!(standing.valid());
+        let owner = local_farmer_v20(&w, c).unwrap();
+        w.withdraw_good_v6(owner, c, GoodV6::Compost, 2).unwrap();
+        w.set_soil_care_v20(true).unwrap();
+        let old = w.soil_site_v20(c).copied().unwrap();
+        w.advance(3, u32::MAX).unwrap();
+        assert_eq!(w.soil_site_v20(c).unwrap().amendments, old.amendments);
+        assert_eq!(
+            w.personal_goods_v6(owner).unwrap()[GoodV6::Compost.index()],
+            2
+        );
+        assert_eq!(
+            w.processing_totals_v6().unwrap().3[GoodV6::Compost.index()],
+            after.3[GoodV6::Compost.index()]
+        );
+        // Bring the actual owned material back to communal storage through the
+        // original authorized deposit. No direct compost or soil injection.
+        if w.entity(owner).unwrap().position() != w.settlement(c).unwrap().position() {
+            let _ = w.request_destination(owner, w.settlement(c).unwrap().position());
+            for _ in 0..8 {
+                if w.entity(owner).unwrap().position() == w.settlement(c).unwrap().position() {
+                    break;
+                }
+                w.advance(1, u32::MAX).unwrap();
+            }
+        }
+        w.deposit_good_v6(owner, c, GoodV6::Compost, 1).unwrap();
+        let initial = w.clone();
+        let start = w.day;
+        let before = w.soil_site_v20(c).copied().unwrap();
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = Temp(
+            std::env::temp_dir().join(format!("originai-soil-checkpoint-{}", std::process::id())),
+        );
+        std::fs::create_dir(&dir.0).unwrap();
+        initial.save_checkpoint_v20(&dir.0).unwrap();
+        for _ in 0..20 {
+            w.advance(1, u32::MAX).unwrap();
+            if w.soil_site_v20(c).unwrap().amendments > before.amendments {
+                break;
+            }
+        }
+        let s = w.soil_site_v20(c).unwrap();
+        assert_eq!(s.amendments, before.amendments + 1);
+        assert!((1..=6).contains(&s.last_amend_gain));
+        assert!(s.last_amender.is_some());
+        assert_eq!(
+            s.compost_recovered,
+            before.compost_recovered + u64::from(s.last_amend_gain)
+        );
+        assert_eq!(
+            u64::from(s.current),
+            u64::from(before.current) + s.compost_recovered - before.compost_recovered
+                + s.natural_recovered
+                - before.natural_recovered
+        );
+        assert_eq!(w.goods_stock_v6(c).unwrap()[GoodV6::Compost.index()], 0);
+        assert_eq!(
+            w.personal_goods_v6(owner).unwrap()[GoodV6::Compost.index()],
+            1
+        );
+        assert_eq!(
+            w.processing_totals_v6().unwrap().3[GoodV6::Compost.index()],
+            after.3[GoodV6::Compost.index()] + 1
+        );
+        let save = w.save_checkpoint_v20(&dir.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v20(&dir.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        let slots = ["checkpoint-a.oai21d", "checkpoint-b.oai21d"];
+        std::fs::write(dir.0.join(slots[save.slot as usize]), b"damaged").unwrap();
+        let (prior, report) = WorldV3::load_checkpoint_v20(&dir.0).unwrap();
+        assert!(report.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), initial.hash().unwrap());
+        assert_eq!(prior.goods_stock_v6(c).unwrap()[GoodV6::Compost.index()], 1);
+        assert_eq!(
+            prior.soil_site_v20(c).unwrap().amendments,
+            before.amendments
+        );
+        let mut split = WorldV3::from_compact_v20(&initial.to_compact_v20().unwrap()).unwrap();
+        let mut p = split.advance(w.day - start, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_compact_v20(&split.to_compact_v20().unwrap()).unwrap();
+            p = split.advance(0, 7).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), split.hash().unwrap());
+        let amendments = s.amendments;
+        w.advance(3, u32::MAX).unwrap();
+        assert_eq!(w.soil_site_v20(c).unwrap().amendments, amendments);
+        assert_eq!(
+            w.processing_totals_v6().unwrap().3[GoodV6::Compost.index()],
+            after.3[GoodV6::Compost.index()] + 1
+        );
+        assert!(w.valid());
+    }
+    fn advance_fallow_fixture_v20(w: &mut WorldV3, c: u64, days: u32) {
+        for _ in 0..days {
+            // Explicit synthetic replenishment only if this long weather
+            // fixture is losing its people; actual elapsed days still advance.
+            if w.get_living_humans() < 2 {
+                let pos = w.settlement(c).unwrap().position();
+                for _ in 0..2 {
+                    let a = w.spawn_synthetic(SpeciesId::Human, 25, pos).unwrap();
+                    let _ = w.invite_member(c, a).unwrap();
+                }
+            }
+            w.advance(1, u32::MAX).unwrap();
+        }
+    }
+    #[test]
+    fn soil_v20_actual_fallow_clock_pause_and_older_hash() {
+        let (mut w, _, c, _, _, _) = repeated_soil_fixture_v20();
+        // Explicit synthetic fixture only; ensure an actual living local adult
+        // remains during a genuine 60-day idle period, no material injection.
+        let pos = w.settlement(c).unwrap().position();
+        for _ in 0..4 {
+            let a = w.spawn_synthetic(SpeciesId::Human, 25, pos).unwrap();
+            let _ = w.invite_member(c, a).unwrap();
+        }
+        let s = w.soil_site_v20(c).copied().unwrap();
+        w.set_soil_care_v20(false).unwrap();
+        let day = w.day;
+        advance_fallow_fixture_v20(&mut w, c, 30);
+        assert_eq!(w.day, day + 30);
+        assert_eq!(w.soil_site_v20(c).unwrap().current, s.current);
+        assert_eq!(
+            w.soil_site_v20(c).unwrap().natural_recovered,
+            s.natural_recovered
+        );
+        w.set_soil_care_v20(true).unwrap();
+        let day = w.day;
+        advance_fallow_fixture_v20(&mut w, c, 29);
+        assert_eq!(w.day, day + 29);
+        assert_eq!(w.soil_site_v20(c).unwrap().current, s.current);
+        advance_fallow_fixture_v20(&mut w, c, 1);
+        assert_eq!(w.day, day + 30);
+        assert_eq!(w.soil_site_v20(c).unwrap().current, s.current + 1);
+        assert_eq!(
+            w.soil_site_v20(c).unwrap().natural_recovered,
+            s.natural_recovered + 1
+        );
+        assert!(w.valid());
+        let mut old = WorldV3::synthetic_region_v19(7, 1).unwrap();
+        old.advance(2, u32::MAX).unwrap();
+        let raw = old.to_compact_v19().unwrap();
+        let hash = old.hash().unwrap();
+        let (mut x, r) = migrate_to_v20(&raw).unwrap();
+        assert_eq!(r.source_hash, hash);
+        assert_eq!(r.source_version, 19);
+        assert_eq!(old.to_compact_v19().unwrap(), raw);
+        assert_eq!(
+            WorldV3::from_compact_v19(&raw).unwrap().hash().unwrap(),
+            hash
+        );
+        assert!(WorldV3::from_compact_v19(&x.to_compact_v20().unwrap()).is_err());
+        assert!(!x.soil_summary_v20().unwrap().enabled);
+        assert_eq!(x.soil_summary_v20().unwrap().sites, 0);
+        x.advance(2, 1).unwrap();
+        assert_eq!(x.set_soil_care_v20(true), Err(V3Error::Busy));
     }
 }

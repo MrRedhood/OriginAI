@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
-    static final int[] POPULATIONS={5,100,1000,10000,100000,1,64,8,4,12,21,2,3};
+    static final int[] POPULATIONS={5,100,1000,10000,100000,1,64,8,4,12,21,2,3,6};
     static final long SEED=12345;
     static final String TAG="OriginAIBench";
     static native String runNative(int population,int days,int budget,long seed,int recordLimit,int settlementAutonomy,Object callback);
@@ -72,10 +72,10 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(24));
         scroll.addView(root);setContentView(scroll);
-        text(root,"OriginAI • ABI 19 native benchmark • OAI20D",25);
+        text(root,"OriginAI • ABI 20 native benchmark • OAI21D",25);
         text(root,"Offline engine benchmark only. No rendering or FPS measurement. One worker; deterministic seed 12345. RSS is the app process lifetime high-water mark; restart the app process for a clean comparison.",14);
         text(root,"Shared-world scenario",16);
-        population=new Spinner(this);String[] labels={"5 — canonical founders","100 — synthetic","1,000 — synthetic","10,000 — synthetic","100,000 — stretch (may exhaust RAM)","Coastal inundation check — fixed synthetic event","Medical aid check — fixed synthetic caregivers","Autonomous barter check — fixed synthetic exchange","Communal ration check — reserved synthetic stock","Finite shelter check — built synthetic shelter","Survey method diffusion check — synthetic research and migration","Observed demand cargo check — synthetic local delivery","Work proficiency check — actual workshop practice"};
+        population=new Spinner(this);String[] labels={"5 — canonical founders","100 — synthetic","1,000 — synthetic","10,000 — synthetic","100,000 — stretch (may exhaust RAM)","Coastal inundation check — fixed synthetic event","Medical aid check — fixed synthetic caregivers","Autonomous barter check — fixed synthetic exchange","Communal ration check — reserved synthetic stock","Finite shelter check — built synthetic shelter","Survey method diffusion check — synthetic research and migration","Observed demand cargo check — synthetic local delivery","Work proficiency check — actual workshop practice","Soil care check — paired synthetic crops and compost"};
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         population.setAdapter(adapter);population.setSelection(2);root.addView(population);
@@ -94,7 +94,7 @@ public final class MainActivity extends Activity {
             }
             public void onNothingSelected(android.widget.AdapterView<?> parent){reserve.setChecked(false);reserve.setEnabled(false);}
         });
-        text(root,"Persistence: OAI20D compact dictionary (spatial 19)",16);
+        text(root,"Persistence: OAI21D compact dictionary (spatial 20)",16);
         settlementAutonomy=new CheckBox(this);
         settlementAutonomy.setText("Enable autonomous settlement founding and local joining (NPC choices remain independent)");
         root.addView(settlementAutonomy);
@@ -104,10 +104,10 @@ public final class MainActivity extends Activity {
                 int p=POPULATIONS[population.getSelectedItemPosition()];
                 // The coastal check discovers the fixed seed7 storm day (<=20)
                 // during native initialization rather than taking user days.
-                int d=(p==1||p==64||p==8||p==4||p==12||p==21||p==2||p==3)?1:Integer.parseInt(days.getText().toString()),b=Integer.parseInt(budget.getText().toString());
+                int d=(p==1||p==64||p==8||p==4||p==12||p==21||p==2||p==3||p==6)?1:Integer.parseInt(days.getText().toString()),b=Integer.parseInt(budget.getText().toString());
                 if(d<1||d>365||b<256||b>65536)throw new NumberFormatException();
                 int recordLimit=p==100000&&reserve.isChecked()?110000:0;
-                int autonomy=p!=1&&p!=64&&p!=8&&p!=4&&p!=12&&p!=21&&p!=2&&p!=3&&settlementAutonomy.isChecked()?1:0;
+                int autonomy=p!=1&&p!=64&&p!=8&&p!=4&&p!=12&&p!=21&&p!=2&&p!=3&&p!=6&&settlementAutonomy.isChecked()?1:0;
                 if(p==100000)new AlertDialog.Builder(this).setTitle("Stretch scenario").setMessage("May take a long time or exhaust available memory. The OS may terminate this app. Start with 1,000 or 10,000 on low-memory devices. The optional reserve raises the lifetime record limit only; it does not guarantee a longer successful simulation or save.").setNegativeButton("Cancel",null).setPositiveButton("Continue",(dialog,w)->start(p,d,b,recordLimit,autonomy,false)).show();
                 else start(p,d,b,recordLimit,autonomy,false);
             }catch(NumberFormatException e){status.setText("Enter days 1–365 and work units 256–65,536.");}
@@ -136,6 +136,7 @@ public final class MainActivity extends Activity {
             else if("diffusion".equals(fixture))start(21,1,4096,0,0,true);
             else if("demand".equals(fixture))start(2,1,4096,0,0,true);
             else if("proficiency".equals(fixture))start(3,1,4096,0,0,true);
+            else if("soil".equals(fixture))start(6,1,4096,0,0,true);
             else start(1000,2,4096,0,0,true);
         }
     }
@@ -233,13 +234,16 @@ public final class MainActivity extends Activity {
                     p==3?"synthetic_work_proficiency".equals(result.optString("scenario"))&&
                         result.optJSONObject("work_proficiency")!=null&&result.optJSONObject("work_proficiency").optInt("enabled")==1&&
                         result.optJSONObject("work_proficiency_comparison")!=null&&result.optJSONObject("work_proficiency_comparison").optBoolean("same_inputs_cost_and_outputs"):
+                    p==6?"synthetic_soil_care".equals(result.optString("scenario"))&&
+                        result.optJSONObject("soil_care")!=null&&result.optJSONObject("soil_care").optInt("enabled")==1&&
+                        result.optJSONObject("soil_comparison")!=null&&result.optJSONObject("soil_comparison").optBoolean("material_conserved"):
                     result.optInt("population_initial")==1000&&result.optInt("requested_days")==2;
                 boolean ok=reportLogged&&"passed".equals(result.optString("status"))&&scenarioOk&&pop!=null&&
                     pop.optInt("completed_day")==result.optInt("requested_days")&&execution!=null&&execution.optInt("workers")==1&&
-                    result.optInt("abi_version")==19&&result.optInt("requested_record_limit",-1)==0&&
-                    result.optInt("persistence_format_version")==20&&"OAI20D".equals(result.optString("persistence_format"))&&
+                    result.optInt("abi_version")==20&&result.optInt("requested_record_limit",-1)==0&&
+                    result.optInt("persistence_format_version")==21&&"OAI21D".equals(result.optString("persistence_format"))&&
                     result.optInt("settlement_autonomy_enabled",-1)==0&&result.optBoolean("lifecycle_save_load_equal")&&
-                    result.optBoolean("inundation_save_load_equal")&&result.optBoolean("medical_aid_save_load_equal")&&result.optBoolean("auto_barter_save_load_equal")&&result.optBoolean("ration_save_load_equal")&&result.optBoolean("finite_shelter_save_load_equal")&&result.optBoolean("survey_diffusion_save_load_equal")&&result.optBoolean("demand_cargo_save_load_equal")&&result.optBoolean("work_proficiency_save_load_equal")&&result.optBoolean("save_load_hash_equal");
+                    result.optBoolean("inundation_save_load_equal")&&result.optBoolean("medical_aid_save_load_equal")&&result.optBoolean("auto_barter_save_load_equal")&&result.optBoolean("ration_save_load_equal")&&result.optBoolean("finite_shelter_save_load_equal")&&result.optBoolean("survey_diffusion_save_load_equal")&&result.optBoolean("demand_cargo_save_load_equal")&&result.optBoolean("work_proficiency_save_load_equal")&&result.optBoolean("soil_save_load_equal")&&result.optBoolean("save_load_hash_equal");
                 Log.i(TAG,(ok?"ORIGINAI_BENCHMARK_OK":"ORIGINAI_BENCHMARK_FAIL")+" run_id="+control.runId+" abi="+result.optString("abi")+" hash="+result.optString("state_hash"));
             }
             final JSONObject finished=result;final String suffix=writeError;

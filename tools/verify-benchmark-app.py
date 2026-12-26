@@ -61,7 +61,7 @@ def verify(lines, host, abi, api, pid, run_id):
     require(records[-1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==19 and host['abi_version']==19 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==20 and host['abi_version']==20 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
              host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
@@ -71,7 +71,8 @@ def verify(lines, host, abi, api, pid, run_id):
              host['population_initial']>=12 and host['requested_days']>3 and host['scenario']=='synthetic_finite_shelter' or
              host['population_initial']==21 and host['requested_days']>4 and host['scenario']=='synthetic_survey_diffusion' or
              host['population_initial']==2 and host['requested_days']>1 and host['scenario']=='synthetic_observed_demand_cargo' or
-             host['population_initial']==1 and host['requested_days']>1 and host['scenario']=='synthetic_work_proficiency')
+             host['population_initial']==1 and host['requested_days']>1 and host['scenario']=='synthetic_work_proficiency' or
+             host['population_initial']==4 and host['requested_days']>1 and host['scenario']=='synthetic_soil_care')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -86,13 +87,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI19 capacity/cargo evidence')
+            'unexpected ABI20 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI20D' and r['persistence_format_version']==20
-            and host['persistence_format']=='OAI20D' and host['persistence_format_version']==20
+    require(r['persistence_format']=='OAI21D' and r['persistence_format_version']==21
+            and host['persistence_format']=='OAI21D' and host['persistence_format_version']==21
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI20D')
+            'wrong persistence format; CI requires actual OAI21D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -240,6 +241,26 @@ def verify(lines, host, abi, api, pid, run_id):
     else:
         require(r['work_proficiency_comparison'] is None and r['work_proficiency']['enabled']==0,
                 'unexpected work proficiency fixture or enabled policy')
+    require(r['soil_save_load_equal'] is True and r['soil_care']==host['soil_care']
+            and all(type(r['soil_care'][k]) is int and r['soil_care'][k]>=0 for k in
+                    ('enabled','sites','harvests','depleted','natural_recovered','compost_used','compost_recovered')),
+            'soil care summary or persistence mismatch')
+    if r['scenario']=='synthetic_soil_care':
+        sc=r['soil_comparison']; hc=host['soil_comparison']
+        require({k:v for k,v in sc.items() if k!='control_ns'}=={k:v for k,v in hc.items() if k!='control_ns'}
+                and type(sc['control_ns']) is int and sc['control_ns']>0 and r['soil_care']['enabled']==1 and r['soil_care']['harvests']==2
+                and sc['first_yield']==sc['control_first_yield'] and sc['second_yield']<sc['control_second_yield']
+                and sc['second_fertility']<sc['control_second_fertility'] and sc['second_health']==sc['control_second_health']
+                and sc['second_planted']==sc['control_second_planted'] and sc['second_harvest_day']==sc['control_second_harvest_day']
+                and sc['before_amendment']<sc['after_amendment']<=sc['base_fertility'] and sc['amendments_after']>sc['amendments_before']
+                and sc['amender']>0 and 0<sc['amend_gain']<=6 and sc['compost_produced']==2
+                and sc['waste_used_after']==sc['waste_used_before']+2
+                and sc['compost_used_after']==sc['compost_used_before']+sc['amendments_after']-sc['amendments_before']
+                and sc['material_conserved'] is True and sc['setup_work']>0 and sc['control_work']>0,
+                'paired crop yield/fertility or compost conservation evidence mismatch')
+    else:
+        require(r['soil_comparison'] is None and r['soil_care']['enabled']==0,
+                'unexpected soil fixture or enabled policy')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

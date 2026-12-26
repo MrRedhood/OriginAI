@@ -2,6 +2,11 @@
 set -euo pipefail
 mkdir -p reports
 cargo fmt --all -- --check
+# Validate source compatibility for every independently includable public C ABI.
+for h in include/*.h; do
+    printf '#include "%s"\nint main() { return 0; }\n' "$(basename "$h")" |
+        c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only -x c++ -Iinclude -
+done
 cargo clippy --locked --all-targets -- -D warnings
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build/native
@@ -49,6 +54,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v18.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v18
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v19.c -Ltarget/release -loriginai -o build/session_v19
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v19
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v20.c -Ltarget/release -loriginai -o build/session_v20
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v20
 python3 tools/test-benchmark-app-parser.py
 python3 tools/test-native-probe-log.py
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
@@ -113,3 +120,6 @@ python3 tools/demand_cargo_bench.py
 
 cargo build --release --locked --example proficiency_world
 python3 tools/proficiency_bench.py
+
+cargo build --release --locked --example soil_world
+python3 tools/soil_bench.py

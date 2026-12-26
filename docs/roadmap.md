@@ -42,3 +42,5 @@ v0.20 adds narrow real validated survey-method diffusion through actual migratio
 v0.21 adds actual observed local demand, voluntary physically routed cargo, and existing matching supply task credit. Not universal logistics, demand/price forecasts, global knowledge or guaranteed receipt. Next work-proven processing-domain proficiency optional and based on actual accepted work.
 
 v0.22 optional work-proven five-domain processing specialization; actual paired useful progress, no training credit from unrelated work or prior history. Next optional agricultural soil fertility and actual Compost incorporation. Full professions/education not complete.
+
+v0.23 optional soil care tracks actual harvest depletion, bounded fallow recovery and genuine manufactured Compost incorporation into soil; not full ecosystem/soil chemistry model. Next actual waste-pressure ecological feedback.
