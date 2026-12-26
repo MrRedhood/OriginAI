@@ -588,6 +588,7 @@ impl WorldV3 {
             self.teach_one(actor, peer, day);
             if self.cognition_v4 {
                 self.social_event_v4(actor, peer, day, SocialOutcome::Observed);
+                self.remember_cargo_contact_v10(actor, peer, day);
             }
         }
         if self.cognition_v4 {

@@ -171,10 +171,17 @@ impl WorldV3 {
             .filter_map(|e| e.barter.as_ref())
             .flat_map(|b| b.offers.values())
     }
+    pub(in crate::world_v3) fn barter_engaged_v10(&self, actor: u64) -> bool {
+        self.economy_v6
+            .as_ref()
+            .and_then(|e| e.barter.as_ref())
+            .is_some_and(|b| b.engaged.contains_key(&actor))
+    }
     fn barter_actor(&self, id: u64) -> bool {
         self.entities.get(&id).is_some_and(|e| {
             e.life == Life::Alive && e.species == SpeciesId::Human && e.health >= 40
         }) && !self.minor_v5(id)
+            && !self.cargo_active_v10(id)
     }
     fn barter_amount(&self, id: u64, a: BarterAssetV6) -> u32 {
         match a {

@@ -17,6 +17,7 @@ jobs:
           bash tools/ci-android.sh
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash tools/build-probes.sh
+          python3 tools/test-benchmark-app-parser.py
           bash tools/build-benchmark-app.sh
       - uses: actions/upload-artifact@v4
         with:

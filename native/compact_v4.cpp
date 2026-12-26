@@ -5,11 +5,11 @@
 namespace { struct Context { z_stream stream; uint32_t mode; bool ended; }; }
 static_assert(sizeof(CompactStepV4)==12);
 extern "C" void* originai_compact_v4_create(uint32_t mode) noexcept {
-    if(mode>1) return nullptr;
+    if(mode>2) return nullptr;
     auto* c=static_cast<Context*>(calloc(1,sizeof(Context)));
     if(!c) return nullptr;
-    c->mode=mode;
-    const int status=mode==0?deflateInit(&c->stream,Z_BEST_SPEED):inflateInit(&c->stream);
+    c->mode=mode==1?1:0;
+    const int status=mode==1?inflateInit(&c->stream):deflateInit(&c->stream,mode==2?Z_DEFAULT_COMPRESSION:Z_BEST_SPEED);
     if(status!=Z_OK){free(c);return nullptr;}
     return c;
 }

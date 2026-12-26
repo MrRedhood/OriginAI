@@ -7,9 +7,13 @@ mod family_v5;
 mod genetics_v5;
 pub use family_v5::CommitmentChoice;
 pub use genetics_v5::HumanGenomeV5;
+mod cargo_v10;
 mod economy_v6;
 mod governance_v7;
 mod resilience_v9;
+pub use cargo_v10::{CargoBookV10, CargoContactV10, CargoStatusV10, CargoV10};
+mod record_budget_v10;
+pub use record_budget_v10::{RecordBudgetV10, RecordCapacityV10, MAX_SYNTHETIC_RECORDS_V10};
 pub use resilience_v9::{
     DiseaseCaseV9, DiseaseEventKindV9, DiseaseEventV9, DiseaseStageV9, ExposureV9,
 };
@@ -45,7 +49,8 @@ pub use family_v5::{
 pub use pregnancy_v5::{PregnancyStatusV5, PregnancyV5, PregnancyWorldV5, MAX_DAY_V5};
 mod checkpoint_v9;
 mod footprint_v9;
-pub use footprint_v9::{CompactPreflightV9, FootprintV9};
+pub use footprint_v9::{CompactPreflightV10, CompactPreflightV9, FootprintV10, FootprintV9};
+mod migration_v10;
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
@@ -55,6 +60,7 @@ pub use checkpoint_v9::{
     CheckpointErrorV9, CheckpointInspectionV9, CheckpointInvalidV9, CheckpointLoadV9,
     CheckpointMetaV9, CheckpointSaveV9, CheckpointSlotV9,
 };
+pub use migration_v10::{migrate_to_v10, MigrationReceiptV10, MigrationV10Error};
 pub use migration_v5::{migrate_to_v5, MigrationReceiptV5, MigrationV5Error};
 pub use migration_v6::{migrate_to_v6, MigrationReceiptV6, MigrationV6Error};
 pub use migration_v7::{migrate_to_v7, MigrationReceiptV7, MigrationV7Error};
@@ -67,6 +73,7 @@ pub use aggregation_v4::{
     AggregationV4, DailyPeopleV4, InterestV4, PlanetDailyV4, RegionDailyV4, RegionEventKind,
     RegionEventV4, SettlementDailyV4, SimulationTier,
 };
+pub use compact_v4::COMPACT_MAGIC_V10;
 pub use compact_v4::COMPACT_MAGIC_V5;
 pub use compact_v4::COMPACT_MAGIC_V6;
 pub use compact_v4::COMPACT_MAGIC_V7;
@@ -529,6 +536,10 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resilience_v9: Option<ResilienceV9>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    cargo_v10: Option<CargoBookV10>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    record_budget_v10: Option<RecordBudgetV10>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -666,6 +677,8 @@ impl WorldV3 {
             governance_v7: None,
             science_v8: None,
             resilience_v9: None,
+            cargo_v10: None,
+            record_budget_v10: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -686,7 +699,9 @@ impl WorldV3 {
         age: u32,
         p: Position,
     ) -> Result<u64, V3Error> {
-        if self.entities.len() >= MAX_POPULATION {
+        if self.entities.len() >= self.lifetime_record_limit_v10()
+            || self.living.len() >= MAX_POPULATION
+        {
             return Err(V3Error::Capacity);
         }
         if name.is_empty()
@@ -924,7 +939,7 @@ impl WorldV3 {
         if self.minor_v5(id) {
             return Err(V3Error::Invalid);
         }
-        if self.migrating_v4(id) || self.expedition_active_v8(id) {
+        if self.migrating_v4(id) || self.expedition_active_v8(id) || self.cargo_active_v10(id) {
             return Err(V3Error::Busy);
         }
         let e = self.entities.get(&id).ok_or(V3Error::Invalid)?;
@@ -1086,14 +1101,18 @@ impl WorldV3 {
             }
         }
         self.prepare_expedition_v8(id, day, missing)?;
+        self.prepare_cargo_v10(id, day, missing)?;
         if self.minor_v5(id) {
             self.discover_settlement_v4(id);
             self.child_cognition_v5(id, day, missing);
         } else {
             self.v4_resource_recovered(id, day);
             self.discover_settlement_v4(id);
-            self.consider_autonomous_migration_v4(id, day);
-            self.prepare_migration_v4(id, day);
+            self.consider_cargo_v10(id, day);
+            if !self.cargo_active_v10(id) {
+                self.consider_autonomous_migration_v4(id, day);
+                self.prepare_migration_v4(id, day);
+            }
             self.cognition_step(id, day, missing);
         }
         let old_position = self.entities[&id].position;
@@ -1230,29 +1249,37 @@ impl WorldV3 {
         } else {
             self.advance_migration_v4(id, day, old_position)?;
             self.discover_settlement_v4(id);
+            let cargo_day = self.cargo_active_v10(id);
+            let cargo_delivery = self.cargo_after_move_v10(id, day)?;
             let expedition_day = self.expedition_active_v8(id);
             let surveyed = self.expedition_after_move_v8(id, day)?;
-            let agenda_work = if !expedition_day && !self.minor_v5(id) {
+            let agenda_work = if !cargo_day && !expedition_day && !self.minor_v5(id) {
                 self.science_agenda_step_v8(id, day)?
             } else {
                 false
             };
-            let researched = if !expedition_day && !agenda_work && !self.minor_v5(id) {
+            let researched = if !cargo_day && !expedition_day && !agenda_work && !self.minor_v5(id)
+            {
                 self.research_work_v8(id, day)?
             } else {
                 false
             };
-            let cleaned = if !expedition_day && !agenda_work && !researched && !self.minor_v5(id) {
+            let cleaned = if !cargo_day
+                && !expedition_day
+                && !agenda_work
+                && !researched
+                && !self.minor_v5(id)
+            {
                 self.sanitation_work_v9(id, day)?
             } else {
                 false
             };
-            processed = if expedition_day || researched || agenda_work || cleaned {
-                surveyed || researched || agenda_work || cleaned
+            processed = if cargo_day || expedition_day || researched || agenda_work || cleaned {
+                cargo_delivery || surveyed || researched || agenda_work || cleaned
             } else {
                 self.processing_work_v6(id, day)?
             };
-            let allowed = if self.minor_v5(id) || processed || expedition_day {
+            let allowed = if self.minor_v5(id) || processed || expedition_day || cargo_day {
                 false
             } else {
                 self.coordinate_work_v4(id, day)?
@@ -1430,7 +1457,9 @@ impl WorldV3 {
         if self.day > self.max_day()
             || self.pending_days > self.max_day() - self.day
             || self.entities.is_empty()
-            || self.entities.len() > MAX_POPULATION
+            || self.entities.len() > self.lifetime_record_limit_v10()
+            || self.living.len() > MAX_POPULATION
+            || !self.validate_record_budget_v10()
             || self.chunks.len() > MAX_MODIFIED_CHUNKS
             || self.next_id == 0
             || self.renewal
@@ -1581,6 +1610,7 @@ impl WorldV3 {
             && self.validate_governance_v7(latest)
             && self.validate_science_v8(latest, &mut inventories)
             && self.validate_resilience_v9(latest)
+            && self.validate_cargo_v10(latest, &mut inventories)
             && self
                 .transport_v8
                 .as_ref()

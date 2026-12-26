@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Isolated parser regression. Inputs are synthetic wrappers, not benchmark evidence."""
+import json
+import unittest
+from pathlib import Path
+import importlib.util
+
+spec = importlib.util.spec_from_file_location('verify', Path(__file__).with_name('verify-benchmark-app.py'))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+NONCE='1'*32
+OLD='2'*32
+HASH='a'*64
+PID=1234
+INPUT={
+    "state_hash":HASH,"abi":"armeabi-v7a","abi_version":10,"device":{"api":30},
+    "run_id":NONCE,"status":"passed","save_load_hash_equal":True,"population_initial":1000,
+    "requested_days":2,"population":{"records":1000,"completed_day":2,"pending_days":0,"tiers":[80,192,0,728,0],
+    "living_entities":1000,"living_humans":1000},"fictional_disease_stages":[996,4,0,0],
+    "requested_record_limit":0,"record_capacity":{"lifetime_limit":100000,"initial_limit":100000,"living_limit":100000,"opted_in":False,"records":1000,"living":1000},"cargo_job_records":0,
+    "execution":{"workers":1},"simulation_finished":True,"work_units":4084,"actor_steps":2000,
+    "call_count":1,"save_bytes":343887,"peak_rss_kib":123000,"p50_ns":10,"p95_ns":10,"p99_ns":10,
+    "max_ns":10,"simulation_ns":12,"total_ns":100,"total_cpu_ns":80,"save_total_ns":60,"load_ns":20
+}
+
+
+def report(r=None,pid=PID,time='00:00:01.001'):
+    return f'12-26 {time} {pid:5} 4567 I OriginAIBench: ORIGINAI_BENCHMARK_REPORT '+json.dumps(r or INPUT)
+
+
+def marker(pid=PID,nonce=NONCE,abi='armeabi-v7a',time='00:00:01.002',kind='OK'):
+    return f'12-26 {time} {pid:5} 4567 I OriginAIBench: ORIGINAI_BENCHMARK_{kind} run_id={nonce} abi={abi} hash={HASH}'
+
+
+def verify(lines):
+    return mod.verify(lines,{"state_hash":HASH,"abi_version":10},'armeabi-v7a',30,PID,NONCE)
+
+
+class TestParser(unittest.TestCase):
+    def test_exact_duplicates(self):
+        self.assertEqual(verify([report(),marker(),report(),marker()]),INPUT)
+
+    def test_stale_previous_run(self):
+        old_report=report(dict(INPUT,run_id=OLD,abi='arm64-v8a'),pid=9999)
+        old_marker=marker(pid=9999,nonce=OLD,abi='arm64-v8a')
+        self.assertEqual(verify([old_report,old_marker,report(),marker(),old_report]),INPUT)
+
+    def test_stale_only_never_passes(self):
+        with self.assertRaises(ValueError):
+            verify([report(dict(INPUT,run_id=OLD),pid=9999),marker(pid=9999,nonce=OLD)])
+
+    def test_distinct_report_rejected(self):
+        with self.assertRaises(ValueError):
+            verify([report(),report(dict(INPUT,total_ns=101)),marker()])
+
+    def test_same_payload_different_timestamp_rejected(self):
+        with self.assertRaises(ValueError):
+            verify([report(),report(time='00:00:01.003'),marker()])
+
+    def test_other_pid_same_nonce_rejected(self):
+        with self.assertRaises(ValueError):
+            verify([report(),report(pid=999),marker()])
+
+    def test_same_pid_other_nonce_rejected(self):
+        with self.assertRaises(ValueError):
+            verify([report(),report(dict(INPUT,run_id=OLD)),marker()])
+
+    def test_duplicate_distinct_marker_rejected(self):
+        with self.assertRaises(ValueError):
+            verify([report(),marker(),marker(time='00:00:01.003')])
+
+    def test_wrong_abi_version_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,abi_version=9)),marker()])
+
+    def test_wrong_capacity_rejected(self):
+        with self.assertRaises(ValueError): verify([report(dict(INPUT,requested_record_limit=110000)),marker()])
+
+    def test_fail_rejected(self):
+        with self.assertRaises(ValueError): verify([report(),marker(kind='FAIL')])
+
+    def test_inconsistent_marker_rejected(self):
+        with self.assertRaises(ValueError): verify([report(),marker(abi='arm64-v8a')])
+
+
+if __name__=='__main__':unittest.main()

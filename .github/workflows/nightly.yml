@@ -33,6 +33,11 @@ jobs:
           python3 tools/governance_bench.py --extended --out reports/v7-governance-extended.json
           python3 tools/science_bench.py --extended --out reports/v8-science-extended.json
           python3 tools/resilience_bench.py --extended --out reports/v9-resilience-extended.json
+          cargo test --release --locked actual_100k_live_cap_and_opted_in_lifetime_reserve_retain_historical_identity -- --ignored
+          cargo build --release --locked --example resilience_world_v10
+          target/release/examples/resilience_world_v10 100000 30 12345 > reports/v10-100k30.json
+          target/release/examples/resilience_world_v10 100000 365 12345 > reports/v10-100k365.json
+          python3 -c 'import json; a=json.load(open("reports/v10-100k30.json")); b=json.load(open("reports/v10-100k365.json")); assert a["completed_day"]==30 and a["save_load_hash_equal"]; assert b["completed_day"]==365 and b["preflight"] in ("raw_limit","fits")'
       - name: Native ASan, LSan and UBSan
         run: bash tools/sanitize.sh
       - uses: actions/upload-artifact@v4

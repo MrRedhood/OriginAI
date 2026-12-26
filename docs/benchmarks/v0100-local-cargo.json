@@ -1,0 +1,170 @@
+{
+  "host": "Linux x86_64; no physical Android",
+  "rows": [
+    {
+      "first": {
+        "calls": 1,
+        "compact_bytes": 31859,
+        "completed_day": 10,
+        "delivered": [
+          0,
+          0,
+          48,
+          0,
+          0,
+          0
+        ],
+        "living": 100,
+        "physical_device": false,
+        "population_initial": 100,
+        "proposed": 12,
+        "recorded_actual_status": {
+          "CarrierRefused": 5,
+          "Delivered": 6,
+          "ReceiverRefused": 1
+        },
+        "save_load_hash_equal": true,
+        "sim_ms": 7.126716,
+        "state_hash": "3f9fe1b2e94341ed06781c973147ec28c9aa875b07bb7005275830b27dbfce0a",
+        "work": 2360
+      },
+      "repeat": {
+        "calls": 1,
+        "compact_bytes": 31859,
+        "completed_day": 10,
+        "delivered": [
+          0,
+          0,
+          48,
+          0,
+          0,
+          0
+        ],
+        "living": 100,
+        "physical_device": false,
+        "population_initial": 100,
+        "proposed": 12,
+        "recorded_actual_status": {
+          "CarrierRefused": 5,
+          "Delivered": 6,
+          "ReceiverRefused": 1
+        },
+        "save_load_hash_equal": true,
+        "sim_ms": 5.243882,
+        "state_hash": "3f9fe1b2e94341ed06781c973147ec28c9aa875b07bb7005275830b27dbfce0a",
+        "work": 2360
+      },
+      "repeat_equal": true
+    },
+    {
+      "first": {
+        "calls": 6,
+        "compact_bytes": 253484,
+        "completed_day": 10,
+        "delivered": [
+          0,
+          0,
+          272,
+          0,
+          0,
+          0
+        ],
+        "living": 1000,
+        "physical_device": false,
+        "population_initial": 1000,
+        "proposed": 64,
+        "recorded_actual_status": {
+          "CarrierRefused": 16,
+          "Delivered": 34,
+          "ReceiverRefused": 14
+        },
+        "save_load_hash_equal": true,
+        "sim_ms": 55.246251,
+        "state_hash": "1d09492d539d7c7fb343bfc69e9826e620006ecea1b5862491853e6e96f1b9e7",
+        "work": 21700
+      },
+      "repeat": {
+        "calls": 6,
+        "compact_bytes": 253484,
+        "completed_day": 10,
+        "delivered": [
+          0,
+          0,
+          272,
+          0,
+          0,
+          0
+        ],
+        "living": 1000,
+        "physical_device": false,
+        "population_initial": 1000,
+        "proposed": 64,
+        "recorded_actual_status": {
+          "CarrierRefused": 16,
+          "Delivered": 34,
+          "ReceiverRefused": 14
+        },
+        "save_load_hash_equal": true,
+        "sim_ms": 40.567445,
+        "state_hash": "1d09492d539d7c7fb343bfc69e9826e620006ecea1b5862491853e6e96f1b9e7",
+        "work": 21700
+      },
+      "repeat_equal": true
+    },
+    {
+      "first": {
+        "calls": 50,
+        "compact_bytes": 2280380,
+        "completed_day": 10,
+        "delivered": [
+          0,
+          0,
+          224,
+          0,
+          0,
+          0
+        ],
+        "living": 10000,
+        "physical_device": false,
+        "population_initial": 10000,
+        "proposed": 64,
+        "recorded_actual_status": {
+          "CarrierRefused": 22,
+          "Delivered": 28,
+          "ReceiverRefused": 14
+        },
+        "save_load_hash_equal": true,
+        "sim_ms": 501.04967700000003,
+        "state_hash": "0f5e0cdefd40a962c6042dc197d6999817d734621af445b9e29f3c772c5dc6f4",
+        "work": 204603
+      },
+      "repeat": {
+        "calls": 50,
+        "compact_bytes": 2280380,
+        "completed_day": 10,
+        "delivered": [
+          0,
+          0,
+          224,
+          0,
+          0,
+          0
+        ],
+        "living": 10000,
+        "physical_device": false,
+        "population_initial": 10000,
+        "proposed": 64,
+        "recorded_actual_status": {
+          "CarrierRefused": 22,
+          "Delivered": 28,
+          "ReceiverRefused": 14
+        },
+        "save_load_hash_equal": true,
+        "sim_ms": 579.9128049999999,
+        "state_hash": "0f5e0cdefd40a962c6042dc197d6999817d734621af445b9e29f3c772c5dc6f4",
+        "work": 204603
+      },
+      "repeat_equal": true
+    }
+  ]
+}

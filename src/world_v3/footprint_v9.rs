@@ -40,6 +40,15 @@ pub struct FootprintV9 {
     pub transport_bytes: u64,
     pub resilience_bytes: u64,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FootprintV10 {
+    pub base: FootprintV9,
+    pub cargo_book_bytes: u64,
+    pub record_budget_bytes: u64,
+    pub living_limit: u32,
+    pub lifetime_reserve_opted_in: bool,
+}
+pub type CompactPreflightV10 = CompactPreflightV9;
 #[derive(Default)]
 struct CountSink(u64);
 impl Write for CountSink {
@@ -66,7 +75,21 @@ impl WorldV3 {
     /// O(records + serialized state), for benchmark/debug use; no state mutation,
     /// retained JSON or automatic execution on each simulation tick.
     pub fn footprint_v9(&self) -> Result<FootprintV9, V3Error> {
-        if self.spatial_version() != 9 {
+        self.footprint_for_version(9)
+    }
+    pub fn footprint_v10(&self) -> Result<FootprintV10, V3Error> {
+        let base = self.footprint_for_version(10)?;
+        let budget = self.record_capacity_v10();
+        Ok(FootprintV10 {
+            base,
+            cargo_book_bytes: optional(&self.cargo_v10)?,
+            record_budget_bytes: optional(&self.record_budget_v10)?,
+            living_limit: budget.living_limit,
+            lifetime_reserve_opted_in: budget.opted_in,
+        })
+    }
+    fn footprint_for_version(&self, version: u32) -> Result<FootprintV9, V3Error> {
+        if self.spatial_version() != version {
             return Err(V3Error::Invalid);
         }
         let mut living_entity_value_bytes = 0u64;
@@ -88,11 +111,11 @@ impl WorldV3 {
             total_records: self.population_size() as u32,
             living_records: self.get_living_entities() as u32,
             ready_births: ready_births as u32,
-            record_limit: MAX_POPULATION as u32,
+            record_limit: self.lifetime_record_limit_v10() as u32,
             raw_limit: MAX_RAW_COMPACT_BYTES_V4,
             compact_limit: MAX_COMPACT_BYTES_V4 as u64,
             full_snapshot_json_bytes: measure(&SnapshotV3Ref {
-                version: 9,
+                version,
                 state: self,
                 hash: self.hash()?,
             })?,
@@ -117,11 +140,22 @@ impl WorldV3 {
     /// Actual compact writer run into discard sink, preserving the exact codec,
     /// bounds and canonical state; does not allocate a retained compressed blob.
     pub fn compact_preflight_v9(&self) -> Result<CompactPreflightV9, V3Error> {
-        if self.spatial_version() != 9 {
+        self.compact_preflight_for_version(9)
+    }
+    pub fn compact_preflight_v10(&self) -> Result<CompactPreflightV10, V3Error> {
+        self.compact_preflight_for_version(10)
+    }
+    fn compact_preflight_for_version(&self, version: u32) -> Result<CompactPreflightV9, V3Error> {
+        if self.spatial_version() != version {
             return Err(V3Error::Invalid);
         }
         let mut sink = io::sink();
-        Ok(match self.write_compact_v9(&mut sink) {
+        let written = match version {
+            9 => self.write_compact_v9(&mut sink),
+            10 => self.write_compact_v10(&mut sink),
+            _ => return Err(V3Error::Invalid),
+        };
+        Ok(match written {
             Ok(m) => CompactPreflightV9::Fits(m),
             Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
                 let message = e.to_string();
@@ -164,5 +198,28 @@ mod tests {
             w.to_compact_v9().unwrap().len() as u64
         );
         assert_eq!(hash, w.hash().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod v10_tests {
+    use super::*;
+    #[test]
+    fn v10_exact_footprint_reports_explicit_synthetic_reserve_and_codec_bytes() {
+        let mut w = WorldV3::synthetic_region_with_record_limit_v10(7, 5, 110_000).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        let h = w.hash().unwrap();
+        let f = w.footprint_v10().unwrap();
+        let bytes = w.to_json().unwrap();
+        assert_eq!(f.base.full_snapshot_json_bytes, bytes.len() as u64);
+        assert_eq!(f.base.record_limit, 110_000);
+        assert_eq!(f.living_limit, 100_000);
+        assert!(f.lifetime_reserve_opted_in && f.cargo_book_bytes > 0 && f.record_budget_bytes > 0);
+        let CompactPreflightV10::Fits(m) = w.compact_preflight_v10().unwrap() else {
+            panic!("small fixture fits")
+        };
+        assert_eq!(m.raw_bytes, bytes.len() as u64);
+        assert_eq!(m.container_bytes, w.to_compact_v10().unwrap().len() as u64);
+        assert_eq!(h, w.hash().unwrap());
     }
 }

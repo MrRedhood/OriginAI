@@ -248,6 +248,7 @@ impl WorldV3 {
                 self.cursor.as_ref().map_or(self.day, |c| c.day)
             };
             self.expedition_membership_ended_v8(actor, day);
+            self.cargo_membership_ended_v10(actor, day);
             self.council_departure_v7(actor, id, day);
             if let Some(s) = self.settlements.get_mut(&id) {
                 s.members.remove(&actor);

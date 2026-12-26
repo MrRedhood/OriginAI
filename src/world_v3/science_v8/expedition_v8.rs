@@ -78,7 +78,10 @@ impl WorldV3 {
         if science.expeditions.len() >= EXPEDITION_LIMIT {
             return Err(V3Error::Capacity);
         }
-        if self.expedition_active_v8(actor) || self.migrating_v4(actor) {
+        if self.expedition_active_v8(actor)
+            || self.migrating_v4(actor)
+            || self.cargo_active_v10(actor)
+        {
             return Err(V3Error::Busy);
         }
         let e = self.entities.get(&actor).ok_or(V3Error::Invalid)?;

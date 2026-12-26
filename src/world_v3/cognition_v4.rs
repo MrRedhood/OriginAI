@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.resilience_v9.is_some() {
+        if self.cargo_v10.is_some() {
+            10
+        } else if self.resilience_v9.is_some() {
             9
         } else if self.science_v8.is_some() {
             8
@@ -426,7 +428,7 @@ impl WorldV3 {
         missing: Option<Resource>,
         peer: Option<u64>,
     ) {
-        if self.expedition_active_v8(actor) {
+        if self.expedition_active_v8(actor) || self.cargo_active_v10(actor) {
             return;
         }
         let before = &self.entities[&actor];

@@ -1,4 +1,4 @@
-# OriginAI v0.6.0 — conserved economy development candidate
+# OriginAI v0.10.0 — autonomous cargo and persistence development candidate
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
 
@@ -84,3 +84,7 @@ On the verified v0.7 institutions slice: actual voluntary expeditions carry indi
 ## v0.9 development candidate
 
 Verified previous v0.8 CI includes real manual and independently autonomous local exploration/research and emergent footpaths. v0.9 adds actual harvest-driven habitat quality/effective capacity and bounded regeneration; fictional human-only local exposure, recovery and treatment with actual owned water/medicine, and voluntary sanitation using real communal potable stock. These are game simulation proxies, not real-world pathogen/clinical models or complete 15-species ecology. Version 9 adds checked two-generation atomic file checkpoint recovery (no silent resets), explicit capacity diagnostics and compatible independent C API. See current [continuity](continuity.md), [benchmarks](docs/android-performance.md) and [limitations](docs/roadmap.md). Remains private integration-preparation candidate, not production-complete v1.0.
+
+## v0.10 current candidate
+One Rust-authoritative offline world supports the progressively verified spatial cognition, human lifecycle, primitive economy, governance, exploration, ecological and fictional health slices. Model 10 adds real personal gift cargo: independent carrier consent, reserved owned wood/stone/fiber, timed travel, actual local recipient consent and transactional destination storage, distinct refusal/full/cancel/lifecycle outcomes. Optional autonomous offers require genuine observed earlier local contact, known settlement and actual owned surplus; disabled by default. Explicit synthetic-only lifetime-record reserve 100001–110000, initial/live limits remain 100k, version-isolated checkpoints and stronger compact compression. No commercial freight, million-person or v1.0 claim.
+[200 canonical requirements](docs/requirements-traceability.csv) · [ABI](docs/api-contract.md) · [Testing](docs/testing.md) · [Android benchmark APK](docs/android-benchmark-apk.md).

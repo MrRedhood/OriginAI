@@ -1,11 +1,10 @@
 #include "compact_v4.h"
 #include <stdint.h>
 #include <string.h>
-int main(){
-    if(originai_compact_v4_create(3)!=nullptr)return 1;
+static int roundtrip(uint32_t mode){
     uint8_t raw[4096],compressed[4096],decoded[4096];
     for(uint32_t i=0;i<sizeof(raw);++i)raw[i]=static_cast<uint8_t>(i%17);
-    auto* enc=originai_compact_v4_create(0);
+    auto* enc=originai_compact_v4_create(mode);
     if(!enc)return 2;
     uint32_t input=0,output=0;
     while(input<sizeof(raw)){
@@ -37,3 +36,9 @@ int main(){
     return !(read==output&&written==sizeof(raw)&&memcmp(decoded,raw,sizeof(raw))==0);
 }
 
+
+int main(){
+    if(originai_compact_v4_create(3)!=nullptr)return 1;
+    int fast=roundtrip(0); if(fast)return fast;
+    return roundtrip(2);
+}

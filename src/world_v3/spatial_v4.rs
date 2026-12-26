@@ -229,7 +229,10 @@ impl WorldV3 {
             return Err(V3Error::Invalid);
         }
         let mut route = None;
-        let reply = if self.migrating_v4(actor) || self.expedition_active_v8(actor) {
+        let reply = if self.migrating_v4(actor)
+            || self.expedition_active_v8(actor)
+            || self.cargo_active_v10(actor)
+        {
             MigrationReply::RefusedExisting
         } else if e.health < 50
             || e.fatigue >= 80
@@ -332,6 +335,7 @@ impl WorldV3 {
             || !(u64::from(day) + actor).is_multiple_of(7)
             || self.migrating_v4(actor)
             || self.expedition_active_v8(actor)
+            || self.cargo_active_v10(actor)
         {
             return;
         }

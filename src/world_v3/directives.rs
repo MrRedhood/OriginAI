@@ -47,7 +47,10 @@ impl WorldV3 {
         if self.minor_v5(actor) {
             return Err(V3Error::Invalid);
         }
-        if self.migrating_v4(actor) || self.expedition_active_v8(actor) {
+        if self.migrating_v4(actor)
+            || self.expedition_active_v8(actor)
+            || self.cargo_active_v10(actor)
+        {
             return Err(V3Error::Busy);
         }
         if !target.valid() {

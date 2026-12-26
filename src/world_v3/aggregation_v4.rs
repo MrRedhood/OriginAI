@@ -293,7 +293,9 @@ impl WorldV3 {
             || e.thirst > 0
             || e.medical.injury() >= 45
             || e.medical.illness() >= 45;
-        if tier != SimulationTier::S0 && (emergency || self.migrating_v4(actor)) {
+        if tier != SimulationTier::S0
+            && (emergency || self.migrating_v4(actor) || self.cargo_active_v10(actor))
+        {
             tier = SimulationTier::S1;
         }
         let c = self

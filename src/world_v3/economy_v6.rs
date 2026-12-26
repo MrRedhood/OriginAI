@@ -350,7 +350,8 @@ impl EconomyV6 {
                 return false;
             };
             if g[GoodV6::HandTool.index()] != 0
-                || mass(g) + u64::from(e.total()) > u64::from(INVENTORY_CAPACITY)
+                || mass(g) + u64::from(e.total()) + u64::from(w.cargo_mass_v10(id))
+                    > u64::from(INVENTORY_CAPACITY)
             {
                 return false;
             }
@@ -538,6 +539,7 @@ impl WorldV3 {
             INVENTORY_CAPACITY
                 .saturating_sub(e.total())
                 .saturating_sub(extra)
+                .saturating_sub(self.cargo_mass_v10(actor))
         })
     }
     fn member_at_economy(&self, actor: u64, id: u64) -> bool {

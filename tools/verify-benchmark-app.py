@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Validate one fresh APK run; only exact duplicate logcat records are ignored."""
+import argparse
+import json
+import re
+
+ENTRY = re.compile(r'^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+(\d+)\s+\d+\s+I\s+OriginAIBench\s*:\s*(ORIGINAI_BENCHMARK_(?:REPORT|OK|FAIL))\s+(.*)$')
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def verify(lines, host, abi, api, pid, run_id):
+    require(re.fullmatch(r'[0-9a-f]{32}', run_id), "invalid launch nonce")
+    require(re.fullmatch(r'[1-9][0-9]*', str(pid)), "invalid launch PID")
+    records = []
+    # Duplicate buffers may print byte-identical *full* threadtime records.
+    # A second timestamp/TID/PID/message is a separate event, never deduplicated.
+    for line in dict.fromkeys(lines):
+        if not re.search(r'ORIGINAI_BENCHMARK_(REPORT|OK|FAIL)\s', line):
+            continue
+        match = ENTRY.fullmatch(line)
+        require(match is not None, f"malformed benchmark log entry: {line[:180]}")
+        kind, payload = match[2], match[3]
+        if kind == 'ORIGINAI_BENCHMARK_REPORT':
+            nonce = json.loads(payload).get('run_id')
+        else:
+            nonce = re.match(r'run_id=([0-9a-f]{32})\s', payload)
+            nonce = nonce[1] if nonce else None
+        # Old emulator buffer entries may survive clear even across reinstall.
+        # Ignore only records identifiable as another launch/process. A record
+        # agreeing on either identity but contradicting the other is an error.
+        if match[1] != str(pid) and nonce != run_id:
+            continue
+        require(match[1] == str(pid), f"launch nonce reported by unexpected PID {match[1]}")
+        require(nonce == run_id, 'benchmark process emitted an unexpected launch nonce')
+        records.append((kind, payload))
+    kinds = [kind for kind, _ in records]
+    require(kinds == ['ORIGINAI_BENCHMARK_REPORT', 'ORIGINAI_BENCHMARK_OK'],
+            f"expected one report then one OK marker, received {kinds}")
+    r = json.loads(records[0][1])
+    require(r.get('run_id') == run_id, 'report belongs to a different launch')
+    require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
+            'marker does not match launch/report')
+    require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
+    require(r['status']=='passed' and r['abi_version']==10 and host['abi_version']==10 and r['save_load_hash_equal'] is True,
+            'benchmark did not successfully save/load')
+    require(r['population_initial']==1000 and r['requested_days']==2 and r['population']['completed_day']==2,
+            'unexpected scenario/completed day')
+    require(r['execution']['workers']==1 and r['simulation_finished'] and r['population']['pending_days']==0,
+            'unfinished or incorrect worker count')
+    require(r['state_hash']==host['state_hash'] and re.fullmatch('[a-f0-9]{64}',r['state_hash']),
+            'deterministic hash mismatch')
+    require(sum(r['population']['tiers'])==r['population']['living_entities'], 'LOD population mismatch')
+    require(sum(r['fictional_disease_stages'])==r['population']['living_humans'], 'disease population mismatch')
+    require(r['requested_record_limit']==0 and r['record_capacity']['lifetime_limit']==100000
+            and r['record_capacity']['initial_limit']==100000 and r['record_capacity']['living_limit']==100000
+            and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
+            and r['record_capacity']['living']==r['population']['living_entities']
+            and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
+            'unexpected ABI10 capacity/cargo evidence')
+    require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
+    require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
+    require(0<r['p50_ns']<=r['p95_ns']<=r['p99_ns']<=r['max_ns'], 'invalid quantiles')
+    for k in ('simulation_ns','total_ns','total_cpu_ns','save_total_ns','load_ns'):
+        require(isinstance(r[k],int) and r[k]>0, f'invalid timing: {k}')
+    return r
+
+
+def main():
+    p=argparse.ArgumentParser()
+    for name in ('log','report','host','abi'):
+        p.add_argument(name)
+    p.add_argument('api',type=int)
+    p.add_argument('pid',type=int)
+    p.add_argument('run_id')
+    a=p.parse_args()
+    with open(a.log) as f: lines=f.read().splitlines()
+    with open(a.host) as f: host=json.load(f)
+    r=verify(lines,host,a.abi,a.api,a.pid,a.run_id)
+    with open(a.report,'w') as f: json.dump(r,f,indent=2);f.write('\n')
+    print('APK benchmark passed:',a.abi,'API',a.api,r['state_hash'])
+
+if __name__=='__main__': main()
