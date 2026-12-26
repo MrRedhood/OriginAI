@@ -1,6 +1,6 @@
 # Headless spatial CLI
 
-The existing `simulate`, `resume`, `validate` and `replay` commands still operate on their original models 1 and 2 and preserve the legacy JSON output. New commands beginning with `spatial-` use the authoritative `WorldV3` spatial simulation (state schema versions 3 through 17), not a separate simplified simulator. Package releases and spatial state versions are distinct: choose the explicit spatial version, not the package semver.
+The existing `simulate`, `resume`, `validate` and `replay` commands still operate on their original models 1 and 2 and preserve the legacy JSON output. New commands beginning with `spatial-` use the authoritative `WorldV3` spatial simulation (state schema versions 3 through 18), not a separate simplified simulator. Package releases and spatial state versions are distinct: choose the explicit spatial version, not the package semver.
 
 ```sh
 cargo build --locked --release --bin originai-cli
@@ -18,7 +18,7 @@ Every create/advance/snapshot writes an explicit output path with the existing a
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
-| `spatial-create` | `--version 3..17 --seed U64 --scenario canonical\|synthetic_region --output PATH` | `--count N` (required for synthetic_region), `--reserve N` (synthetic only; 10–17), `--settlement-autonomy 0\|1` (11–17), `--format json\|compact\|dictionary` |
+| `spatial-create` | `--version 3..18 --seed U64 --scenario canonical\|synthetic_region --output PATH` | `--count N` (required for synthetic_region), `--reserve N` (synthetic only; 10–18), `--settlement-autonomy 0\|1` (11–18), `--format json\|compact\|dictionary` |
 | `spatial-advance` | `--version N --input PATH --days N --budget N --output PATH` | `--format ...` |
 | `spatial-snapshot` | `--version N --input PATH --output PATH` | `--format ...` |
 | `spatial-validate` | `--version N --input PATH` | none |
@@ -64,3 +64,5 @@ Spatial15 exclusive OAI16D. Explicit create-only --rationing 0|1 (version15 only
 Spatial16 exclusive OAI17D. Explicit create-only --finite-shelter 0|1 only spatial16, off by default. --rationing from spatial15, --auto-barter from spatial14. Actual daily health claims, not guaranteed housing. No implicit migration.
 
 Spatial17 exclusive OAI18D. Create-only --survey-diffusion 0|1 enables optional validated method diffusion in specific later local circumstances, default false. Other explicit flags remain supported from their original versions. No implicit migration.
+
+Spatial18 exclusive OAI19D, create-only --demand-cargo 0|1 default off. Real observed open supply task and actual voluntary cargo, no silent earlier migration.

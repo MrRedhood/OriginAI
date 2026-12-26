@@ -607,6 +607,7 @@ impl WorldV3 {
             if self.cognition_v4 {
                 self.social_event_v4(actor, peer, day, SocialOutcome::Observed);
                 self.remember_cargo_contact_v10(actor, peer, day);
+                self.remember_task_demand_v18(actor, peer, day);
             }
         }
         if self.cognition_v4 {

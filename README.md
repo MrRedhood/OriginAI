@@ -118,3 +118,6 @@ Explicit spatial16 domain/ABI16 adds optional actual daily protection limited by
 
 ## v0.20 development candidate — voluntary survey-method diffusion
 Explicit spatial17/ABI17 adds optional local diffusion of an actual validated survey method. A genuine former research participant must actually migrate, voluntarily demonstrate to a locally willing independent learner, and use real shared materials. Only the real adoption affects future survey work, no remote automatic unlock, fabricated research or global technology network.
+
+## v0.21 development candidate — observed-demand cargo
+Explicit spatial18/ABI18 adds optional actual local observation of an existing foreign supply task and later real voluntary cargo. No remote knowledge beyond the recorded contact; accepted delivery credits the matching still-open authoritative supply task without creating duplicate stock. Canceled/closed or refused cases retain existing resource and consent rules.

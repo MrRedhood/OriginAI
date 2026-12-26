@@ -131,3 +131,6 @@ Exclusive include/originai_v16.h, OAI17D compact and independently versioned che
 
 ## ABI17/spatial17 (v0.20 candidate)
 Separate include/originai_v17.h and OAI18D compact/checkpoint format. Earlier ABI1–16 and save formats retained. Explicit optional survey diffusion flag, read-only copied adoption/demonstration summaries and effective survey duration; no direct setter for validated method or actor consent. CLI explicit domain17 and --survey-diffusion create-only flag.
+
+## ABI18/spatial18 (v0.21 candidate)
+Exclusive include/originai_v18.h and OAI19D compact/checkpoint. Explicit policy default off. Copied actual demand/contact/proposal link, credited amount and task progress/worker count; no setter for false observations or recipient agreement. Earlier ABI1–17 and legacy manual cargo remain unchanged. Explicit CLI domain18 and create-only --demand-cargo 0|1. Bounded Android benchmark report chunks retain fresh run/PID and checksum validation; not authentication.

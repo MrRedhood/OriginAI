@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Validate one fresh APK run; only exact duplicate logcat records are ignored."""
 import argparse
+import base64
+import hashlib
 import json
 import re
 
-ENTRY = re.compile(r'^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+(\d+)\s+\d+\s+I\s+OriginAIBench\s*:\s*(ORIGINAI_BENCHMARK_(?:REPORT|OK|FAIL))\s+(.*)$')
+ENTRY = re.compile(r'^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+(\d+)\s+\d+\s+I\s+OriginAIBench\s*:\s*(ORIGINAI_BENCHMARK_(?:REPORT_PART|REPORT|OK|FAIL))\s+(.*)$')
 
 
 def require(condition, message):
@@ -19,7 +21,7 @@ def verify(lines, host, abi, api, pid, run_id):
     # Duplicate buffers may print byte-identical *full* threadtime records.
     # A second timestamp/TID/PID/message is a separate event, never deduplicated.
     for line in dict.fromkeys(lines):
-        if not re.search(r'ORIGINAI_BENCHMARK_(REPORT|OK|FAIL)\s', line):
+        if not re.search(r'ORIGINAI_BENCHMARK_(REPORT_PART|REPORT|OK|FAIL)\s', line):
             continue
         match = ENTRY.fullmatch(line)
         require(match is not None, f"malformed benchmark log entry: {line[:180]}")
@@ -38,14 +40,28 @@ def verify(lines, host, abi, api, pid, run_id):
         require(nonce == run_id, 'benchmark process emitted an unexpected launch nonce')
         records.append((kind, payload))
     kinds = [kind for kind, _ in records]
-    require(kinds == ['ORIGINAI_BENCHMARK_REPORT', 'ORIGINAI_BENCHMARK_OK'],
-            f"expected one report then one OK marker, received {kinds}")
-    r = json.loads(records[0][1])
+    require(records and kinds[-1]=='ORIGINAI_BENCHMARK_OK','missing final OK marker')
+    if kinds==['ORIGINAI_BENCHMARK_REPORT','ORIGINAI_BENCHMARK_OK']:
+        # Earlier harness compatibility: one full report.
+        r=json.loads(records[0][1])
+    else:
+        require(2<=len(records)<=50 and all(k=='ORIGINAI_BENCHMARK_REPORT_PART' for k in kinds[:-1]),
+                'expected one bounded fragment sequence, then OK')
+        parts=[];digest=None;expected_total=len(records)-1
+        for index,(_,payload) in enumerate(records[:-1],1):
+            match=re.fullmatch(r'run_id=([0-9a-f]{32}) index=(\d+)/(\d+) sha256=([0-9a-f]{64}) data=([A-Za-z0-9+/=]{1,1800})',payload)
+            require(match is not None and match[1]==run_id and int(match[2])==index and int(match[3])==expected_total,
+                    'invalid, missing, reordered or duplicate report fragment')
+            require(digest is None or digest==match[4],'fragment digest mismatch')
+            digest=match[4];parts.append(match[5])
+        raw=base64.b64decode(''.join(parts),validate=True)
+        require(len(raw)<=65536 and hashlib.sha256(raw).hexdigest()==digest,'report digest or size mismatch')
+        r=json.loads(raw)
     require(r.get('run_id') == run_id, 'report belongs to a different launch')
-    require(records[1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
+    require(records[-1][1] == f"run_id={run_id} abi={abi} hash={r.get('state_hash')}",
             'marker does not match launch/report')
     require(r['abi']==abi and r['device']['api']==api, 'wrong ABI/API')
-    require(r['status']=='passed' and r['abi_version']==17 and host['abi_version']==17 and r['save_load_hash_equal'] is True,
+    require(r['status']=='passed' and r['abi_version']==18 and host['abi_version']==18 and r['save_load_hash_equal'] is True,
             'benchmark did not successfully save/load')
     require((host['population_initial']==1000 and host['requested_days']==2 and host['scenario']=='synthetic_shared_region' or
              host['population_initial']==1 and 1<=host['requested_days']<=20 and host['scenario']=='synthetic_coastal_inundation' or
@@ -53,7 +69,8 @@ def verify(lines, host, abi, api, pid, run_id):
              host['population_initial']==8 and host['requested_days']==2 and host['scenario']=='synthetic_autonomous_barter' or
              host['population_initial']==4 and host['requested_days']>1 and host['scenario']=='synthetic_communal_ration' or
              host['population_initial']>=12 and host['requested_days']>3 and host['scenario']=='synthetic_finite_shelter' or
-             host['population_initial']==21 and host['requested_days']>4 and host['scenario']=='synthetic_survey_diffusion')
+             host['population_initial']==21 and host['requested_days']>4 and host['scenario']=='synthetic_survey_diffusion' or
+             host['population_initial']==2 and host['requested_days']>1 and host['scenario']=='synthetic_observed_demand_cargo')
             and r['population_initial']==host['population_initial'] and r['requested_days']==host['requested_days']
             and r['scenario']==host['scenario'] and r['population']['completed_day']==r['requested_days'],
             'unexpected scenario/completed day')
@@ -68,13 +85,13 @@ def verify(lines, host, abi, api, pid, run_id):
             and r['record_capacity']['opted_in'] is False and r['record_capacity']['records']==r['population']['records']
             and r['record_capacity']['living']==r['population']['living_entities']
             and isinstance(r['cargo_job_records'],int) and r['cargo_job_records']>=0,
-            'unexpected ABI17 capacity/cargo evidence')
+            'unexpected ABI18 capacity/cargo evidence')
     require(r['work_units']>0 and r['actor_steps']>0 and r['call_count']>0, 'no actual work')
     require(r['save_bytes']>0 and r['peak_rss_kib']>0, 'invalid save or memory data')
-    require(r['persistence_format']=='OAI18D' and r['persistence_format_version']==18
-            and host['persistence_format']=='OAI18D' and host['persistence_format_version']==18
+    require(r['persistence_format']=='OAI19D' and r['persistence_format_version']==19
+            and host['persistence_format']=='OAI19D' and host['persistence_format_version']==19
             and r['raw_payload_kind']=='dictionary_json' and r['canonical_json_raw_bytes'] is None,
-            'wrong persistence format; CI requires actual OAI18D')
+            'wrong persistence format; CI requires actual OAI19D')
     require(r['raw_payload_bytes']>0 and r['dictionary_wire_raw_bytes']==r['raw_payload_bytes']
             and r['save_bytes']==r['compressed_payload_bytes']+56,
             'dictionary envelope metrics do not reconcile')
@@ -181,6 +198,26 @@ def verify(lines, host, abi, api, pid, run_id):
     else:
         require(r['survey_diffusion_site'] is None and r['survey_diffusion']['enabled']==0,
                 'unexpected survey diffusion fixture or enabled policy')
+    require(r['demand_cargo_save_load_equal'] is True and r['demand_cargo']==host['demand_cargo']
+            and all(type(r['demand_cargo'][k]) is int and r['demand_cargo'][k]>=0 for k in
+                    ('enabled','contacts','offers','pending','delivered','closed_without_delivery'))
+            and len(r['demand_cargo']['credited'])==6 and all(type(x) is int and x>=0 for x in r['demand_cargo']['credited']),
+            'observed demand cargo summary or persistence mismatch')
+    if r['scenario']=='synthetic_observed_demand_cargo':
+        d=r['observed_demand_delivery']
+        require(d==host['observed_demand_delivery'] and r['demand_cargo']['enabled']==1 and r['demand_cargo']['contacts']>0
+                and r['demand_cargo']['offers']==1 and r['demand_cargo']['delivered']==1 and r['demand_cargo']['pending']==0
+                and d['source']!=d['destination'] and d['observer']!=d['peer'] and d['task']>0 and d['job']>0
+                and 0<d['observed_day']<d['posted_day']<d['delivered_day']==d['credited_day']==r['requested_days']
+                and d['resource']==2 and d['amount']==d['credited']==4 and r['demand_cargo']['credited'][2]==4
+                and d['task_progress_after']>=d['task_progress_before']+4
+                and d['destination_wood_after']>=d['destination_wood_before']+4
+                and d['delivered'] is True and d['matching_task_credit'] is True
+                and d['setup_days']>0 and d['setup_work']>0 and d['setup_calls']>0,
+                'observed demand cargo or matching task credit mismatch')
+    else:
+        require(r['observed_demand_delivery'] is None and r['demand_cargo']['enabled']==0,
+                'unexpected observed demand cargo fixture or enabled policy')
     # Raw encoded JSON is deterministic. Compressed bytes/container size may
     # differ with the host/Android zlib implementation, so each actual stream
     # is checked above against its own envelope and validated reload.

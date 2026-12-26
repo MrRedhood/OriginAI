@@ -24,6 +24,7 @@ v15raw=""
 v15potable=""
 v16hash=""
 v17hash=""
+v18hash=""
 v11hash=""
 dictionary11hash=""
 v10hash0=""
@@ -58,6 +59,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "DEMAND_CARGO_V18_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "DIFFUSION_V17_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "SHELTER_V16_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "RATIONS_V15_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
@@ -161,6 +163,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current17=$(sed -n 's/.*DIFFUSION_V17_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current17"
     if [[ -n "$v17hash" ]]; then test "$current17" = "$v17hash"; else v17hash=$current17; fi
+    current18=$(sed -n 's/.*DEMAND_CARGO_V18_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current18"
+    if [[ -n "$v18hash" ]]; then test "$current18" = "$v18hash"; else v18hash=$current18; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

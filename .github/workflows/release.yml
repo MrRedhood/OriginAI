@@ -55,6 +55,8 @@ jobs:
           python3 tools/shelter_bench.py --large --out reports/v19-shelter-extended.json
           cargo build --release --locked --example diffusion_world
           python3 tools/diffusion_bench.py --out reports/v20-diffusion-extended.json
+          cargo build --release --locked --example demand_cargo_world
+          python3 tools/demand_cargo_bench.py --out reports/v21-demand-cargo-extended.json
           cargo build --release --locked --example historical_memory_world
           target/release/examples/historical_memory_world 100000 365 12345 --reserve --save > reports/v13-memory-100k365.json
           python3 -c 'import json; a=json.load(open("reports/v13-memory-100k365.json")); assert a["completed_day"]==365 and a["save_load_hash_equal"] and a["historical_spare_bytes"]==0 and a["allocator_account_errors"]==0 and a["state_hash"]=="8bc6f509be784ac6ec26bcb33eefe3b895864d7f32c57c11ec6ad331d56d1783"'

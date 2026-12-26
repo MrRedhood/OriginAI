@@ -189,3 +189,6 @@ Old logic marked every co-located member sheltered whenever one usable BasicShel
 
 ### Spatial17 validated survey diffusion
 Existing v8 research/expedition and v4 migration authority is reused. Lookup of actual source research role and recorded travel provenance avoids an independent credential registry. A bounded per-destination demonstration progresses only through actual local adult collaboration and free community material consumption, with independent willingness. Effects apply prospectively from the next day; preexisting expedition durations and old domains retained. Bounded latest record and aggregate closure/refusal counts, not complete historical failed-contact log.
+
+### Spatial18 observed task demand
+The existing authoritative v10 cargo reservation, physical travel, independent receiver and v4 supply task ownership remain intact. Actual same-cell foreign contact may record one bounded prioritized real task. Voluntary dispatch later uses only remembered demand, not omniscient remote task state. Only actual delivered matching material can credit currently open task progress; completion releases worker leases through the existing taskboard. An independently accepted gift can still deliver to a canceled task, credit zero. Sparse provenance and exact credited amount, not a new market or stock authority.

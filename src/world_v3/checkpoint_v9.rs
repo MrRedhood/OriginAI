@@ -28,6 +28,7 @@ enum CheckpointCodec {
     Spatial15Dictionary16,
     Spatial16Dictionary17,
     Spatial17Dictionary18,
+    Spatial18Dictionary19,
 }
 #[derive(Clone, Copy)]
 struct CheckpointFormat {
@@ -95,6 +96,12 @@ const FORMAT18_SPATIAL17: CheckpointFormat = CheckpointFormat {
     codec: CheckpointCodec::Spatial17Dictionary18,
     magic: *b"OAI18CK\x01",
     slots: ["checkpoint-a.oai18d", "checkpoint-b.oai18d"],
+};
+const FORMAT19_SPATIAL18: CheckpointFormat = CheckpointFormat {
+    version: 18,
+    codec: CheckpointCodec::Spatial18Dictionary19,
+    magic: *b"OAI19CK\x01",
+    slots: ["checkpoint-a.oai19d", "checkpoint-b.oai19d"],
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckpointInvalidV9 {
@@ -280,6 +287,7 @@ fn read_slot(
         CheckpointCodec::Spatial15Dictionary16 => WorldV3::from_compact_v15(&bytes[HEADER..end]),
         CheckpointCodec::Spatial16Dictionary17 => WorldV3::from_compact_v16(&bytes[HEADER..end]),
         CheckpointCodec::Spatial17Dictionary18 => WorldV3::from_compact_v17(&bytes[HEADER..end]),
+        CheckpointCodec::Spatial18Dictionary19 => WorldV3::from_compact_v18(&bytes[HEADER..end]),
     };
     let w = match decoded {
         Ok(w) => w,
@@ -412,6 +420,7 @@ fn write_checkpoint_for(
             CheckpointCodec::Spatial15Dictionary16 => world.write_compact_v15(&mut sink),
             CheckpointCodec::Spatial16Dictionary17 => world.write_compact_v16(&mut sink),
             CheckpointCodec::Spatial17Dictionary18 => world.write_compact_v17(&mut sink),
+            CheckpointCodec::Spatial18Dictionary19 => world.write_compact_v18(&mut sink),
         })
         .map_err(|e| {
             if e.kind() == io::ErrorKind::FileTooLarge {
@@ -568,6 +577,16 @@ impl WorldV3 {
     }
     pub fn load_checkpoint_v17(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
         Self::load_checkpoint_for(dir, FORMAT18_SPATIAL17)
+    }
+    pub fn inspect_checkpoint_v18(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir, FORMAT19_SPATIAL18)
+    }
+    pub fn save_checkpoint_v18(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint_for(self, dir, FORMAT19_SPATIAL18, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v18(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        Self::load_checkpoint_for(dir, FORMAT19_SPATIAL18)
     }
     fn load_checkpoint_for(
         dir: &Path,

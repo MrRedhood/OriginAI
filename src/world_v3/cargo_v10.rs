@@ -241,7 +241,7 @@ impl WorldV3 {
         self.ensure_boundary()?;
         self.offer_cargo_at_v10(actor, receiver, resource, amount, self.day, None)
     }
-    fn offer_cargo_at_v10(
+    pub(super) fn offer_cargo_at_v10(
         &mut self,
         actor: u64,
         receiver: u64,
@@ -421,6 +421,9 @@ impl WorldV3 {
         let a = self.entities.get_mut(&j.actor).unwrap();
         a.destination = None;
         a.route.clear();
+        if status == CargoStatusV10::Delivered {
+            self.reconcile_demand_delivery_v18(id, day);
+        }
         Ok(())
     }
     pub fn cancel_cargo_v10(&mut self, actor: u64) -> Result<(), V3Error> {
@@ -1046,5 +1049,366 @@ mod autonomy_tests {
             return;
         }
         panic!("no real proposal fixture");
+    }
+    // Insert in cargo_v10.rs autonomy_tests (uses existing real fill helper).
+    fn pending_demand_v18(seed: u64, required: u32) -> Option<(WorldV3, u64, u64, u64, u64)> {
+        let mut w = WorldV3::synthetic_region_v18(seed, 1).ok()?;
+        let source = w.establish_settlement(1, "Home").ok()?;
+        let target = Position { x: 1, y: 0 };
+        let peer = w.spawn_synthetic(SpeciesId::Human, 30, target).ok()?;
+        let dest = w.establish_settlement(peer, "Neighbor").ok()?;
+        let task = w
+            .post_supply_v4(peer, dest, Resource::Wood, required, 100)
+            .ok()?;
+        w.set_demand_cargo_v18(true).ok()?;
+        assert!(
+            w.task_demand_v18(1).is_none(),
+            "remote task alone is not known"
+        );
+        assert_eq!(w.cargo_autonomy_v10(), Some((false, 0)));
+        fill(&mut w, 1);
+        fill(&mut w, peer);
+        w.gather(1, Resource::Wood, 12).ok()?;
+        // Larger owned Stone surplus must not replace the observed Wood need.
+        w.gather(1, Resource::Stone, 20).ok()?;
+        for _ in 0..5 {
+            if w.entity(1)?.life() != Life::Alive || w.entity(peer)?.life() != Life::Alive {
+                return None;
+            }
+            if w.task_demand_v18(1).is_some() {
+                break;
+            }
+            // Controlled real travel via the existing accepted-route primitive,
+            // not injected acquaintance or remote knowledge.
+            let _ = w.request_destination(1, target);
+            let _ = w.request_destination(peer, target);
+            fill(&mut w, 1);
+            fill(&mut w, peer);
+            w.advance(1, u32::MAX).ok()?;
+        }
+        let d = w.task_demand_v18(1)?;
+        if d.peer != peer || d.destination != dest || d.task != task || d.resource != Resource::Wood
+        {
+            return None;
+        }
+        assert!(d.observed_day > 0);
+        for _ in 0..29 {
+            if w.entity(1)?.life() != Life::Alive || w.entity(peer)?.life() != Life::Alive {
+                return None;
+            }
+            if !w.cargo_active_v10(1) {
+                let _ = w.request_destination(1, Position::ORIGIN);
+            }
+            if !w.cargo_active_v10(peer) {
+                let _ = w.request_destination(peer, target);
+            }
+            fill(&mut w, 1);
+            fill(&mut w, peer);
+            if !w.cargo_active_v10(1)
+                && w.entity(1)?.position() == Position::ORIGIN
+                && w.entity(1)?.inventory(Resource::Wood) < 8
+            {
+                let _ = w.gather(1, Resource::Wood, 8);
+            }
+            // Same-posted-day delivery is prohibited by original v10; a
+            // genuine new outbound reservation persists at this day boundary.
+            w.advance(1, u32::MAX).ok()?;
+            let pending = w
+                .cargos_v10()
+                .find(|j| {
+                    j.actor == 1
+                        && j.source == source
+                        && j.destination == dest
+                        && j.status == CargoStatusV10::Outbound
+                        && w.demand_cargo_link_v18(j.id).is_some()
+                })
+                .map(|j| j.id);
+            if let Some(job) = pending {
+                return Some((w, source, dest, task, job));
+            }
+        }
+        None
+    }
+    fn finish_demand_v18(w: &mut WorldV3, job: u64) -> Option<CargoStatusV10> {
+        for _ in 0..32 {
+            let j = w.cargo_v10(job)?;
+            if j.status != CargoStatusV10::Outbound {
+                return Some(j.status);
+            }
+            w.advance(1, u32::MAX).ok()?;
+        }
+        Some(w.cargo_v10(job)?.status)
+    }
+    fn delivering_demand_v18(required: u32, complete: bool) -> (WorldV3, u64, u64, u64, u64) {
+        for seed in 1..=256 {
+            let Some((w, source, dest, task, job)) = pending_demand_v18(seed, required) else {
+                continue;
+            };
+            if w.task_v4(task).unwrap().state != TaskStateV4::Open {
+                continue;
+            }
+            let j = w.cargo_v10(job).unwrap();
+            if !complete
+                && w.entity(j.receiver).unwrap().position()
+                    != w.settlement(dest).unwrap().position()
+            {
+                continue;
+            }
+            let mut probe = w.clone();
+            if finish_demand_v18(&mut probe, job) != Some(CargoStatusV10::Delivered) {
+                continue;
+            }
+            let link = probe.demand_cargo_link_v18(job).unwrap();
+            if link.credited == 0
+                || complete && probe.task_v4(task).unwrap().state != TaskStateV4::Completed
+            {
+                continue;
+            }
+            if !complete {
+                let mut canceled = w.clone();
+                if canceled.cancel_supply_v4(j.receiver, task).is_err() {
+                    continue;
+                }
+                canceled.set_demand_cargo_v18(false).unwrap();
+                if finish_demand_v18(&mut canceled, job) != Some(CargoStatusV10::Delivered) {
+                    continue;
+                }
+            }
+            return (w, source, dest, task, job);
+        }
+        panic!("no real delivering observed demand fixture");
+    }
+    #[test]
+    fn demand_cargo_v18_actual_observed_supply_delivery_and_completion() {
+        let (mut w, source, dest, task, job) = delivering_demand_v18(4, true);
+        let d = w.demand_cargo_link_v18(job).unwrap().demand;
+        let j = w.cargo_v10(job).unwrap().clone();
+        assert_eq!(d.source, source);
+        assert_eq!(d.destination, dest);
+        assert_eq!(d.task, task);
+        assert_eq!(j.resource, Resource::Wood);
+        assert_eq!(j.amount, d.remaining.min(4));
+        assert!(j.autonomous && j.posted_day > d.observed_day);
+        assert_eq!(w.demand_cargo_link_v18(job).unwrap().credited, 0);
+        assert!(w.demand_cargo_link_v18(job).unwrap().credited_day.is_none());
+        let before_progress = w.task_v4(task).unwrap().progress;
+        let before_stock = w.settlement(dest).unwrap().stock(Resource::Wood);
+        let before_delivery = w.cargo_delivered_v10().unwrap()[Resource::Wood.index()];
+        let start = w.day;
+        let initial = w.clone();
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = Temp(
+            std::env::temp_dir().join(format!("originai-demand-checkpoint-{}", std::process::id())),
+        );
+        std::fs::create_dir(&dir.0).unwrap();
+        initial.save_checkpoint_v18(&dir.0).unwrap();
+        assert_eq!(
+            finish_demand_v18(&mut w, job),
+            Some(CargoStatusV10::Delivered)
+        );
+        let actual = w.demand_cargo_link_v18(job).unwrap();
+        assert!(actual.credited > 0 && actual.credited <= j.amount);
+        assert_eq!(actual.credited_day, w.cargo_v10(job).unwrap().ended_day);
+        let t = w.task_v4(task).unwrap();
+        assert_eq!(t.state, TaskStateV4::Completed);
+        assert_eq!(t.progress, t.required);
+        assert!(t.workers.is_empty());
+        assert!(t.progress >= before_progress + actual.credited);
+        assert!(w
+            .entities()
+            .all(|e| w.worker_v4(e.id()).is_none_or(|l| l.task != task)));
+        assert!(w.settlement(dest).unwrap().stock(Resource::Wood) >= before_stock + j.amount);
+        assert_eq!(
+            w.cargo_delivered_v10().unwrap()[Resource::Wood.index()],
+            before_delivery + u64::from(j.amount)
+        );
+        let save = w.save_checkpoint_v18(&dir.0).unwrap();
+        assert_eq!(
+            WorldV3::load_checkpoint_v18(&dir.0)
+                .unwrap()
+                .0
+                .hash()
+                .unwrap(),
+            w.hash().unwrap()
+        );
+        let slots = ["checkpoint-a.oai19d", "checkpoint-b.oai19d"];
+        std::fs::write(dir.0.join(slots[save.slot as usize]), b"damaged").unwrap();
+        let (prior, report) = WorldV3::load_checkpoint_v18(&dir.0).unwrap();
+        assert!(report.invalid_peer);
+        assert_eq!(prior.hash().unwrap(), initial.hash().unwrap());
+        assert_eq!(
+            prior.cargo_v10(job).unwrap().status,
+            CargoStatusV10::Outbound
+        );
+        assert_eq!(prior.demand_cargo_link_v18(job).unwrap().credited, 0);
+        let mut split = WorldV3::from_compact_v18(&initial.to_compact_v18().unwrap()).unwrap();
+        let mut p = split.advance(w.day - start, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_compact_v18(&split.to_compact_v18().unwrap()).unwrap();
+            p = split.advance(0, 7).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), split.hash().unwrap());
+        let mut forged = w.clone();
+        forged
+            .demand_cargo_v18
+            .as_mut()
+            .unwrap()
+            .links
+            .get_mut(&job)
+            .unwrap()
+            .credited = j.amount + 1;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+        let mut forged = w.clone();
+        forged
+            .demand_cargo_v18
+            .as_mut()
+            .unwrap()
+            .links
+            .get_mut(&job)
+            .unwrap()
+            .demand
+            .task = 999999;
+        assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
+    }
+    #[test]
+    fn demand_cargo_v18_canceled_task_and_canceled_cargo_do_not_credit() {
+        let (mut w, _, dest, task, job) = delivering_demand_v18(20, false);
+        let j = w.cargo_v10(job).unwrap().clone();
+        let mut canceled = w.clone();
+        let owned = canceled.entity(j.actor).unwrap().inventory(j.resource);
+        canceled.cancel_cargo_v10(j.actor).unwrap();
+        assert_eq!(
+            canceled.entity(j.actor).unwrap().inventory(j.resource),
+            owned + j.amount
+        );
+        assert_eq!(
+            canceled.cargo_v10(job).unwrap().status,
+            CargoStatusV10::Abandoned
+        );
+        assert_eq!(canceled.demand_cargo_link_v18(job).unwrap().credited, 0);
+        assert!(canceled
+            .demand_cargo_link_v18(job)
+            .unwrap()
+            .credited_day
+            .is_none());
+        assert!(canceled.valid());
+        // Receiver remains actual destination member; cancel only its own task.
+        assert_eq!(
+            w.entity(j.receiver).unwrap().position(),
+            w.settlement(dest).unwrap().position()
+        );
+        w.cancel_supply_v4(j.receiver, task).unwrap();
+        let progress = w.task_v4(task).unwrap().progress;
+        let before = w.settlement(dest).unwrap().stock(j.resource);
+        w.set_demand_cargo_v18(false).unwrap();
+        assert_eq!(
+            finish_demand_v18(&mut w, job),
+            Some(CargoStatusV10::Delivered)
+        );
+        let l = w.demand_cargo_link_v18(job).unwrap();
+        assert_eq!(l.credited, 0);
+        assert!(l.credited_day.is_some());
+        assert_eq!(w.task_v4(task).unwrap().state, TaskStateV4::Cancelled);
+        assert_eq!(w.task_v4(task).unwrap().progress, progress);
+        assert!(w.settlement(dest).unwrap().stock(j.resource) >= before + j.amount);
+        assert!(w.valid());
+    }
+    #[test]
+    fn demand_cargo_v18_actual_full_or_refused_does_not_credit_and_old_domain() {
+        let mut refused = false;
+        let mut full = false;
+        for seed in 1..=256 {
+            let Some((mut w, _, dest, task, job)) = pending_demand_v18(seed, 20) else {
+                continue;
+            };
+            let j = w.cargo_v10(job).unwrap().clone();
+            let prior = w.cargo_delivered_v10().unwrap()[Resource::Wood.index()];
+            let mut ordinary = w.clone();
+            if finish_demand_v18(&mut ordinary, job) == Some(CargoStatusV10::ReceiverRefused) {
+                assert_eq!(ordinary.demand_cargo_link_v18(job).unwrap().credited, 0);
+                assert!(ordinary
+                    .demand_cargo_link_v18(job)
+                    .unwrap()
+                    .credited_day
+                    .is_none());
+                assert_eq!(
+                    ordinary.cargo_delivered_v10().unwrap()[Resource::Wood.index()],
+                    prior
+                );
+                refused = true;
+            }
+            if !full
+                && w.entity(j.receiver).unwrap().position()
+                    == w.settlement(dest).unwrap().position()
+            {
+                // Fill actual free storage using normal owned gathering/deposit.
+                let s = w.settlement(dest).unwrap();
+                let used = [
+                    Resource::Food,
+                    Resource::Water,
+                    Resource::Wood,
+                    Resource::Stone,
+                    Resource::Fiber,
+                    Resource::Medicine,
+                ]
+                .into_iter()
+                .map(|r| s.stock(r))
+                .sum::<u32>();
+                let mut left = s.capacity() - used;
+                let mut ok = true;
+                while left > 0 {
+                    let n = left.min(8);
+                    if w.gather(j.receiver, Resource::Stone, n)
+                        .and_then(|_| w.deposit(j.receiver, dest, Resource::Stone, n))
+                        .is_err()
+                    {
+                        ok = false;
+                        break;
+                    }
+                    left -= n;
+                }
+                if ok && finish_demand_v18(&mut w, job) == Some(CargoStatusV10::DestinationFull) {
+                    assert_eq!(w.demand_cargo_link_v18(job).unwrap().credited, 0);
+                    assert!(w.demand_cargo_link_v18(job).unwrap().credited_day.is_none());
+                    assert_eq!(
+                        w.cargo_delivered_v10().unwrap()[Resource::Wood.index()],
+                        prior
+                    );
+                    assert_eq!(
+                        w.task_v4(task).unwrap().kind,
+                        TaskKindV4::Supply(Resource::Wood)
+                    );
+                    assert!(w.valid());
+                    full = true;
+                }
+            }
+            if refused && full {
+                break;
+            }
+        }
+        assert!(
+            refused && full,
+            "actual independent refusal and full destination fixtures"
+        );
+        let mut old = WorldV3::synthetic_region_v17(7, 1).unwrap();
+        old.advance(2, u32::MAX).unwrap();
+        let raw = old.to_compact_v17().unwrap();
+        let hash = old.hash().unwrap();
+        let (mut x, receipt) = migrate_to_v18(&raw).unwrap();
+        assert_eq!(receipt.source_hash, hash);
+        assert_eq!(old.to_compact_v17().unwrap(), raw);
+        assert_eq!(
+            WorldV3::from_compact_v17(&raw).unwrap().hash().unwrap(),
+            hash
+        );
+        assert!(WorldV3::from_compact_v17(&x.to_compact_v18().unwrap()).is_err());
+        assert!(!x.demand_cargo_summary_v18().unwrap().enabled);
+        x.advance(2, 1).unwrap();
+        assert_eq!(x.set_demand_cargo_v18(true), Err(V3Error::Busy));
     }
 }

@@ -232,6 +232,51 @@ impl WorldV3 {
     pub fn tasks_v4(&self) -> impl Iterator<Item = &TaskV4> {
         self.tasks_v4.iter().flat_map(|b| b.tasks.values())
     }
+    /// At most LOCAL_LIMIT actual open tasks, stable priority/remaining/id order.
+    pub(super) fn observed_supply_task_v18(&self, settlement: u64) -> Option<&TaskV4> {
+        let b = self.tasks_v4.as_ref()?;
+        b.local
+            .get(&settlement)?
+            .iter()
+            .filter_map(|id| b.tasks.get(id))
+            .filter(|t| {
+                t.state == TaskStateV4::Open
+                    && t.progress < t.required
+                    && matches!(
+                        t.kind,
+                        TaskKindV4::Supply(Resource::Wood | Resource::Stone | Resource::Fiber)
+                    )
+            })
+            .max_by_key(|t| (t.priority, t.required - t.progress, std::cmp::Reverse(t.id)))
+    }
+    /// Existing taskboard owns progress, worker leases and completion.
+    /// Called after actual accepted cargo already entered real communal stock.
+    pub(super) fn credit_supply_from_cargo_v18(
+        &mut self,
+        id: u64,
+        settlement: u64,
+        resource: Resource,
+        amount: u32,
+    ) -> u32 {
+        let Some(b) = self.tasks_v4.as_mut() else {
+            return 0;
+        };
+        let Some(t) = b.tasks.get_mut(&id) else {
+            return 0;
+        };
+        if t.state != TaskStateV4::Open
+            || t.settlement != settlement
+            || t.kind != TaskKindV4::Supply(resource)
+        {
+            return 0;
+        }
+        let credit = amount.min(t.required - t.progress);
+        t.progress += credit;
+        if t.progress == t.required {
+            b.close(id, TaskStateV4::Completed);
+        }
+        credit
+    }
     pub fn task_v4(&self, id: u64) -> Option<&TaskV4> {
         self.tasks_v4.as_ref()?.tasks.get(&id)
     }
