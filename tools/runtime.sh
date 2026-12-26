@@ -17,6 +17,9 @@ v7treatyhash=""
 v8hash=""
 v8agendahash=""
 v8trailhash=""
+v9hash=""
+v9diseasehash=""
+v9checkpointhash=""
 for abi in x86_64 arm64-v8a armeabi-v7a; do
     if [[ -n "${ORIGINAI_ONLY_ABI:-}" && "$abi" != "$ORIGINAI_ONLY_ABI" ]]; then continue; fi
     if [[ ",$abis," != *",$abi,"* ]]; then
@@ -40,6 +43,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "V9_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "V9_DISEASE_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "V9_CHECKPOINT_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V7_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V7_TREATY_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
@@ -81,6 +87,15 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current8trail=$(sed -n 's/.*V8_TRAIL_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current8trail"
     if [[ -n "$v8trailhash" ]]; then test "$current8trail" = "$v8trailhash"; else v8trailhash=$current8trail; fi
+    current9=$(sed -n 's/.*V9_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current9"
+    if [[ -n "$v9hash" ]]; then test "$current9" = "$v9hash"; else v9hash=$current9; fi
+    current9disease=$(sed -n 's/.*V9_DISEASE_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current9disease"
+    if [[ -n "$v9diseasehash" ]]; then test "$current9disease" = "$v9diseasehash"; else v9diseasehash=$current9disease; fi
+    current9checkpoint=$(sed -n 's/.*V9_CHECKPOINT_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current9checkpoint"
+    if [[ -n "$v9checkpointhash" ]]; then test "$current9checkpoint" = "$v9checkpointhash"; else v9checkpointhash=$current9checkpoint; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

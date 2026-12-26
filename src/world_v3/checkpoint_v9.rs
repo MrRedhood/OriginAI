@@ -1,0 +1,599 @@
+//! Two-generation durable checkpoint store for version-9 worlds.
+//! Caller owns a private directory; cooperating processes share an OS file
+//! lock. Stale temp/lock filenames are harmless. Neither load nor save invents
+//! a replacement world when all existing generations fail validation.
+use super::*;
+use sha2::{Digest, Sha256};
+use std::{
+    fmt,
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    path::Path,
+};
+const MAGIC: [u8; 8] = *b"OAI9CK\0\x01";
+const HEADER: usize = 16;
+const TRAILER: usize = 40;
+const LIMIT: usize = MAX_COMPACT_BYTES_V4 + HEADER + TRAILER;
+const SLOT_NAMES: [&str; 2] = ["checkpoint-a.oai9c", "checkpoint-b.oai9c"];
+const LOCK_NAME: &str = "checkpoint.lock";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckpointInvalidV9 {
+    UnsafeFile,
+    Envelope,
+    Checksum,
+    Capacity,
+    World,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckpointMetaV9 {
+    pub generation: u64,
+    pub state_hash: String,
+    pub completed_day: u32,
+    pub pending_days: u32,
+    pub compact_bytes: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CheckpointSlotV9 {
+    Missing,
+    Invalid(CheckpointInvalidV9),
+    Valid(CheckpointMetaV9),
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckpointInspectionV9 {
+    pub slots: [CheckpointSlotV9; 2],
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckpointSaveV9 {
+    pub slot: u32,
+    pub saved: CheckpointMetaV9,
+    pub prior_generation: Option<u64>,
+    pub before: CheckpointInspectionV9,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckpointLoadV9 {
+    pub slot: u32,
+    pub loaded: CheckpointMetaV9,
+    pub inspection: CheckpointInspectionV9,
+    pub invalid_peer: bool,
+}
+#[derive(Debug)]
+pub enum CheckpointErrorV9 {
+    Io(io::Error),
+    Busy,
+    UnsafePath,
+    NoValidGeneration,
+    ConflictingGenerations,
+    Capacity,
+    WrongVersion,
+    BadWorld(V3Error),
+    DurabilityUncertain {
+        slot: u32,
+        generation: u64,
+        source: io::Error,
+    },
+}
+impl fmt::Display for CheckpointErrorV9 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self{
+        Self::Io(e)=>write!(f,"checkpoint I/O: {e}"),Self::Busy=>write!(f,"checkpoint store is busy"),
+        Self::UnsafePath=>write!(f,"checkpoint path is not a regular file/directory"),
+        Self::NoValidGeneration=>write!(f,"no validated checkpoint generation exists"),
+        Self::ConflictingGenerations=>write!(f,"same-generation checkpoints disagree or changed unexpectedly"),
+        Self::Capacity=>write!(f,"checkpoint exceeds bounded storage/generation capacity"),
+        Self::WrongVersion=>write!(f,"checkpoint requires spatial version 9"),
+        Self::BadWorld(e)=>write!(f,"authoritative world rejected: {e:?}"),
+        Self::DurabilityUncertain{slot,generation,source}=>write!(f,"generation {generation} renamed to slot {slot}, directory durability uncertain: {source}")
+    }
+    }
+}
+impl std::error::Error for CheckpointErrorV9 {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(e) | Self::DurabilityUncertain { source: e, .. } => Some(e),
+            _ => None,
+        }
+    }
+}
+impl From<io::Error> for CheckpointErrorV9 {
+    fn from(e: io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+// Explicitly release the cooperative OS lock before closing. This also
+// avoids a transient inherited open-file-description lock if another thread
+// forks a subprocess before close-on-exec has taken effect.
+struct CheckpointLock(File);
+impl Drop for CheckpointLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+fn lock(dir: &Path) -> Result<CheckpointLock, CheckpointErrorV9> {
+    // Caller creates a durable private directory first. Do not claim that
+    // syncing its contents makes a newly-created parent directory entry durable.
+    match fs::symlink_metadata(dir) {
+        Ok(m) if m.file_type().is_dir() => (),
+        Ok(_) => return Err(CheckpointErrorV9::UnsafePath),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(CheckpointErrorV9::NoValidGeneration)
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let path = dir.join(LOCK_NAME);
+    match fs::symlink_metadata(&path) {
+        Ok(m) if m.file_type().is_file() => (),
+        Ok(_) => return Err(CheckpointErrorV9::UnsafePath),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(CheckpointLock(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Err(CheckpointErrorV9::Busy),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+enum SlotRead {
+    Missing,
+    Invalid(CheckpointInvalidV9),
+    Valid(CheckpointMetaV9, Box<WorldV3>),
+}
+impl SlotRead {
+    fn status(&self) -> CheckpointSlotV9 {
+        match self {
+            Self::Missing => CheckpointSlotV9::Missing,
+            Self::Invalid(e) => CheckpointSlotV9::Invalid(*e),
+            Self::Valid(meta, _) => CheckpointSlotV9::Valid(meta.clone()),
+        }
+    }
+}
+fn read_slot(dir: &Path, index: usize) -> Result<SlotRead, CheckpointErrorV9> {
+    let path = dir.join(SLOT_NAMES[index]);
+    let meta = match fs::symlink_metadata(&path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(SlotRead::Missing),
+        Err(e) => return Err(e.into()),
+    };
+    if !meta.file_type().is_file() {
+        return Ok(SlotRead::Invalid(CheckpointInvalidV9::UnsafeFile));
+    }
+    if meta.len() > LIMIT as u64 {
+        return Ok(SlotRead::Invalid(CheckpointInvalidV9::Capacity));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    File::open(path)?
+        .take(LIMIT as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > LIMIT {
+        return Ok(SlotRead::Invalid(CheckpointInvalidV9::Capacity));
+    }
+    if bytes.len() < HEADER + TRAILER || !bytes.starts_with(&MAGIC) {
+        return Ok(SlotRead::Invalid(CheckpointInvalidV9::Envelope));
+    }
+    let end = bytes.len() - TRAILER;
+    let generation = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
+    let declared = u64::from_le_bytes(bytes[end..end + 8].try_into().unwrap());
+    if generation == 0 || declared != (end - HEADER) as u64 {
+        return Ok(SlotRead::Invalid(CheckpointInvalidV9::Envelope));
+    }
+    let checksum: [u8; 32] = Sha256::digest(&bytes[..bytes.len() - 32]).into();
+    if checksum.as_slice() != &bytes[bytes.len() - 32..] {
+        return Ok(SlotRead::Invalid(CheckpointInvalidV9::Checksum));
+    }
+    let w = match WorldV3::from_compact_v9(&bytes[HEADER..end]) {
+        Ok(w) => w,
+        Err(V3Error::Capacity) => return Ok(SlotRead::Invalid(CheckpointInvalidV9::Capacity)),
+        Err(_) => return Ok(SlotRead::Invalid(CheckpointInvalidV9::World)),
+    };
+    let hash = w.hash().map_err(CheckpointErrorV9::BadWorld)?;
+    Ok(SlotRead::Valid(
+        CheckpointMetaV9 {
+            generation,
+            state_hash: hash,
+            completed_day: w.completed_day(),
+            pending_days: w.pending_days(),
+            compact_bytes: declared,
+        },
+        Box::new(w),
+    ))
+}
+fn inspect_unlocked(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+    // Full typed validation of each generation; the temporary world is
+    // immediately dropped before the next slot, avoiding two retained worlds.
+    let a = read_slot(dir, 0)?.status();
+    let b = read_slot(dir, 1)?.status();
+    Ok(CheckpointInspectionV9 { slots: [a, b] })
+}
+fn latest(report: &CheckpointInspectionV9) -> Result<Option<usize>, CheckpointErrorV9> {
+    match (&report.slots[0], &report.slots[1]) {
+        (CheckpointSlotV9::Valid(a), CheckpointSlotV9::Valid(b)) => {
+            if a.generation == b.generation && a.state_hash != b.state_hash {
+                return Err(CheckpointErrorV9::ConflictingGenerations);
+            }
+            Ok(Some(usize::from(b.generation > a.generation)))
+        }
+        (CheckpointSlotV9::Valid(_), _) => Ok(Some(0)),
+        (_, CheckpointSlotV9::Valid(_)) => Ok(Some(1)),
+        _ => Ok(None),
+    }
+}
+struct HashWriter<'a> {
+    file: &'a mut File,
+    digest: Sha256,
+    bytes: u64,
+}
+impl Write for HashWriter<'_> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        let n = self.file.write(b)?;
+        self.digest.update(&b[..n]);
+        self.bytes += n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+fn write_checkpoint(
+    world: &WorldV3,
+    dir: &Path,
+    before_rename: impl FnOnce() -> io::Result<()>,
+    after_rename: impl FnOnce() -> io::Result<()>,
+) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+    if world.spatial_version() != 9 {
+        return Err(CheckpointErrorV9::WrongVersion);
+    }
+    if !world.valid() {
+        return Err(CheckpointErrorV9::BadWorld(V3Error::BadSave));
+    }
+    let _guard = lock(dir)?;
+    let before = inspect_unlocked(dir)?;
+    let selected = latest(&before)?;
+    let (target, generation, prior_generation) = if let Some(slot) = selected {
+        let CheckpointSlotV9::Valid(meta) = &before.slots[slot] else {
+            unreachable!()
+        };
+        (
+            1 - slot,
+            meta.generation
+                .checked_add(1)
+                .ok_or(CheckpointErrorV9::Capacity)?,
+            Some(meta.generation),
+        )
+    } else {
+        if before
+            .slots
+            .iter()
+            .any(|s| !matches!(s, CheckpointSlotV9::Missing))
+        {
+            return Err(CheckpointErrorV9::NoValidGeneration);
+        }
+        (0, 1, None)
+    };
+    if matches!(
+        before.slots[target],
+        CheckpointSlotV9::Invalid(CheckpointInvalidV9::UnsafeFile)
+    ) {
+        return Err(CheckpointErrorV9::UnsafePath);
+    }
+    let state_hash = world.hash().map_err(CheckpointErrorV9::BadWorld)?;
+    let (temp, mut file) = super::persistence::create_temp(dir)?;
+    let result = (|| -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        file.write_all(&MAGIC)?;
+        file.write_all(&generation.to_le_bytes())?;
+        let mut digest = Sha256::new();
+        digest.update(MAGIC);
+        digest.update(generation.to_le_bytes());
+        let mut sink = HashWriter {
+            file: &mut file,
+            digest,
+            bytes: 0,
+        };
+        world.write_compact_v9(&mut sink).map_err(|e| {
+            if e.kind() == io::ErrorKind::FileTooLarge {
+                CheckpointErrorV9::Capacity
+            } else {
+                e.into()
+            }
+        })?;
+        let HashWriter {
+            mut digest, bytes, ..
+        } = sink;
+        if bytes > MAX_COMPACT_BYTES_V4 as u64 {
+            return Err(CheckpointErrorV9::Capacity);
+        }
+        let length = bytes.to_le_bytes();
+        digest.update(length);
+        file.write_all(&length)?;
+        file.write_all(&digest.finalize())?;
+        file.sync_all()?;
+        drop(file);
+        before_rename()?;
+        fs::rename(&temp, dir.join(SLOT_NAMES[target]))?;
+        // A rename that succeeded is not reported as "nothing changed" if
+        // a later sync fails; the caller can inspect/load to resolve outcome.
+        after_rename()
+            .and_then(|()| File::open(dir)?.sync_all())
+            .map_err(|source| CheckpointErrorV9::DurabilityUncertain {
+                slot: target as u32,
+                generation,
+                source,
+            })?;
+        Ok(CheckpointSaveV9 {
+            slot: target as u32,
+            saved: CheckpointMetaV9 {
+                generation,
+                state_hash,
+                completed_day: world.completed_day(),
+                pending_days: world.pending_days(),
+                compact_bytes: bytes,
+            },
+            prior_generation,
+            before,
+        })
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
+impl WorldV3 {
+    pub fn inspect_checkpoint_v9(dir: &Path) -> Result<CheckpointInspectionV9, CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        inspect_unlocked(dir)
+    }
+    pub fn save_checkpoint_v9(&self, dir: &Path) -> Result<CheckpointSaveV9, CheckpointErrorV9> {
+        write_checkpoint(self, dir, || Ok(()), || Ok(()))
+    }
+    pub fn load_checkpoint_v9(dir: &Path) -> Result<(Self, CheckpointLoadV9), CheckpointErrorV9> {
+        let _guard = lock(dir)?;
+        let mut inspection = inspect_unlocked(dir)?;
+        let mut target = latest(&inspection)?.ok_or(CheckpointErrorV9::NoValidGeneration)?;
+        for _ in 0..2 {
+            let read = read_slot(dir, target)?;
+            if let SlotRead::Valid(meta, world) = read {
+                if inspection.slots[target] != CheckpointSlotV9::Valid(meta.clone()) {
+                    return Err(CheckpointErrorV9::ConflictingGenerations);
+                }
+                let invalid_peer =
+                    matches!(inspection.slots[1 - target], CheckpointSlotV9::Invalid(_));
+                return Ok((
+                    *world,
+                    CheckpointLoadV9 {
+                        slot: target as u32,
+                        loaded: meta,
+                        inspection,
+                        invalid_peer,
+                    },
+                ));
+            }
+            inspection.slots[target] = read.status();
+            target = latest(&inspection)?.ok_or(CheckpointErrorV9::NoValidGeneration)?;
+        }
+        Err(CheckpointErrorV9::NoValidGeneration)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    struct Temp(PathBuf);
+    impl Temp {
+        fn new() -> Self {
+            loop {
+                let p = std::env::temp_dir().join(format!(
+                    "originai-checkpoint-{}-{}",
+                    std::process::id(),
+                    NEXT.fetch_add(1, Ordering::Relaxed)
+                ));
+                match fs::create_dir(&p) {
+                    Ok(()) => return Self(p),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("{e}"),
+                }
+            }
+        }
+    }
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    fn world() -> WorldV3 {
+        WorldV3::synthetic_region_v9(7, 5).unwrap()
+    }
+    fn hash(w: &WorldV3) -> String {
+        w.hash().unwrap()
+    }
+    #[test]
+    fn missing_checkpoint_directory_is_not_created_or_reported_durable() {
+        let area = Temp::new();
+        let absent = area.0.join("not-created");
+        assert!(matches!(
+            world().save_checkpoint_v9(&absent),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        assert!(!absent.exists());
+    }
+    #[test]
+    fn checkpoint_rotates_rejects_corruption_and_recovers_real_prior_world() {
+        let d = Temp::new();
+        let mut w = world();
+        let first = hash(&w);
+        let a = w.save_checkpoint_v9(&d.0).unwrap();
+        assert_eq!(a.slot, 0);
+        assert_eq!(a.saved.generation, 1);
+        assert_eq!(a.prior_generation, None);
+        w.advance(3, u32::MAX).unwrap();
+        let next = hash(&w);
+        assert_ne!(first, next);
+        let b = w.save_checkpoint_v9(&d.0).unwrap();
+        assert_eq!(
+            (b.slot, b.saved.generation, b.prior_generation),
+            (1, 2, Some(1))
+        );
+        let report = WorldV3::inspect_checkpoint_v9(&d.0).unwrap();
+        assert!(
+            matches!(report.slots[0], CheckpointSlotV9::Valid(_))
+                && matches!(report.slots[1], CheckpointSlotV9::Valid(_))
+        );
+        let (restored, loaded) = WorldV3::load_checkpoint_v9(&d.0).unwrap();
+        assert_eq!(hash(&restored), next);
+        assert!(!loaded.invalid_peer);
+        assert_eq!(loaded.loaded.generation, 2);
+        let path = d.0.join(SLOT_NAMES[1]);
+        let mut data = fs::read(&path).unwrap();
+        let middle = data.len() / 2;
+        data[middle] ^= 1;
+        fs::write(path, data).unwrap();
+        let stale = d.0.join(".originai-v3-orphan.tmp");
+        fs::write(&stale, b"stale partial").unwrap();
+        let (recovered, report) = WorldV3::load_checkpoint_v9(&d.0).unwrap();
+        assert_eq!(hash(&recovered), first);
+        assert_eq!(report.slot, 0);
+        assert!(report.invalid_peer);
+        assert_eq!(
+            report.inspection.slots[1],
+            CheckpointSlotV9::Invalid(CheckpointInvalidV9::Checksum)
+        );
+        assert_eq!(fs::read(&stale).unwrap(), b"stale partial");
+        let repaired = w.save_checkpoint_v9(&d.0).unwrap();
+        assert_eq!((repaired.slot, repaired.saved.generation), (1, 2));
+        assert_eq!(hash(&WorldV3::load_checkpoint_v9(&d.0).unwrap().0), next);
+    }
+    #[test]
+    fn checkpoint_never_overwrites_entirely_invalid_store() {
+        let d = Temp::new();
+        let w = world();
+        for name in SLOT_NAMES {
+            fs::write(d.0.join(name), b"corrupt existing generation").unwrap();
+        }
+        assert!(matches!(
+            WorldV3::load_checkpoint_v9(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        assert!(matches!(
+            w.save_checkpoint_v9(&d.0),
+            Err(CheckpointErrorV9::NoValidGeneration)
+        ));
+        for name in SLOT_NAMES {
+            assert_eq!(
+                fs::read(d.0.join(name)).unwrap(),
+                b"corrupt existing generation"
+            );
+        }
+    }
+    #[test]
+    fn checkpoint_distinguishes_interruption_before_and_after_atomic_rename() {
+        let d = Temp::new();
+        let mut w = world();
+        let first = hash(&w);
+        w.save_checkpoint_v9(&d.0).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        let next = hash(&w);
+        assert_ne!(first, next);
+        let error = || Err(io::Error::other("injected interruption"));
+        assert!(matches!(
+            write_checkpoint(&w, &d.0, error, || Ok(())),
+            Err(CheckpointErrorV9::Io(_))
+        ));
+        assert_eq!(hash(&WorldV3::load_checkpoint_v9(&d.0).unwrap().0), first);
+        assert!(!d.0.join(SLOT_NAMES[1]).exists());
+        assert_eq!(fs::read_dir(&d.0).unwrap().count(), 2);
+        assert!(matches!(
+            write_checkpoint(&w, &d.0, || Ok(()), error),
+            Err(CheckpointErrorV9::DurabilityUncertain {
+                slot: 1,
+                generation: 2,
+                ..
+            })
+        ));
+        assert_eq!(hash(&WorldV3::load_checkpoint_v9(&d.0).unwrap().0), next);
+        assert_eq!(fs::read_dir(&d.0).unwrap().count(), 3);
+    }
+    #[test]
+    fn checkpoint_detects_conflicting_equal_generation_and_lock_busy() {
+        let a = Temp::new();
+        let b = Temp::new();
+        let mut w = world();
+        w.save_checkpoint_v9(&a.0).unwrap();
+        w.advance(1, u32::MAX).unwrap();
+        w.save_checkpoint_v9(&b.0).unwrap();
+        fs::copy(b.0.join(SLOT_NAMES[0]), a.0.join(SLOT_NAMES[1])).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v9(&a.0),
+            Err(CheckpointErrorV9::ConflictingGenerations)
+        ));
+        assert!(matches!(
+            w.save_checkpoint_v9(&a.0),
+            Err(CheckpointErrorV9::ConflictingGenerations)
+        ));
+        let guard = lock(&b.0).unwrap();
+        assert!(matches!(
+            WorldV3::load_checkpoint_v9(&b.0),
+            Err(CheckpointErrorV9::Busy)
+        ));
+        drop(guard);
+        assert_eq!(
+            hash(&WorldV3::load_checkpoint_v9(&b.0).unwrap().0),
+            hash(&w)
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn checkpoint_never_follows_or_replaces_symlink_slots() {
+        let a = Temp::new();
+        let b = Temp::new();
+        let w = world();
+        w.save_checkpoint_v9(&a.0).unwrap();
+        let other = b.0.join("private-file");
+        fs::write(&other, b"untouched").unwrap();
+        std::os::unix::fs::symlink(&other, a.0.join(SLOT_NAMES[1])).unwrap();
+        assert_eq!(
+            hash(&WorldV3::load_checkpoint_v9(&a.0).unwrap().0),
+            hash(&w)
+        );
+        assert!(matches!(
+            w.save_checkpoint_v9(&a.0),
+            Err(CheckpointErrorV9::UnsafePath)
+        ));
+        assert!(fs::symlink_metadata(a.0.join(SLOT_NAMES[1]))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(other).unwrap(), b"untouched");
+    }
+    #[test]
+    fn checkpoint_preserves_partial_work_cursor_and_rejects_invalid_in_memory_world() {
+        let d = Temp::new();
+        let mut w = world();
+        w.advance(4, 1).unwrap();
+        assert!(w.pending_days() > 0);
+        w.save_checkpoint_v9(&d.0).unwrap();
+        let (mut b, _) = WorldV3::load_checkpoint_v9(&d.0).unwrap();
+        assert_eq!(hash(&w), hash(&b));
+        w.advance(0, u32::MAX).unwrap();
+        b.advance(0, u32::MAX).unwrap();
+        assert_eq!(hash(&w), hash(&b));
+        w.save_checkpoint_v9(&d.0).unwrap();
+        let expected = hash(&w);
+        w.gathered[0] += 1;
+        assert!(!w.valid());
+        assert!(matches!(
+            w.save_checkpoint_v9(&d.0),
+            Err(CheckpointErrorV9::BadWorld(_))
+        ));
+        assert_eq!(
+            hash(&WorldV3::load_checkpoint_v9(&d.0).unwrap().0),
+            expected
+        );
+    }
+}

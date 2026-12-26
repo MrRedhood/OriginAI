@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: '37 2 * * *'
   workflow_dispatch:
+  # Explicit private verification when the extended gate itself changes.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nightly.yml']
 permissions:
   contents: read
 jobs:
@@ -10,7 +14,7 @@ jobs:
     uses: ./.github/workflows/android-runtime.yml
   extended:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,6 +32,7 @@ jobs:
           python3 tools/economy_bench.py --extended --out reports/v6-economy-extended.json
           python3 tools/governance_bench.py --extended --out reports/v7-governance-extended.json
           python3 tools/science_bench.py --extended --out reports/v8-science-extended.json
+          python3 tools/resilience_bench.py --extended --out reports/v9-resilience-extended.json
       - name: Native ASan, LSan and UBSan
         run: bash tools/sanitize.sh
       - uses: actions/upload-artifact@v4

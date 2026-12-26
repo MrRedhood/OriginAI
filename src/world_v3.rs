@@ -9,7 +9,13 @@ pub use family_v5::CommitmentChoice;
 pub use genetics_v5::HumanGenomeV5;
 mod economy_v6;
 mod governance_v7;
+mod resilience_v9;
+pub use resilience_v9::{
+    DiseaseCaseV9, DiseaseEventKindV9, DiseaseEventV9, DiseaseStageV9, ExposureV9,
+};
+pub use resilience_v9::{SanitationJobV9, SanitationStatusV9};
 mod science_v8;
+pub use resilience_v9::{EcologyCellV9, EcologySnapshotV9, ResilienceV9};
 mod transport_v8;
 pub use economy_v6::FarmPlotV6;
 pub use economy_v6::UtilityV6;
@@ -37,14 +43,23 @@ pub use family_v5::{
     HumanWorldV5, LifeStageV5, ParenthoodChoice, ParenthoodGateV5, RomanceChoice, RomanticEdgeV5,
 };
 pub use pregnancy_v5::{PregnancyStatusV5, PregnancyV5, PregnancyWorldV5, MAX_DAY_V5};
+mod checkpoint_v9;
+mod footprint_v9;
+pub use footprint_v9::{CompactPreflightV9, FootprintV9};
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
 mod migration_v8;
+mod migration_v9;
+pub use checkpoint_v9::{
+    CheckpointErrorV9, CheckpointInspectionV9, CheckpointInvalidV9, CheckpointLoadV9,
+    CheckpointMetaV9, CheckpointSaveV9, CheckpointSlotV9,
+};
 pub use migration_v5::{migrate_to_v5, MigrationReceiptV5, MigrationV5Error};
 pub use migration_v6::{migrate_to_v6, MigrationReceiptV6, MigrationV6Error};
 pub use migration_v7::{migrate_to_v7, MigrationReceiptV7, MigrationV7Error};
 pub use migration_v8::{migrate_to_v8, MigrationReceiptV8, MigrationV8Error};
+pub use migration_v9::{migrate_to_v9, MigrationReceiptV9, MigrationV9Error};
 mod migration_v4;
 pub use migration_v4::{migrate_to_v4, MigrationReceiptV4, MigrationV4Error};
 mod compact_v4;
@@ -56,6 +71,7 @@ pub use compact_v4::COMPACT_MAGIC_V5;
 pub use compact_v4::COMPACT_MAGIC_V6;
 pub use compact_v4::COMPACT_MAGIC_V7;
 pub use compact_v4::COMPACT_MAGIC_V8;
+pub use compact_v4::COMPACT_MAGIC_V9;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
@@ -511,6 +527,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     science_v8: Option<ScienceV8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    resilience_v9: Option<ResilienceV9>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -647,6 +665,7 @@ impl WorldV3 {
             economy_v6: None,
             governance_v7: None,
             science_v8: None,
+            resilience_v9: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -765,6 +784,7 @@ impl WorldV3 {
         };
         self.end_migration_v4(id, event_day);
         self.end_barter_v6(id, event_day);
+        self.disease_end_life_v9(id, event_day);
         self.pregnancy_lifecycle_v5(id, life, event_day);
         Ok(())
     }
@@ -812,7 +832,7 @@ impl WorldV3 {
             .cloned()
             .unwrap_or_else(|| ChunkState::new(self.seed, c));
         let effective_day = self.cursor.as_ref().map_or(self.day, |c| c.day);
-        state.refresh(self.seed, effective_day, self.renewal)?;
+        self.refresh_chunk_ecology_v9(&mut state, effective_day)?;
         Ok(ChunkInfo {
             coord: c,
             terrain,
@@ -952,7 +972,7 @@ impl WorldV3 {
             .get(&key)
             .cloned()
             .unwrap_or_else(|| ChunkState::new(self.seed, c));
-        chunk.refresh(self.seed, day, self.renewal)?;
+        let mut ecology = self.refresh_chunk_ecology_v9(&mut chunk, day)?;
         let i = r.index();
         if chunk.available[i] < u64::from(amount) {
             return Err(V3Error::Insufficient);
@@ -967,6 +987,10 @@ impl WorldV3 {
         chunk.gathered[i] = chunk.gathered[i]
             .checked_add(u64::from(amount))
             .ok_or(V3Error::Overflow)?;
+        if let Some(e) = &mut ecology {
+            e.harvest(chunk.original, r, amount)?;
+        }
+        self.commit_ecology_v9(key, ecology);
         self.chunks.insert(key, chunk);
         let e = self.entities.get_mut(&id).expect("validated actor");
         e.inventory[i] = actor_amount;
@@ -1111,6 +1135,14 @@ impl WorldV3 {
                 *need = need.saturating_add(1);
             }
         }
+        let disease_illness = self.disease_step_v9(
+            id,
+            day,
+            fresh_raw_water && expedition_water,
+            water_risk,
+            potable,
+        );
+        let e = self.entities.get_mut(&id).ok_or(V3Error::BadSave)?;
         let mut medical = e.medical.clone();
         let (hp, treated) = medical.update(HealthInputs {
             seed: self.seed,
@@ -1126,6 +1158,7 @@ impl WorldV3 {
             sheltered,
             has_medicine: e.inventory[Resource::Medicine.index()] > 0,
             water_risk,
+            disease_illness,
         });
         if treated {
             let i = Resource::Medicine.index();
@@ -1179,11 +1212,13 @@ impl WorldV3 {
         };
         e.last_update = day;
         let new_position = e.position;
+        self.disease_treatment_v9(id, day, treated);
         if self.senescence_v5(id, day) {
             self.entities.get_mut(&id).unwrap().health = 0;
         }
         let dead = self.entities[&id].health == 0;
         self.spatial_index.relocate(id, old_position, new_position);
+        self.disease_relocate_v9(id, old_position, new_position);
         self.record_footpath_steps_v8(&footpath_edges, day);
         self.record_expedition_consumption_v8(id, expedition_food, expedition_water);
         let worked;
@@ -1207,8 +1242,13 @@ impl WorldV3 {
             } else {
                 false
             };
-            processed = if expedition_day || researched || agenda_work {
-                surveyed || researched || agenda_work
+            let cleaned = if !expedition_day && !agenda_work && !researched && !self.minor_v5(id) {
+                self.sanitation_work_v9(id, day)?
+            } else {
+                false
+            };
+            processed = if expedition_day || researched || agenda_work || cleaned {
+                surveyed || researched || agenda_work || cleaned
             } else {
                 self.processing_work_v6(id, day)?
             };
@@ -1540,6 +1580,7 @@ impl WorldV3 {
             && self.validate_economy_v6(latest, &mut inventories)
             && self.validate_governance_v7(latest)
             && self.validate_science_v8(latest, &mut inventories)
+            && self.validate_resilience_v9(latest)
             && self
                 .transport_v8
                 .as_ref()

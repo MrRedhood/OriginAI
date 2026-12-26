@@ -328,6 +328,7 @@ impl EconomyV6 {
             return false;
         }
         let mut counted = [0u64; GOODS_COUNT];
+        counted[GoodV6::PotableWater.index()] = w.sanitation_reserved_total_v9();
         for (&id, s) in &self.stores {
             let Some(settlement) = w.settlements.get(&id) else {
                 return false;
@@ -422,6 +423,7 @@ impl EconomyV6 {
                 + mass(&self.stock(id))
                 + self.local_reserved_mass(id)
                 + u64::from(w.science_reserved_mass_v8(id))
+                + u64::from(w.sanitation_reserved_mass_v9(id))
                 > u64::from(s.capacity())
                 || self.tools_reserved(id) > self.stock(id)[GoodV6::HandTool.index()]
             {
@@ -455,6 +457,7 @@ impl EconomyV6 {
                 == goods_mass.and_then(|x| {
                     x.checked_add(self.sown_seeds)
                         .and_then(|v| v.checked_add(self.potable_consumed))
+                        .and_then(|v| v.checked_add(w.sanitation_spent_v9()))
                 })
             && self.valid_farms(w, latest)
             && self.valid_utilities(w, latest)
@@ -525,6 +528,7 @@ impl WorldV3 {
                 (mass(&e.stock(id)) + e.local_reserved_mass(id)) as u32
             })
             .saturating_add(self.science_reserved_mass_v8(id))
+            .saturating_add(self.sanitation_reserved_mass_v9(id))
     }
     pub(super) fn inventory_space_v6(&self, actor: u64) -> u32 {
         let extra = self.economy_v6.as_ref().map_or(0, |e| {
@@ -1010,6 +1014,39 @@ const RAW_RES_V6: [Resource; 6] = [
     Resource::Fiber,
     Resource::Medicine,
 ];
+
+impl WorldV3 {
+    pub(in crate::world_v3) fn reserve_cleanup_water_v9(
+        &mut self,
+        settlement: u64,
+    ) -> Result<(), V3Error> {
+        let e = self.economy_v6.as_mut().ok_or(V3Error::Invalid)?;
+        let s = e.stores.get_mut(&settlement).ok_or(V3Error::Insufficient)?;
+        let i = GoodV6::PotableWater.index();
+        if s.quantities[i] == 0 {
+            return Err(V3Error::Insufficient);
+        }
+        s.quantities[i] -= 1;
+        Ok(())
+    }
+    pub(in crate::world_v3) fn return_cleanup_water_v9(
+        &mut self,
+        settlement: u64,
+    ) -> Result<(), V3Error> {
+        let e = self.economy_v6.as_mut().ok_or(V3Error::BadSave)?;
+        let s = e.stores.get_mut(&settlement).ok_or(V3Error::BadSave)?;
+        let i = GoodV6::PotableWater.index();
+        s.quantities[i] = s.quantities[i].checked_add(1).ok_or(V3Error::Overflow)?;
+        Ok(())
+    }
+    pub(in crate::world_v3) fn consume_cleanup_water_v9(&mut self) -> Result<(), V3Error> {
+        let e = self.economy_v6.as_mut().ok_or(V3Error::BadSave)?;
+        let i = GoodV6::PotableWater.index();
+        e.used[i] = e.used[i].checked_add(1).ok_or(V3Error::Overflow)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1584,6 +1621,164 @@ mod tests {
             1
         );
         w.advance(1, u32::MAX).unwrap();
+        assert!(w.valid());
+    }
+    fn cleanup_fixture_v9() -> (WorldV3, u64) {
+        let (mut w, c) = camp();
+        w.enable_v7().unwrap();
+        w.enable_v8().unwrap();
+        w.enable_v9().unwrap();
+        put_raw(&mut w, c, Resource::Wood, 5);
+        put_raw(&mut w, c, Resource::Stone, 1);
+        put_raw(&mut w, c, Resource::Fiber, 1);
+        put_raw(&mut w, c, Resource::Water, 2);
+        for recipe in [
+            RecipeV6::PrimitiveTool,
+            RecipeV6::SplitTimber,
+            RecipeV6::SplitTimber,
+            RecipeV6::RecoverFuel,
+            RecipeV6::TreatWater,
+        ] {
+            let id = w
+                .offer_processing_v6(actor_at(&w, c), c, recipe, 100)
+                .unwrap();
+            finish(&mut w, id);
+        }
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            2
+        );
+        (w, c)
+    }
+    fn cleanup_offer_v9(w: &mut WorldV3, c: u64) -> (u64, u64) {
+        for _ in 0..8 {
+            let members: Vec<_> = w.settlement(c).unwrap().members().collect();
+            for a in members {
+                if let Ok(id) = w.offer_sanitation_v9(a, c) {
+                    return (a, id);
+                }
+            }
+            w.advance(1, u32::MAX).unwrap();
+        }
+        panic!("no actual eligible cleanup organizer")
+    }
+    #[test]
+    fn actual_cleanup_uses_owned_potable_stock_and_expires_in_place() {
+        let (mut w, c) = cleanup_fixture_v9();
+        let (a, id) = cleanup_offer_v9(&mut w, c);
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            1
+        );
+        assert_eq!(w.sanitation_reserved_mass_v9(c), 1);
+        assert_eq!(
+            w.withdraw_good_v6(a, c, GoodV6::PotableWater, 2),
+            Err(V3Error::Insufficient)
+        );
+        w.cancel_sanitation_v9(a, id).unwrap();
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            2
+        );
+        let (_, id) = cleanup_offer_v9(&mut w, c);
+        let original = w.clone();
+        let day = w.day;
+        for _ in 0..8 {
+            if w.sanitation_job_v9(id).unwrap().status != SanitationStatusV9::Open {
+                break;
+            }
+            w.advance(1, u32::MAX).unwrap();
+        }
+        let j = w.sanitation_job_v9(id).unwrap();
+        assert_eq!(j.status, SanitationStatusV9::Completed);
+        assert!(j.worker.is_some());
+        assert_eq!(w.sanitation_spent_v9(), 1);
+        assert_eq!(w.sanitation_reserved_mass_v9(c), 0);
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            1
+        );
+        let t = j.ended_day.unwrap();
+        assert!(!w.sanitation_service_v9(c, t));
+        assert!(w.sanitation_service_v9(c, t + 1) && w.sanitation_service_v9(c, t + 2));
+        assert!(!w.sanitation_service_v9(c, t + 3));
+        assert_eq!(
+            w.processing_totals_v6().unwrap().3[GoodV6::PotableWater.index()],
+            w.potable_consumed_v6() + w.sanitation_spent_v9()
+        );
+        let mut split = original;
+        let mut p = split.advance(w.day - day, 1).unwrap();
+        while p.pending_days > 0 {
+            split = WorldV3::from_json(&split.to_json().unwrap()).unwrap();
+            p = split.advance(0, 23).unwrap();
+        }
+        assert_eq!(split.hash().unwrap(), w.hash().unwrap());
+        assert!(w.valid());
+        // Exact game-risk hook comparison using the real completed service.
+        // New explicit synthetic residents have no previous disease history.
+        let mut protected = w.clone();
+        let mut selected = None;
+        for _ in 0..64 {
+            let actor = protected
+                .spawn_synthetic(SpeciesId::Human, 22, Position::ORIGIN)
+                .unwrap();
+            if !protected.invite_member(c, actor).unwrap() {
+                continue;
+            }
+            for day in [t + 1, t + 2] {
+                let roll = mix(protected.seed
+                    ^ actor.rotate_left(31)
+                    ^ u64::from(day)
+                    ^ 0x712f_8bf5_34de_837a)
+                    % 100;
+                if (8..12).contains(&roll) {
+                    selected = Some((actor, day));
+                    break;
+                }
+            }
+            if selected.is_some() {
+                break;
+            }
+        }
+        let (actor, day) = selected.expect("same deterministic environmental roll");
+        assert!(protected.sanitation_active_v9(actor, day));
+        let mut unprotected = protected.clone();
+        unprotected.leave_settlement(actor).unwrap();
+        assert!(!unprotected.sanitation_active_v9(actor, day));
+        protected.disease_step_v9(actor, day, true, 2, false);
+        unprotected.disease_step_v9(actor, day, true, 2, false);
+        assert_eq!(
+            protected.disease_stage_v9(actor),
+            Some(DiseaseStageV9::Susceptible)
+        );
+        assert_eq!(
+            unprotected.disease_stage_v9(actor),
+            Some(DiseaseStageV9::Exposed)
+        );
+        // Direct future-day hook comparison intentionally does not advance
+        // unrelated world state; actual service and material ledger above are committed.
+    }
+    #[test]
+    fn cleanup_unstaffed_expiry_returns_reserved_water_not_a_fake_service() {
+        let (mut w, c) = cleanup_fixture_v9();
+        let (_, id) = cleanup_offer_v9(&mut w, c);
+        let members: Vec<_> = w.settlement(c).unwrap().members().collect();
+        w.spawn_synthetic(SpeciesId::Human, 22, Position { x: 5, y: 0 })
+            .unwrap();
+        for a in members {
+            w.retire_synthetic(a).unwrap();
+        }
+        w.advance(8, u32::MAX).unwrap();
+        assert_eq!(
+            w.sanitation_job_v9(id).unwrap().status,
+            SanitationStatusV9::Expired
+        );
+        assert_eq!(
+            w.goods_stock_v6(c).unwrap()[GoodV6::PotableWater.index()],
+            2
+        );
+        assert_eq!(w.sanitation_spent_v9(), 0);
+        assert!(!w.sanitation_service_v9(c, w.day));
         assert!(w.valid());
     }
 }

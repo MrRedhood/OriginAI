@@ -25,6 +25,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v7.c -Ltarget/release 
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v7
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v8.c -Ltarget/release -loriginai -o build/session_v8
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v8
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v9.c -Ltarget/release -loriginai -o build/session_v9
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v9
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
 LD_LIBRARY_PATH="$PWD/target/release" build/benchmark_v4 1000 10 4096 1 | tee reports/v4-native-benchmark.json
 python3 tools/scenarios.py
@@ -43,3 +45,10 @@ cargo build --release --locked --example governance_world
 python3 tools/governance_bench.py
 cargo build --release --locked --example science_world
 python3 tools/science_bench.py
+cargo build --release --locked --example resilience_world
+python3 tools/resilience_bench.py
+cc -std=c11 -O2 -Wall -Wextra -Werror -Iinclude tests/android_bench/host_test.c -Ltarget/release -loriginai -o build/benchmark_app_host_test
+LD_LIBRARY_PATH="$PWD/target/release" build/benchmark_app_host_test
+cc -std=c11 -O2 -Wall -Wextra -Werror -Iinclude tests/android_bench/benchmark.c -Ltarget/release -loriginai -o build/benchmark_app_host
+LD_LIBRARY_PATH="$PWD/target/release" build/benchmark_app_host 1000 2 4096 > reports/benchmark-app-host.json
+python3 -m json.tool reports/benchmark-app-host.json >/dev/null

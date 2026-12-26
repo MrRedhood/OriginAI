@@ -1,0 +1,1373 @@
+//! Version-9 opaque C ABI for actual human lifecycle and world progression.
+//! No API sets romantic feelings, consent, conception, pregnancy or parentage.
+use crate::{
+    abi_v3::{ChunkV3, EntityV3, SettlementV3},
+    abi_v4::{ExecutionV4, PopulationV4, ProgressV4},
+    world_v3::*,
+};
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    ptr,
+};
+const OK: u32 = 0;
+const INVALID: u32 = 1;
+const INTERNAL: u32 = 2;
+const BUSY: u32 = 3;
+const CAPACITY: u32 = 4;
+const BAD_SAVE: u32 = 8;
+fn code(e: V3Error) -> u32 {
+    match e {
+        V3Error::Invalid => INVALID,
+        V3Error::Busy => BUSY,
+        V3Error::Capacity => CAPACITY,
+        V3Error::NoRoute => 5,
+        V3Error::Insufficient => 6,
+        V3Error::UnresolvedCanon => 7,
+        V3Error::BadSave => BAD_SAVE,
+        V3Error::Overflow => INTERNAL,
+    }
+}
+fn guarded(f: impl FnOnce() -> Result<(), V3Error>) -> u32 {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(())) => OK,
+        Ok(Err(e)) => code(e),
+        Err(_) => INTERNAL,
+    }
+}
+fn check<T>(p: *const T) -> Result<(), V3Error> {
+    if p.is_null() || !p.is_aligned() {
+        Err(V3Error::Invalid)
+    } else {
+        Ok(())
+    }
+}
+unsafe fn world<'a>(p: *mut WorldV3) -> Result<&'a mut WorldV3, V3Error> {
+    check(p)?;
+    let w = unsafe { &mut *p };
+    if w.spatial_version() != 9 {
+        return Err(V3Error::Invalid);
+    }
+    Ok(w)
+}
+unsafe fn put<T>(p: *mut T, value: T) -> Result<(), V3Error> {
+    check(p)?;
+    unsafe { p.write(value) };
+    Ok(())
+}
+const RES: [Resource; 6] = [
+    Resource::Food,
+    Resource::Water,
+    Resource::Wood,
+    Resource::Stone,
+    Resource::Fiber,
+    Resource::Medicine,
+];
+fn resource(i: u32) -> Result<Resource, V3Error> {
+    RES.get(i as usize).copied().ok_or(V3Error::Invalid)
+}
+fn life(l: Life) -> u32 {
+    match l {
+        Life::Alive => 1,
+        Life::Dead => 2,
+        Life::Guardian => 3,
+        Life::RetiredSynthetic => 4,
+    }
+}
+fn species(k: u32, d: u32) -> Result<SpeciesId, V3Error> {
+    match (k, d) {
+        (1, 0) => Ok(SpeciesId::Human),
+        (2, n) if n > 0 => Ok(SpeciesId::SyntheticOther(n)),
+        _ => Err(V3Error::Invalid),
+    }
+}
+fn structure(k: u32) -> Result<StructureKind, V3Error> {
+    match k {
+        1 => Ok(StructureKind::BasicShelter),
+        2 => Ok(StructureKind::BasicStorage),
+        _ => Err(V3Error::Invalid),
+    }
+}
+fn terrain(t: Terrain) -> u32 {
+    match t {
+        Terrain::Plains => 1,
+        Terrain::Forest => 2,
+        Terrain::Hills => 3,
+        Terrain::Mountains => 4,
+        Terrain::Rivers => 5,
+        Terrain::Lakes => 6,
+        Terrain::Wetlands => 7,
+        Terrain::Desert => 8,
+        Terrain::Coast => 9,
+    }
+}
+fn named(s: &str) -> Result<[u8; 80], V3Error> {
+    if s.len() > 80 {
+        return Err(V3Error::BadSave);
+    }
+    let mut n = [0; 80];
+    n[..s.len()].copy_from_slice(s.as_bytes());
+    Ok(n)
+}
+fn hash_bytes(h: &str) -> Result<[u8; 64], V3Error> {
+    h.as_bytes().try_into().map_err(|_| V3Error::BadSave)
+}
+#[repr(C)]
+pub struct HumanV9 {
+    pub id: u64,
+    pub parents: [u64; 2],
+    pub guardians: [u64; 2],
+    pub age: u32,
+    pub stage: u32,
+    pub role: u32,
+    pub romantic_drive: u32,
+    pub parenthood_drive: u32,
+    pub relationship_count: u32,
+    pub birth_present: u32,
+    pub birth_day: u32,
+    pub guardian_count: u32,
+    pub former_guardian_count: u32,
+}
+#[repr(C)]
+pub struct RomanceV9 {
+    pub peer: u64,
+    pub meetings: u32,
+    pub attraction: u32,
+    pub affection: u32,
+    pub trust: u32,
+    pub first_contact: u32,
+    pub last_contact: u32,
+    pub choice: u32,
+    pub choice_day: u32,
+    pub parenthood: u32,
+    pub parenthood_day: u32,
+    pub mutual: u32,
+    pub commitment: u32,
+    pub commitment_day: u32,
+    pub mutual_commitment: u32,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct PregnancyRecordV9 {
+    pub id: u64,
+    pub gestator: u64,
+    pub donor: u64,
+    pub child: u64,
+    pub present: u32,
+    pub status: u32,
+    pub conceived_day: u32,
+    pub due_day: u32,
+    pub updated_day: u32,
+    pub finished_day: u32,
+    pub risk: u32,
+    pub nutrition_deficits: u32,
+    pub intent_days: [u32; 2],
+    pub parent_ages: [u32; 2],
+}
+fn pregnancy_record(p: Option<&PregnancyV5>) -> PregnancyRecordV9 {
+    p.map_or_else(PregnancyRecordV9::default, |p| PregnancyRecordV9 {
+        id: p.id,
+        gestator: p.gestator,
+        donor: p.donor,
+        child: p.child.unwrap_or(0),
+        present: 1,
+        status: match p.status {
+            PregnancyStatusV5::Ongoing => 1,
+            PregnancyStatusV5::Ready => 2,
+            PregnancyStatusV5::Born => 3,
+            PregnancyStatusV5::Lost => 4,
+        },
+        conceived_day: p.conceived_day,
+        due_day: p.due_day,
+        updated_day: p.updated_day,
+        finished_day: p.finished_day.unwrap_or(0),
+        risk: u32::from(p.risk),
+        nutrition_deficits: u32::from(p.nutrition_deficits),
+        intent_days: p.intent_days,
+        parent_ages: p.parent_ages,
+    })
+}
+#[repr(C)]
+pub struct FamilyEventC9 {
+    pub id: u64,
+    pub actor: u64,
+    pub peer: u64,
+    pub day: u32,
+    pub kind: u32,
+    pub amount: u32,
+}
+#[repr(C)]
+pub struct FamilyEventSummaryV9 {
+    pub counts: [u64; 12],
+    pub oldest_id: u64,
+    pub newest_id: u64,
+    pub retained: u32,
+}
+#[repr(C)]
+pub struct ConceptionSummaryV9 {
+    pub attempts: u64,
+    pub failed: u64,
+    pub pregnancies: u64,
+}
+#[repr(C)]
+pub struct ProgressV9 {
+    pub core: ProgressV4,
+    pub births: u32,
+    pub family_events: u64,
+}
+#[repr(C)]
+pub struct UpgradeReceiptV9 {
+    pub source_version: u32,
+    pub spatial_version: u32,
+    pub completed_day: u32,
+    pub pending_days: u32,
+    pub entity_records: u32,
+    pub initialized_positions: u32,
+    pub source_hash: [u8; 64],
+    pub spatial_hash: [u8; 64],
+}
+#[no_mangle]
+pub extern "C" fn originai_v9_version() -> u32 {
+    9
+}
+/// # Safety
+/// out fresh writable aligned caller handle storage, disjoint from all worlds.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_create(
+    seed: u64,
+    mode: u32,
+    count: u32,
+    out: *mut *mut WorldV3,
+) -> u32 {
+    guarded(|| {
+        check(out)?;
+        let w = match mode {
+            0 if count == 5 => WorldV3::canonical_v9(seed),
+            1 => WorldV3::synthetic_region_v9(seed, count as usize)?,
+            _ => return Err(V3Error::Invalid),
+        };
+        unsafe { put(out, Box::into_raw(Box::new(w))) }
+    })
+}
+/// # Safety
+/// Live exclusive v9 handle; never use after successful close.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_close(handle: *mut WorldV3) -> u32 {
+    guarded(|| {
+        unsafe {
+            world(handle)?;
+            drop(Box::from_raw(handle));
+        }
+        Ok(())
+    })
+}
+macro_rules! op{
+    ($name:ident($($arg:ident:$t:ty),*)|$w:ident|$body:block)=>{
+        /// # Safety
+        /// Live exclusive v9 handle; caller-owned aligned disjoint pointer storage.
+        #[no_mangle]pub unsafe extern "C" fn $name(handle:*mut WorldV3,$($arg:$t),*)->u32{
+            guarded(||{let $w=unsafe{world(handle)?};$body})
+        }
+    }
+}
+op!(originai_v9_population(out:*mut PopulationV4)|w|{
+    let mut tiers=[0;5];for e in w.entities().filter(|e|e.life()==Life::Alive){tiers[e.cognition_v4().ok_or(V3Error::BadSave)?.tier as usize]+=1;}
+    unsafe{put(out,PopulationV4{next_entity_id:w.next_entity_id(),total_records:w.population_size() as u32,living_entities:w.get_living_entities() as u32,living_humans:w.get_living_humans(),completed_day:w.completed_day(),pending_days:w.pending_days(),game_over:u32::from(w.game_over()),tiers})}
+});
+op!(originai_v9_advance(days:u32,budget:u32,out:*mut ProgressV9)|w|{
+    check(out)?;let old=w.aggregate_work_v4();let records=w.population_size();let events:u64=w.family_event_counts_v5().unwrap().iter().sum();
+    let p=w.advance(days,budget)?;let total=w.aggregate_work_v4();let new_events:u64=w.family_event_counts_v5().unwrap().iter().sum();
+    unsafe{put(out,ProgressV9{core:ProgressV4{completed_day:p.completed_day,actor_steps:p.actor_steps,work_used:p.work_used,pending_days:p.pending_days,
+        in_progress_day:p.in_progress_day.unwrap_or(0),loaded_chunks:w.loaded_chunks() as u32,modified_chunks:w.modified_chunks() as u32,aggregate_work:(total-old) as u32,aggregate_total:total},
+        births:(w.population_size()-records) as u32,family_events:new_events-events})}
+});
+op!(originai_v9_entity(id:u64,out:*mut EntityV3)|w|{
+    let e=w.entity(id).ok_or(V3Error::Invalid)?;let(k,d)=match e.species(){SpeciesId::Human=>(1,0),SpeciesId::SyntheticOther(n)=>(2,n)};let p=e.position();let dest=e.destination().unwrap_or(Position::ORIGIN);
+    unsafe{put(out,EntityV3{id,species_kind:k,species_detail:d,life:life(e.life()),age_years:e.age_years(),x:p.x,y:p.y,has_destination:u32::from(e.destination().is_some()),destination_x:dest.x,destination_y:dest.y,
+        health:u32::from(e.health()),fatigue:u32::from(e.fatigue()),lod:e.cognition_v4().ok_or(V3Error::BadSave)?.tier as u32,skill:u32::from(e.mind().skill()),name_len:e.name().len() as u32,inventory:RES.map(|r|e.inventory(r)),name_utf8:named(e.name())?})}
+});
+op!(originai_v9_human(id:u64,out:*mut HumanV9)|w|{
+    let e=w.entity(id).ok_or(V3Error::Invalid)?;let p=w.human_profile_v5(id).ok_or(V3Error::Invalid)?;
+    let mut guardians=[0;2];for(i,&g)in p.guardians.iter().enumerate(){guardians[i]=g;}
+    unsafe{put(out,HumanV9{id,parents:p.parents.unwrap_or([0;2]),guardians,age:e.age_years(),
+        stage:match life_stage_v5(e.age_years()){LifeStageV5::Infant=>1,LifeStageV5::YoungChild=>2,LifeStageV5::Child=>3,LifeStageV5::Adolescent=>4,LifeStageV5::Adult=>5,LifeStageV5::Elder=>6},
+        role:match p.role{HumanRole::Gestational=>1,HumanRole::Donor=>2,HumanRole::Unspecified=>3},
+        romantic_drive:u32::from(p.romantic_drive),parenthood_drive:u32::from(p.parenthood_drive),relationship_count:p.romance.len() as u32,birth_present:u32::from(p.birth_day.is_some()),birth_day:p.birth_day.unwrap_or(0),guardian_count:p.guardians.len() as u32,former_guardian_count:p.former_guardians.len() as u32})}
+});
+op!(originai_v9_romance(id:u64,index:u32,out:*mut RomanceV9)|w|{
+    let r=w.human_profile_v5(id).and_then(|p|p.romance.get(index as usize)).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,RomanceV9{peer:r.peer,meetings:u32::from(r.meetings),attraction:u32::from(r.attraction),affection:u32::from(r.affection),trust:u32::from(r.trust),first_contact:r.first_contact,last_contact:r.last_contact,
+        choice:match r.choice{RomanceChoice::Undecided=>0,RomanceChoice::Interested=>1,RomanceChoice::Love=>2,RomanceChoice::Declined=>3,RomanceChoice::Withdrawn=>4},choice_day:r.choice_day,
+        parenthood:match r.parenthood{ParenthoodChoice::Undecided=>0,ParenthoodChoice::Willing=>1,ParenthoodChoice::Declined=>2,ParenthoodChoice::Postponed=>3},parenthood_day:r.parenthood_day,mutual:u32::from(w.mutually_in_love_v5(id,r.peer)),commitment:match r.commitment{CommitmentChoice::Undecided=>0,CommitmentChoice::Willing=>1,CommitmentChoice::Declined=>2,CommitmentChoice::Withdrawn=>3},commitment_day:r.commitment_day,mutual_commitment:u32::from(w.mutually_committed_v5(id,r.peer))})}
+});
+op!(originai_v9_parenthood_gate(a:u64,b:u64,out:*mut u32)|w|{
+    if a==b||w.entity(a).is_none()||w.entity(b).is_none(){return Err(V3Error::Invalid);}
+    let result=match w.parenthood_gate_v5(a,b){ParenthoodGateV5::Eligible=>1,ParenthoodGateV5::NotHuman=>2,ParenthoodGateV5::NotAdult=>3,ParenthoodGateV5::NotLiving=>4,
+        ParenthoodGateV5::CloseKin=>5,ParenthoodGateV5::NotMutualLove=>6,ParenthoodGateV5::NotSharedIntent=>7,ParenthoodGateV5::IncompatibleBiology=>8,ParenthoodGateV5::HealthOrNeeds=>9,ParenthoodGateV5::NotCoLocated=>10,ParenthoodGateV5::StaleIntent=>11,ParenthoodGateV5::RecentCoercion=>12};
+    unsafe{put(out,result)}
+});
+op!(originai_v9_offer_guardianship(adult:u64,child:u64,out:*mut u32)|w|{
+    check(out)?;let r=w.offer_guardianship_v5(adult,child)?;
+    unsafe{put(out,match r{GuardianReplyV5::Accepted=>1,GuardianReplyV5::RefusedCapacity=>2,GuardianReplyV5::RefusedAdult=>3,GuardianReplyV5::RefusedChild=>4,GuardianReplyV5::RefusedHealth=>5})}
+});
+op!(originai_v9_refuse_coercion(a:u64,b:u64)|w|{w.refuse_coercion_v5(a,b)});
+op!(originai_v9_conceptions(out:*mut ConceptionSummaryV9)|w|{
+    let(attempts,failed,pregnancies)=w.conception_counts_v5().ok_or(V3Error::Invalid)?;
+    unsafe{put(out,ConceptionSummaryV9{attempts,failed,pregnancies})}
+});
+op!(originai_v9_pregnancy(id:u64,out:*mut PregnancyRecordV9)|w|{
+    let p=w.pregnancy_v5(id).ok_or(V3Error::Invalid)?;unsafe{put(out,pregnancy_record(Some(p)))}
+});
+op!(originai_v9_active_pregnancy(actor:u64,out:*mut PregnancyRecordV9)|w|{
+    if w.human_profile_v5(actor).is_none(){return Err(V3Error::Invalid);}
+    unsafe{put(out,pregnancy_record(w.active_pregnancy_v5(actor)))}
+});
+op!(originai_v9_family_events(out:*mut FamilyEventSummaryV9)|w|{
+    let counts=w.family_event_counts_v5().ok_or(V3Error::Invalid)?;
+    let mut oldest=0;let mut newest=0;let mut retained=0;
+    for e in w.family_events_v5(){if retained==0{oldest=e.id;}newest=e.id;retained+=1;}
+    unsafe{put(out,FamilyEventSummaryV9{counts,oldest_id:oldest,newest_id:newest,retained})}
+});
+op!(originai_v9_family_event(id:u64,out:*mut FamilyEventC9)|w|{
+    let e=w.family_events_v5().find(|e|e.id==id).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,FamilyEventC9{id:e.id,actor:e.actor,peer:e.peer,day:e.day,kind:u32::from(e.kind as u8)+1,amount:e.amount})}
+});
+op!(originai_v9_interest(enabled:u32,x:i32,y:i32,detailed:u32,local:u32,settlement:u32,regional:u32)|w|{
+    if enabled>1{return Err(V3Error::Invalid);}w.configure_interest_v4(InterestV4{focus:(enabled==1).then_some(Position{x,y}),detailed,local,settlement,regional})
+});
+op!(originai_v9_gather(actor:u64,r:u32,amount:u32)|w|{w.gather(actor,resource(r)?,amount)});
+op!(originai_v9_transfer(from:u64,to:u64,r:u32,amount:u32)|w|{w.transfer(from,to,resource(r)?,amount)});
+op!(originai_v9_deposit(actor:u64,settlement:u64,r:u32,amount:u32)|w|{w.deposit(actor,settlement,resource(r)?,amount)});
+op!(originai_v9_withdraw(actor:u64,settlement:u64,r:u32,amount:u32)|w|{w.withdraw(actor,settlement,resource(r)?,amount)});
+op!(originai_v9_build(actor:u64,settlement:u64,kind:u32)|w|{w.propose_structure(actor,settlement,structure(kind)?)});
+op!(originai_v9_cancel_build(actor:u64,settlement:u64)|w|{w.cancel_structure(actor,settlement)});
+op!(originai_v9_spawn_synthetic(kind:u32,detail:u32,age:u32,x:i32,y:i32,out:*mut u64)|w|{
+    check(out)?;let id=w.spawn_synthetic(species(kind,detail)?,age,Position{x,y})?;unsafe{put(out,id)}
+});
+op!(originai_v9_retire_synthetic(id:u64)|w|{w.retire_synthetic(id)});
+op!(originai_v9_establish(actor:u64,name:*const u8,len:u32,out:*mut u64)|w|{
+    check(name)?;check(out)?;if len==0||len>80{return Err(V3Error::Invalid);}
+    let name=std::str::from_utf8(unsafe{std::slice::from_raw_parts(name,len as usize)}).map_err(|_|V3Error::Invalid)?;
+    let id=w.establish_settlement(actor,name)?;unsafe{put(out,id)}
+});
+op!(originai_v9_invite(settlement:u64,actor:u64,out:*mut u32)|w|{
+    check(out)?;let accepted=w.invite_member(settlement,actor)?;unsafe{put(out,u32::from(accepted))}
+});
+op!(originai_v9_leave(actor:u64)|w|{w.leave_settlement(actor)});
+op!(originai_v9_offer_travel(actor:u64,x:i32,y:i32,out:*mut u32)|w|{
+    check(out)?;let r=w.offer_destination(actor,Position{x,y})?;unsafe{put(out,match r{TravelReply::Accepted=>1,TravelReply::RefusedHealth=>2,TravelReply::RefusedScarcity=>3,TravelReply::RefusedWeather=>4,TravelReply::RefusedPreference=>5,TravelReply::RefusedNoRoute=>6})}
+});
+op!(originai_v9_offer_migration(actor:u64,destination:u64,out:*mut u32)|w|{
+    check(out)?;let r=w.offer_migration_v4(actor,destination)?;unsafe{put(out,match r{MigrationReply::Accepted=>1,MigrationReply::RefusedHealth=>2,MigrationReply::RefusedPreference=>3,MigrationReply::RefusedNoRoute=>4,MigrationReply::RefusedExisting=>5})}
+});
+op!(originai_v9_post_supply(actor:u64,settlement:u64,r:u32,amount:u32,priority:u32,out:*mut u64)|w|{
+    check(out)?;let id=w.post_supply_v4(actor,settlement,resource(r)?,amount,u8::try_from(priority).map_err(|_|V3Error::Invalid)?)?;unsafe{put(out,id)}
+});
+op!(originai_v9_cancel_supply(actor:u64,task:u64)|w|{w.cancel_supply_v4(actor,task)});
+op!(originai_v9_abandon_task(actor:u64)|w|{w.abandon_task_v4(actor)});
+op!(originai_v9_chunk(x:i32,y:i32,out:*mut ChunkV3)|w|{
+    check(out)?;let c=w.query_chunk(ChunkCoord{x,y})?;unsafe{put(out,ChunkV3{x,y,terrain:terrain(c.terrain),travel_cost:c.terrain.travel_cost().map_or(0,u32::from),capacity:c.capacity,available:c.available})}
+});
+op!(originai_v9_settlement(id:u64,out:*mut SettlementV3)|w|{
+    let s=w.settlement(id).ok_or(V3Error::Invalid)?;let p=s.position();let(kind,work,required)=s.project().map_or((0,0,0),|p|(match p.kind(){StructureKind::BasicShelter=>1,StructureKind::BasicStorage=>2},p.completed_work(),p.required_work()));
+    unsafe{put(out,SettlementV3{id,x:p.x,y:p.y,member_count:s.members().count() as u32,capacity:s.capacity(),shelter:u32::from(s.has_shelter()),storage:u32::from(s.has_storage()),project_kind:kind,project_work:work,project_required:required,name_len:s.name().len() as u32,stock:RES.map(|r|s.stock(r)),name_utf8:named(s.name())?})}
+});
+op!(originai_v9_execution(out:*mut ExecutionV4)|w|{
+    unsafe{put(out,ExecutionV4{workers:1,parallel_supported:0,route_cache_entries:w.route_cache_size() as u32,route_cache_limit:128,loaded_chunks:w.loaded_chunks() as u32,chunk_cache_limit:MAX_CACHED_CHUNKS as u32})}
+});
+op!(originai_v9_set_workers(count:u32)|_w|{if count==1{Ok(())}else{Err(V3Error::Invalid)}});
+op!(originai_v9_clear_caches() | w | {
+    w.clear_route_cache();
+    w.unload_cached_chunks();
+    Ok(())
+});
+op!(originai_v9_hash(out:*mut u8)|w|{
+    check(out)?;let h=hash_bytes(&w.hash()?)?;unsafe{ptr::copy_nonoverlapping(h.as_ptr(),out,64);}Ok(())
+});
+op!(originai_v9_save(format:u32,buffer:*mut u8,capacity:u32,out_len:*mut u32)|w|{
+    check(out_len)?;if buffer.is_null()&&capacity!=0{return Err(V3Error::Invalid);}
+    let bytes=match format{0=>w.to_compact_v9()?,1=>w.to_json()?,_=>return Err(V3Error::Invalid)};
+    unsafe{put(out_len,bytes.len() as u32)?;}if buffer.is_null(){return Ok(());}
+    if (capacity as usize)<bytes.len(){return Err(V3Error::Capacity);}
+    unsafe{ptr::copy_nonoverlapping(bytes.as_ptr(),buffer,bytes.len());}Ok(())
+});
+/// # Safety
+/// bytes readable len, out fresh aligned disjoint caller storage.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_load(
+    bytes: *const u8,
+    len: u32,
+    out: *mut *mut WorldV3,
+) -> u32 {
+    guarded(|| {
+        check(bytes)?;
+        check(out)?;
+        if len == 0 || len as usize > MAX_SAVE_BYTES {
+            return Err(V3Error::Capacity);
+        }
+        let b = unsafe { std::slice::from_raw_parts(bytes, len as usize) };
+        let w = if b.starts_with(&COMPACT_MAGIC_V9) {
+            WorldV3::from_compact_v9(b)?
+        } else {
+            WorldV3::from_json(b)?
+        };
+        if w.spatial_version() != 9 {
+            return Err(V3Error::BadSave);
+        }
+        unsafe { put(out, Box::into_raw(Box::new(w))) }
+    })
+}
+/// # Safety
+/// bytes readable; out/receipt fresh writable aligned disjoint.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_migrate(
+    bytes: *const u8,
+    len: u32,
+    out: *mut *mut WorldV3,
+    receipt: *mut UpgradeReceiptV9,
+) -> u32 {
+    match catch_unwind(AssertUnwindSafe(|| -> Result<u32, V3Error> {
+        check(bytes)?;
+        check(out)?;
+        check(receipt)?;
+        if len == 0 || len as usize > MAX_SAVE_BYTES {
+            return Err(V3Error::Capacity);
+        }
+        let b = unsafe { std::slice::from_raw_parts(bytes, len as usize) };
+        let (w, r) = match migrate_to_v9(b) {
+            Ok(x) => x,
+            Err(MigrationV9Error::BadSave) => return Ok(BAD_SAVE),
+            Err(MigrationV9Error::Capacity) => return Ok(CAPACITY),
+            Err(MigrationV9Error::NonSpatialHistory) => return Ok(9),
+            Err(MigrationV9Error::UnsafeBoundary) => return Ok(10),
+            Err(MigrationV9Error::AlreadyModern) => return Ok(11),
+            Err(MigrationV9Error::NotCanonical) => return Ok(12),
+        };
+        let old = hash_bytes(&r.source_hash)?;
+        let new = hash_bytes(&r.spatial_hash)?;
+        unsafe {
+            put(
+                receipt,
+                UpgradeReceiptV9 {
+                    source_version: r.source_version,
+                    spatial_version: r.spatial_version,
+                    completed_day: r.completed_day,
+                    pending_days: r.pending_days,
+                    entity_records: r.entity_records,
+                    initialized_positions: u32::from(r.initialized_positions),
+                    source_hash: old,
+                    spatial_hash: new,
+                },
+            )?;
+            put(out, Box::into_raw(Box::new(w)))?;
+        }
+        Ok(OK)
+    })) {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => code(e),
+        Err(_) => INTERNAL,
+    }
+}
+
+#[repr(C)]
+pub struct HumanGenomeC9 {
+    pub appearance_seed: u64,
+    pub physical: [u32; 8],
+    pub temperament: [u32; 5],
+    pub founder_lineage_mask: u32,
+}
+op!(originai_v9_genome(id:u64,out:*mut HumanGenomeC9)|w|{
+    let g=w.genome_v5(id).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,HumanGenomeC9{appearance_seed:g.appearance_seed,physical:g.physical.map(u32::from),temperament:g.temperament.map(u32::from),founder_lineage_mask:u32::from(g.founder_lineage_mask)})}
+});
+op!(originai_v9_bottleneck_unresolved(out:*mut u32)|w|{
+    unsafe{put(out,u32::from(w.founder_bottleneck_unresolved_v5().ok_or(V3Error::Invalid)?))}
+});
+op!(originai_v9_former_guardian(actor:u64,index:u32,out:*mut u64)|w|{
+    let id=w.human_profile_v5(actor).and_then(|p|p.former_guardians.get(index as usize)).copied().ok_or(V3Error::Invalid)?;
+    unsafe{put(out,id)}
+});
+
+// Additive v6 economy, conditions, crops and primitive utility operations.
+const RECIPES_V6: [RecipeV6; 17] = [
+    RecipeV6::PrimitiveTool,
+    RecipeV6::SplitTimber,
+    RecipeV6::DressStone,
+    RecipeV6::TwistFiber,
+    RecipeV6::RecoverFuel,
+    RecipeV6::RecoverAggregate,
+    RecipeV6::Compost,
+    RecipeV6::RecoverToolParts,
+    RecipeV6::RepairShelter,
+    RecipeV6::RepairStorage,
+    RecipeV6::DemolishShelter,
+    RecipeV6::DemolishStorage,
+    RecipeV6::SelectSeed,
+    RecipeV6::PlantCrop,
+    RecipeV6::HarvestCrop,
+    RecipeV6::TreatWater,
+    RecipeV6::HeatCamp,
+];
+fn recipe_v6(i: u32) -> Result<RecipeV6, V3Error> {
+    RECIPES_V6.get(i as usize).copied().ok_or(V3Error::Invalid)
+}
+fn good_v6(i: u32) -> Result<GoodV6, V3Error> {
+    GOODS_V6.get(i as usize).copied().ok_or(V3Error::Invalid)
+}
+#[repr(C)]
+pub struct RecipeC9 {
+    pub raw: [u32; 6],
+    pub input: [u32; GOODS_COUNT],
+    pub output: [u32; GOODS_COUNT],
+    pub labor: u32,
+    pub skill: u32,
+    pub needs_tool: u32,
+    pub special: u32,
+}
+#[repr(C)]
+pub struct ProcessingC9 {
+    pub id: u64,
+    pub settlement: u64,
+    pub worker: u64,
+    pub recipe: u32,
+    pub state: u32,
+    pub priority: u32,
+    pub posted_day: u32,
+    pub progress: u32,
+    pub required: u32,
+    pub lease_until: u32,
+    pub refusals: u32,
+    pub releases: u32,
+    pub result_units: u32,
+    pub raw: [u32; 6],
+    pub goods: [u32; GOODS_COUNT],
+}
+#[repr(C)]
+pub struct GoodsC9 {
+    pub amounts: [u32; GOODS_COUNT],
+    pub tool_uses: u32,
+    pub food_exposure: u32,
+    pub spoiled: u64,
+}
+#[repr(C)]
+pub struct EconomyTotalsC9 {
+    pub raw_processed: [u64; 6],
+    pub raw_spoiled: [u64; 6],
+    pub created: [u64; GOODS_COUNT],
+    pub used: [u64; GOODS_COUNT],
+    pub structural_inputs: [u64; 6],
+    pub structural_salvage: [u64; 6],
+    pub structural_discard: [u64; 6],
+    pub sown_seeds: u64,
+    pub failed_crops: u64,
+    pub cultivated_food: u64,
+    pub irrigation_water: u64,
+    pub potable_consumed: u64,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct ConditionC9 {
+    pub present: u32,
+    pub durability: u32,
+    pub built_day: u32,
+    pub last_inspection: u32,
+    pub repairs: u32,
+    pub material: [u32; 6],
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct CropC9 {
+    pub present: u32,
+    pub planted_day: u32,
+    pub last_growth_day: u32,
+    pub growth: u32,
+    pub moisture: u32,
+    pub health: u32,
+    pub fertility: u32,
+    pub irrigated: u32,
+    pub dry_days: u32,
+    pub ripe: u32,
+    pub yield_units: u32,
+}
+#[repr(C)]
+pub struct UtilityC9 {
+    pub last_heat_day: u32,
+    pub heat_jobs: u32,
+    pub treatment_jobs: u32,
+}
+op!(originai_v9_recipe(id:u32,out:*mut RecipeC9)|_w|{
+ let r=recipe_v6(id)?;
+ unsafe{put(out,RecipeC9{raw:r.raw(),input:r.inputs(),output:r.outputs(),labor:r.labor(),skill:u32::from(r.skill()),needs_tool:u32::from(r.needs_tool()),special:u32::from(r.structural_job()||r.farm_job())})}
+});
+op!(originai_v9_processing_count(out:*mut u32)|w|{unsafe{put(out,w.processing_jobs_v6().count() as u32)}});
+op!(originai_v9_offer_processing(actor:u64,settlement:u64,recipe:u32,priority:u32,out:*mut u64)|w|{
+ check(out)?;let priority=u8::try_from(priority).map_err(|_|V3Error::Invalid)?;
+ let id=w.offer_processing_v6(actor,settlement,recipe_v6(recipe)?,priority)?;unsafe{put(out,id)}
+});
+op!(originai_v9_cancel_processing(actor:u64,id:u64)|w|{w.cancel_processing_v6(actor,id)});
+op!(originai_v9_processing(id:u64,out:*mut ProcessingC9)|w|{
+ let j=w.processing_job_v6(id).ok_or(V3Error::Invalid)?;
+ let r=RECIPES_V6.iter().position(|r|*r==j.recipe).ok_or(V3Error::BadSave)? as u32;
+ let state=match j.state{ProcessingStateV6::Open=>1,ProcessingStateV6::Completed=>2,ProcessingStateV6::Cancelled=>3};
+ unsafe{put(out,ProcessingC9{id:j.id,settlement:j.settlement,worker:j.worker.unwrap_or(0),recipe:r,state,priority:u32::from(j.priority),posted_day:j.posted_day,progress:j.progress,required:j.required,lease_until:j.lease_until,refusals:j.refusals,releases:j.releases,result_units:j.result_units,raw:j.raw,goods:j.goods})}
+});
+op!(originai_v9_goods(settlement:u64,out:*mut GoodsC9)|w|{
+ let quantities=w.goods_stock_v6(settlement).ok_or(V3Error::Invalid)?;
+ let(t,e,s)=w.storage_metrics_v6(settlement).ok_or(V3Error::Invalid)?;
+ unsafe{put(out,GoodsC9{amounts:quantities,tool_uses:t,food_exposure:e,spoiled:s})}
+});
+op!(originai_v9_personal_goods(actor:u64,out:*mut GoodsC9)|w|{
+ let amounts=w.personal_goods_v6(actor).ok_or(V3Error::Invalid)?;
+ unsafe{put(out,GoodsC9{amounts,tool_uses:0,food_exposure:0,spoiled:0})}
+});
+op!(originai_v9_withdraw_good(actor:u64,settlement:u64,good:u32,amount:u32)|w|{w.withdraw_good_v6(actor,settlement,good_v6(good)?,amount)});
+op!(originai_v9_deposit_good(actor:u64,settlement:u64,good:u32,amount:u32)|w|{w.deposit_good_v6(actor,settlement,good_v6(good)?,amount)});
+op!(originai_v9_transfer_good(from:u64,to:u64,good:u32,amount:u32)|w|{w.transfer_good_v6(from,to,good_v6(good)?,amount)});
+op!(originai_v9_economy_totals(out:*mut EconomyTotalsC9)|w|{
+ let(p,s,c,u)=w.processing_totals_v6().ok_or(V3Error::Invalid)?;
+ let(inputs,salvage,discard)=w.structural_totals_v6().ok_or(V3Error::Invalid)?;
+ let(seed,failed,crop,water)=w.agriculture_totals_v6().ok_or(V3Error::Invalid)?;
+ unsafe{put(out,EconomyTotalsC9{raw_processed:p,raw_spoiled:s,created:c,used:u,structural_inputs:inputs,structural_salvage:salvage,structural_discard:discard,sown_seeds:seed,failed_crops:failed,cultivated_food:crop,irrigation_water:water,potable_consumed:w.potable_consumed_v6()})}
+});
+op!(originai_v9_condition(settlement:u64,kind:u32,out:*mut ConditionC9)|w|{
+ if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+ let c=w.condition_v6(settlement,structure(kind)?).map_or_else(ConditionC9::default,|c|ConditionC9{present:1,durability:u32::from(c.durability),built_day:c.built_day,last_inspection:c.last_inspection,repairs:c.repairs,material:c.material});
+ unsafe{put(out,c)}
+});
+op!(originai_v9_crop(settlement:u64,out:*mut CropC9)|w|{
+ if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+ let c=w.farm_plot_v6(settlement).map_or_else(CropC9::default,|c|CropC9{present:1,planted_day:c.planted_day,last_growth_day:c.last_growth_day,growth:u32::from(c.growth),moisture:u32::from(c.moisture),health:u32::from(c.health),fertility:u32::from(c.fertility),irrigated:c.irrigated,dry_days:u32::from(c.dry_days),ripe:u32::from(c.ripe()),yield_units:c.yield_units()});
+ unsafe{put(out,c)}
+});
+op!(originai_v9_utilities(settlement:u64,out:*mut UtilityC9)|w|{
+ let u=w.utilities_v6(settlement).ok_or(V3Error::Invalid)?;
+ unsafe{put(out,UtilityC9{last_heat_day:u.last_heat_day,heat_jobs:u.heat_jobs,treatment_jobs:u.treatment_jobs})}
+});
+
+#[repr(C)]
+pub struct BarterLegC9 {
+    pub kind: u32,
+    pub asset: u32,
+    pub amount: u32,
+}
+fn barter_leg_c6(kind: u32, asset: u32, amount: u32) -> Result<BarterLegV6, V3Error> {
+    let asset = match kind {
+        0 => BarterAssetV6::Raw(resource(asset)?),
+        1 => BarterAssetV6::Good(good_v6(asset)?),
+        _ => return Err(V3Error::Invalid),
+    };
+    Ok(BarterLegV6 { asset, amount })
+}
+fn barter_leg_out_c6(l: BarterLegV6) -> BarterLegC9 {
+    let (kind, asset) = match l.asset {
+        BarterAssetV6::Raw(r) => (0, r as u32),
+        BarterAssetV6::Good(g) => (1, g as u32),
+    };
+    BarterLegC9 {
+        kind,
+        asset,
+        amount: l.amount,
+    }
+}
+#[repr(C)]
+pub struct BarterC9 {
+    pub id: u64,
+    pub maker: u64,
+    pub receiver: u64,
+    pub offered: BarterLegC9,
+    pub requested: BarterLegC9,
+    pub posted_day: u32,
+    pub expires_day: u32,
+    pub resolved: u32,
+    pub resolved_day: u32,
+    pub status: u32,
+}
+op!(originai_v9_barter_count(out:*mut u32)|w|{unsafe{put(out,w.barter_offers_v6().count() as u32)}});
+op!(originai_v9_offer_barter(maker:u64,receiver:u64,off_kind:u32,off_asset:u32,off_amount:u32,req_kind:u32,req_asset:u32,req_amount:u32,out:*mut u64)|w|{
+    check(out)?;let offered=barter_leg_c6(off_kind,off_asset,off_amount)?;let requested=barter_leg_c6(req_kind,req_asset,req_amount)?;
+    let id=w.offer_barter_v6(maker,receiver,offered,requested)?;unsafe{put(out,id)}
+});
+op!(originai_v9_cancel_barter(maker:u64,id:u64)|w|{w.cancel_barter_v6(maker,id)});
+op!(originai_v9_barter(id:u64,out:*mut BarterC9)|w|{
+    let o=w.barter_offer_v6(id).ok_or(V3Error::Invalid)?;
+    let status=match o.status{
+        BarterStatusV6::Pending=>1,BarterStatusV6::Accepted=>2,BarterStatusV6::MakerRefused=>3,
+        BarterStatusV6::ReceiverRefused=>4,BarterStatusV6::Unavailable=>5,BarterStatusV6::Cancelled=>6,
+        BarterStatusV6::Expired=>7,BarterStatusV6::Separated=>8,BarterStatusV6::ParticipantEnded=>9,
+    };
+    unsafe{put(out,BarterC9{id:o.id,maker:o.maker,receiver:o.receiver,offered:barter_leg_out_c6(o.offered),requested:barter_leg_out_c6(o.requested),posted_day:o.posted_day,expires_day:o.expires_day,resolved:u32::from(o.resolved_day.is_some()),resolved_day:o.resolved_day.unwrap_or(0),status})}
+});
+
+#[repr(C)]
+#[derive(Default)]
+pub struct CouncilC9 {
+    pub settlement: u64,
+    pub organizer: u64,
+    pub leader: u64,
+    pub formed_day: u32,
+    pub members: u32,
+    pub opted_out: u32,
+    pub term_ends: u32,
+    pub next_election: u32,
+    pub election_present: u32,
+    pub election_closes: u32,
+    pub candidates: u32,
+    pub election_votes: u32,
+    pub last_election_day: u32,
+    pub last_electorate: u32,
+    pub last_winner: u64,
+    pub last_votes: u32,
+    pub confidence: u32,
+    pub policy: u32,
+    pub policy_ballot_present: u32,
+    pub proposed_policy: u32,
+    pub policy_closes: u32,
+    pub policy_votes: u32,
+    pub last_policy_day: u32,
+    pub last_policy_adopted: u32,
+    pub adopted_policies: u64,
+    pub rejected_policies: u64,
+    pub present: u32,
+}
+#[repr(C)]
+pub struct VoteC9 {
+    pub voter: u64,
+    pub candidate: u64,
+    pub yes: u32,
+}
+#[repr(C)]
+pub struct CouncilEventC9 {
+    pub id: u64,
+    pub settlement: u64,
+    pub actor: u64,
+    pub day: u32,
+    pub kind: u32,
+    pub amount: u32,
+}
+#[repr(C)]
+pub struct CouncilEventsC9 {
+    pub counts: [u64; 10],
+    pub oldest: u64,
+    pub newest: u64,
+    pub retained: u32,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct PracticeC9 {
+    pub origin_settlement: u64,
+    pub learned_from: u64,
+    pub level: u32,
+    pub evidence_days: u32,
+    pub transmissions: u32,
+    pub last_present: u32,
+    pub last_observed: u32,
+}
+#[repr(C)]
+pub struct PersonCultureC9 {
+    pub practices: [PracticeC9; 2],
+}
+#[repr(C)]
+pub struct CommunityCultureC9 {
+    pub participation_days: [u64; 2],
+    pub transmitted: [u64; 2],
+    pub cross_community_exposures: [u64; 2],
+}
+fn policy_c7(id: u32) -> Result<CouncilPolicyV7, V3Error> {
+    match id {
+        0 => Ok(CouncilPolicyV7::Balanced),
+        1 => Ok(CouncilPolicyV7::FoodReserve),
+        2 => Ok(CouncilPolicyV7::WaterReserve),
+        _ => Err(V3Error::Invalid),
+    }
+}
+op!(originai_v9_form_council(actor:u64,settlement:u64)|w|{w.form_council_v7(actor,settlement)});
+op!(originai_v9_propose_policy(actor:u64,settlement:u64,policy:u32)|w|{w.propose_policy_v7(actor,settlement,policy_c7(policy)?)});
+op!(originai_v9_request_council_exit(actor:u64,settlement:u64,out:*mut u32)|w|{
+    check(out)?;let accepted=w.request_council_exit_v7(actor,settlement)?;unsafe{put(out,u32::from(accepted))}
+});
+op!(originai_v9_council(settlement:u64,out:*mut CouncilC9)|w|{
+    if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+    let o=w.council_v7(settlement).map_or_else(CouncilC9::default,|c|CouncilC9{
+        settlement:c.settlement,organizer:c.organizer,leader:c.leader.unwrap_or(0),formed_day:c.formed_day,members:c.members.len() as u32,opted_out:c.opted_out.len() as u32,term_ends:c.term_ends,next_election:c.next_election,
+        election_present:u32::from(c.election.is_some()),election_closes:c.election.as_ref().map_or(0,|e|e.closes),candidates:c.election.as_ref().map_or(0,|e|e.candidates.len() as u32),election_votes:c.election.as_ref().map_or(0,|e|e.votes.len() as u32),
+        last_election_day:c.last_election.as_ref().map_or(0,|e|e.day),last_electorate:c.last_election.as_ref().map_or(0,|e|e.electorate),last_winner:c.last_election.as_ref().and_then(|e|e.winner).unwrap_or(0),last_votes:c.last_election.as_ref().map_or(0,|e|e.votes.len() as u32),confidence:c.confidence_percent(),
+        policy:c.policy as u32,policy_ballot_present:u32::from(c.policy_ballot.is_some()),proposed_policy:c.policy_ballot.as_ref().map_or(0,|b|b.policy as u32),policy_closes:c.policy_ballot.as_ref().map_or(0,|b|b.closes),policy_votes:c.policy_ballot.as_ref().map_or(0,|b|b.votes.len() as u32),
+        last_policy_day:c.last_policy.as_ref().map_or(0,|r|r.day),last_policy_adopted:u32::from(c.last_policy.as_ref().is_some_and(|r|r.adopted)),adopted_policies:c.adopted_policies,rejected_policies:c.rejected_policies,present:1});
+    unsafe{put(out,o)}
+});
+op!(originai_v9_council_member(settlement:u64,index:u32,out:*mut u64)|w|{
+    let id=w.council_v7(settlement).and_then(|c|c.members.iter().nth(index as usize)).copied().ok_or(V3Error::Invalid)?;
+    unsafe{put(out,id)}
+});
+op!(originai_v9_election_vote(settlement:u64,last:u32,index:u32,out:*mut VoteC9)|w|{
+    let c=w.council_v7(settlement).ok_or(V3Error::Invalid)?;
+    let votes=match last{0=>c.election.as_ref().map(|e|&e.votes),1=>c.last_election.as_ref().map(|e|&e.votes),_=>None}.ok_or(V3Error::Invalid)?;
+    let (&voter,&candidate)=votes.iter().nth(index as usize).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,VoteC9{voter,candidate,yes:1})}
+});
+op!(originai_v9_policy_vote(settlement:u64,last:u32,index:u32,out:*mut VoteC9)|w|{
+    let c=w.council_v7(settlement).ok_or(V3Error::Invalid)?;
+    let votes=match last{0=>c.policy_ballot.as_ref().map(|e|&e.votes),1=>c.last_policy.as_ref().map(|e|&e.votes),_=>None}.ok_or(V3Error::Invalid)?;
+    let (&voter,&yes)=votes.iter().nth(index as usize).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,VoteC9{voter,candidate:0,yes:u32::from(yes)})}
+});
+op!(originai_v9_council_events(out:*mut CouncilEventsC9)|w|{
+    let mut events=w.council_events_v7();let first=events.next().map_or(0,|e|e.id);let mut newest=first;let mut retained=u32::from(first!=0);
+    for e in events{newest=e.id;retained+=1;}
+    let counts=w.council_event_counts_v7().ok_or(V3Error::Invalid)?;
+    unsafe{put(out,CouncilEventsC9{counts,oldest:first,newest,retained})}
+});
+op!(originai_v9_council_event(id:u64,out:*mut CouncilEventC9)|w|{
+    let e=w.council_events_v7().find(|e|e.id==id).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,CouncilEventC9{id:e.id,settlement:e.settlement,actor:e.actor,day:e.day,kind:e.kind as u32,amount:e.amount})}
+});
+op!(originai_v9_person_culture(actor:u64,out:*mut PersonCultureC9)|w|{
+    if w.entity(actor).is_none(){return Err(V3Error::Invalid);}
+    let practices=w.person_culture_v7(actor).map_or_else(||[PracticeC9::default(),PracticeC9::default()],|c|c.practices.map(|r|PracticeC9{origin_settlement:r.origin_settlement.unwrap_or(0),learned_from:r.learned_from.unwrap_or(0),level:u32::from(r.level),evidence_days:r.evidence_days,transmissions:r.transmissions,last_present:u32::from(r.last_observed.is_some()),last_observed:r.last_observed.unwrap_or(0)}));
+    unsafe{put(out,PersonCultureC9{practices})}
+});
+op!(originai_v9_community_culture(settlement:u64,out:*mut CommunityCultureC9)|w|{
+    let c=w.community_culture_v7(settlement).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,CommunityCultureC9{participation_days:c.participation_days,transmitted:c.transmitted,cross_community_exposures:c.cross_community_exposures})}
+});
+
+#[repr(C)]
+pub struct TreatyC9 {
+    pub id: u64,
+    pub settlements: [u64; 2],
+    pub leaders: [u64; 2],
+    pub contact_x: i32,
+    pub contact_y: i32,
+    pub posted_day: u32,
+    pub closes_day: u32,
+    pub status: u32,
+    pub resolved_present: u32,
+    pub resolved_day: u32,
+    pub ratified_present: u32,
+    pub ratified_day: u32,
+    pub ends_day: u32,
+    pub electorate: [u32; 2],
+    pub votes: [u32; 2],
+    pub active: u32,
+}
+op!(originai_v9_treaty_count(out:*mut u32)|w|{unsafe{put(out,w.treaties_v7().count() as u32)}});
+op!(originai_v9_propose_welcome_treaty(a:u64,b:u64,out:*mut u64)|w|{
+    check(out)?;let id=w.propose_welcome_treaty_v7(a,b)?;unsafe{put(out,id)}
+});
+op!(originai_v9_treaty(id:u64,out:*mut TreatyC9)|w|{
+    let t=w.treaty_v7(id).ok_or(V3Error::Invalid)?;
+    let status=match t.status{TreatyStatusV7::Pending=>1,TreatyStatusV7::LeaderRefused=>2,TreatyStatusV7::Rejected=>3,TreatyStatusV7::Ratified=>4,TreatyStatusV7::Expired=>5,TreatyStatusV7::Dissolved=>6};
+    unsafe{put(out,TreatyC9{id:t.id,settlements:t.settlements,leaders:t.leaders,contact_x:t.contact.x,contact_y:t.contact.y,posted_day:t.posted_day,closes_day:t.closes_day,status,
+        resolved_present:u32::from(t.resolved_day.is_some()),resolved_day:t.resolved_day.unwrap_or(0),ratified_present:u32::from(t.ratified_day.is_some()),ratified_day:t.ratified_day.unwrap_or(0),ends_day:t.ends_day.unwrap_or(0),
+        electorate:t.electorate,votes:t.votes.each_ref().map(|v|v.len() as u32),active:u32::from(w.active_treaty_v7(t.settlements[0],t.settlements[1],w.completed_day()))})}
+});
+op!(originai_v9_treaty_vote(id:u64,side:u32,index:u32,out:*mut VoteC9)|w|{
+    let (&voter,&yes)=w.treaty_v7(id).and_then(|t|t.votes.get(side as usize)).and_then(|v|v.iter().nth(index as usize)).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,VoteC9{voter,candidate:0,yes:u32::from(yes)})}
+});
+
+#[repr(C)]
+#[derive(Default)]
+pub struct ObservationC9 {
+    pub expedition: u64,
+    pub observer: u64,
+    pub settlement: u64,
+    pub available: u64,
+    pub capacity: u64,
+    pub x: i32,
+    pub y: i32,
+    pub resource: u32,
+    pub terrain: u32,
+    pub day: u32,
+    pub present: u32,
+}
+fn observation_c8(o: Option<&SurveyObservationV8>) -> ObservationC9 {
+    o.map_or_else(ObservationC9::default, |o| ObservationC9 {
+        expedition: o.expedition,
+        observer: o.observer,
+        settlement: o.settlement,
+        available: o.available,
+        capacity: o.capacity,
+        x: o.position.x,
+        y: o.position.y,
+        resource: o.resource as u32,
+        terrain: terrain(o.terrain),
+        day: o.day,
+        present: 1,
+    })
+}
+#[repr(C)]
+pub struct ExpeditionC9 {
+    pub id: u64,
+    pub actor: u64,
+    pub settlement: u64,
+    pub x: i32,
+    pub y: i32,
+    pub resource: u32,
+    pub posted_day: u32,
+    pub route_steps: u32,
+    pub supply_required: u32,
+    pub initial_food: u32,
+    pub initial_water: u32,
+    pub consent: u32,
+    pub status: u32,
+    pub arrived_present: u32,
+    pub arrived_day: u32,
+    pub ended_present: u32,
+    pub ended_day: u32,
+    pub required_survey_days: u32,
+    pub survey_progress: u32,
+    pub food_used: u32,
+    pub water_used: u32,
+    pub aborted: u32,
+    pub observation: ObservationC9,
+}
+#[repr(C)]
+pub struct ResearchC9 {
+    pub id: u64,
+    pub settlement: u64,
+    pub proposer: u64,
+    pub observations: [u64; 2],
+    pub lead: u64,
+    pub trial_workers: [u64; 2],
+    pub trial_samples: [u64; 2],
+    pub validator: u64,
+    pub posted_day: u32,
+    pub status: u32,
+    pub progress: u32,
+    pub reserved: [u32; 6],
+    pub ended_present: u32,
+    pub ended_day: u32,
+    pub last_work_present: u32,
+    pub last_work_day: u32,
+    pub trial_present: u32,
+    pub refusals: u32,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct SurveyTechnologyC9 {
+    pub research: u64,
+    pub learned_day: u32,
+    pub survey_days: u32,
+    pub present: u32,
+}
+op!(originai_v9_expedition_count(out:*mut u32)|w|{unsafe{put(out,w.expeditions_v8().count() as u32)}});
+op!(originai_v9_offer_expedition(actor:u64,x:i32,y:i32,r:u32,out:*mut u64)|w|{
+    check(out)?;let id=w.offer_expedition_v8(actor,Position{x,y},resource(r)?)?;unsafe{put(out,id)}
+});
+op!(originai_v9_cancel_expedition(actor:u64)|w|{w.cancel_expedition_v8(actor)});
+op!(originai_v9_expedition(id:u64,out:*mut ExpeditionC9)|w|{
+    let e=w.expedition_v8(id).ok_or(V3Error::Invalid)?;
+    let status=match e.status{ExpeditionStatusV8::Refused=>1,ExpeditionStatusV8::Outbound=>2,ExpeditionStatusV8::Surveying=>3,ExpeditionStatusV8::Returning=>4,
+        ExpeditionStatusV8::Completed=>5,ExpeditionStatusV8::Abandoned=>6,ExpeditionStatusV8::ParticipantEnded=>7};
+    let consent=e.consent.map_or(0,|r|match r{TravelReply::Accepted=>1,TravelReply::RefusedHealth=>2,TravelReply::RefusedScarcity=>3,TravelReply::RefusedWeather=>4,TravelReply::RefusedPreference=>5,TravelReply::RefusedNoRoute=>6});
+    unsafe{put(out,ExpeditionC9{id:e.id,actor:e.actor,settlement:e.settlement,x:e.target.x,y:e.target.y,resource:e.resource as u32,posted_day:e.posted_day,
+        route_steps:e.route_steps,supply_required:e.supply_required,initial_food:e.initial_food,initial_water:e.initial_water,consent,status,
+        arrived_present:u32::from(e.arrived_day.is_some()),arrived_day:e.arrived_day.unwrap_or(0),ended_present:u32::from(e.ended_day.is_some()),ended_day:e.ended_day.unwrap_or(0),
+        required_survey_days:e.required_survey_days,survey_progress:e.survey_progress,food_used:e.food_used,water_used:e.water_used,aborted:u32::from(e.aborted),observation:observation_c8(e.observation.as_ref())})}
+});
+op!(originai_v9_archive_count(settlement:u64,out:*mut u32)|w|{
+    if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+    unsafe{put(out,w.survey_archive_v8(settlement).count() as u32)}
+});
+op!(originai_v9_archive_observation(settlement:u64,index:u32,out:*mut ObservationC9)|w|{
+    let o=w.survey_archive_v8(settlement).nth(index as usize).ok_or(V3Error::Invalid)?;unsafe{put(out,observation_c8(Some(o)))}
+});
+op!(originai_v9_research_count(out:*mut u32)|w|{unsafe{put(out,w.research_records_v8().count() as u32)}});
+op!(originai_v9_propose_survey_research(actor:u64,settlement:u64,first:u64,second:u64,out:*mut u64)|w|{
+    check(out)?;let id=w.propose_survey_research_v8(actor,settlement,first,second)?;unsafe{put(out,id)}
+});
+op!(originai_v9_cancel_survey_research(actor:u64,id:u64)|w|{w.cancel_survey_research_v8(actor,id)});
+op!(originai_v9_research(id:u64,out:*mut ResearchC9)|w|{
+    let r=w.research_v8(id).ok_or(V3Error::Invalid)?;
+    let status=match r.status{ResearchStatusV8::Open=>1,ResearchStatusV8::Validated=>2,ResearchStatusV8::Failed=>3,ResearchStatusV8::Cancelled=>4,ResearchStatusV8::Expired=>5};
+    let trial_present=u32::from(r.trial_samples[0].is_some())|(u32::from(r.trial_samples[1].is_some())<<1);
+    unsafe{put(out,ResearchC9{id:r.id,settlement:r.settlement,proposer:r.proposer,observations:r.observations,lead:r.lead.unwrap_or(0),trial_workers:r.trial_workers.map(|x|x.unwrap_or(0)),
+        trial_samples:r.trial_samples.map(|x|x.unwrap_or(0)),validator:r.validator.unwrap_or(0),posted_day:r.posted_day,status,progress:r.progress,reserved:r.reserved,
+        ended_present:u32::from(r.ended_day.is_some()),ended_day:r.ended_day.unwrap_or(0),last_work_present:u32::from(r.last_work_day.is_some()),last_work_day:r.last_work_day.unwrap_or(0),trial_present,refusals:r.refusals})}
+});
+op!(originai_v9_survey_technology(settlement:u64,out:*mut SurveyTechnologyC9)|w|{
+    if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+    let t=w.survey_technology_v8(settlement).map_or_else(SurveyTechnologyC9::default,|t|SurveyTechnologyC9{research:t.research,learned_day:t.learned_day,survey_days:t.survey_days,present:1});
+    unsafe{put(out,t)}
+});
+
+#[repr(C)]
+#[derive(Default)]
+pub struct ScienceAgendaC9 {
+    pub settlement: u64,
+    pub proposer: u64,
+    pub target_x: i32,
+    pub target_y: i32,
+    pub resource: u32,
+    pub configured_day: u32,
+    pub present: u32,
+}
+op!(originai_v9_configure_science_agenda(actor:u64,settlement:u64,x:i32,y:i32,r:u32)|w|{w.configure_science_agenda_v8(actor,settlement,Position{x,y},resource(r)?)});
+op!(originai_v9_clear_science_agenda(actor:u64,settlement:u64)|w|{w.clear_science_agenda_v8(actor,settlement)});
+op!(originai_v9_science_agenda(settlement:u64,out:*mut ScienceAgendaC9)|w|{
+    if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+    let a=w.science_agenda_v8(settlement).map_or_else(ScienceAgendaC9::default,|a|ScienceAgendaC9{settlement:a.settlement,proposer:a.proposer,target_x:a.target.x,target_y:a.target.y,resource:a.resource as u32,configured_day:a.configured_day,present:1});
+    unsafe{put(out,a)}
+});
+
+#[repr(C)]
+#[derive(Default)]
+pub struct TrailEdgeC9 {
+    pub traversals: u64,
+    pub from_x: i32,
+    pub from_y: i32,
+    pub to_x: i32,
+    pub to_y: i32,
+    pub last_day: u32,
+    pub wear: u32,
+    pub present: u32,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct TrailSummaryC9 {
+    pub total_steps: u64,
+    pub omitted_steps: u64,
+    pub recorded_edges: u32,
+    pub established_edges: u32,
+    pub enabled: u32,
+}
+op!(originai_v9_enable_footpaths() | w | { w.enable_footpaths_v8() });
+op!(originai_v9_footpath_summary(out:*mut TrailSummaryC9)|w|{
+    let summary=w.footpath_summary_v8().map_or_else(TrailSummaryC9::default,|s|TrailSummaryC9{
+        total_steps:s.total_steps,omitted_steps:s.omitted_steps,recorded_edges:s.recorded_edges,established_edges:s.established_edges,enabled:1});
+    unsafe{put(out,summary)}
+});
+op!(originai_v9_footpath(ax:i32,ay:i32,bx:i32,by:i32,out:*mut TrailEdgeC9)|w|{
+    let a=Position{x:ax,y:ay};let b=Position{x:bx,y:by};
+    w.footpath_travel_cost_v8(a,b)?;
+    let edge=w.footpath_v8(a,b).map_or_else(TrailEdgeC9::default,|t|TrailEdgeC9{
+        traversals:t.traversals,from_x:t.from.x,from_y:t.from.y,to_x:t.to.x,to_y:t.to.y,last_day:t.last_day,
+        wear:u32::from(t.effective_wear(w.footpath_observation_day_v8())),present:1});
+    unsafe{put(out,edge)}
+});
+op!(originai_v9_footpath_cost(ax:i32,ay:i32,bx:i32,by:i32,out:*mut u32)|w|{
+    let cost=w.footpath_travel_cost_v8(Position{x:ax,y:ay},Position{x:bx,y:by})?;
+    unsafe{put(out,u32::from(cost))}
+});
+
+#[repr(C)]
+pub struct EcologyC9 {
+    pub x: i32,
+    pub y: i32,
+    pub day: u32,
+    pub known: u32,
+    pub vegetation: u32,
+    pub wildlife_support: u32,
+    pub effective_capacity: [u64; 6],
+    pub available: [u64; 6],
+    pub harvested_since: [u64; 6],
+    pub damage: [u64; 2],
+    pub recovery: [u64; 2],
+}
+#[repr(C)]
+pub struct DiseaseC9 {
+    pub actor: u64,
+    pub source_actor: u64,
+    pub exposed_x: i32,
+    pub exposed_y: i32,
+    pub stage: u32,
+    pub case_present: u32,
+    pub source: u32,
+    pub exposed_day: u32,
+    pub infectious_present: u32,
+    pub infectious_day: u32,
+    pub recovered_present: u32,
+    pub recovered_day: u32,
+    pub immune_until: u32,
+    pub treated_days: u32,
+}
+#[repr(C)]
+pub struct DiseasePopulationC9 {
+    pub stages: [u32; 4],
+}
+#[repr(C)]
+pub struct DiseaseEventsC9 {
+    pub counts: [u64; 9],
+    pub oldest: u64,
+    pub newest: u64,
+    pub retained: u32,
+}
+#[repr(C)]
+pub struct DiseaseEventC9 {
+    pub id: u64,
+    pub actor: u64,
+    pub peer: u64,
+    pub day: u32,
+    pub kind: u32,
+}
+#[repr(C)]
+pub struct SanitationC9 {
+    pub id: u64,
+    pub settlement: u64,
+    pub proposer: u64,
+    pub worker: u64,
+    pub posted_day: u32,
+    pub status: u32,
+    pub ended_present: u32,
+    pub ended_day: u32,
+    pub refusals: u32,
+}
+#[repr(C)]
+pub struct SanitationServiceC9 {
+    pub spent_total: u64,
+    pub active: u32,
+    pub next_day_active: u32,
+    pub reserved: u32,
+}
+op!(originai_v9_ecology_cells(out:*mut u32)|w|{unsafe{put(out,w.ecology_cells_v9() as u32)}});
+op!(originai_v9_ecology(x:i32,y:i32,out:*mut EcologyC9)|w|{
+    let e=w.ecology_snapshot_v9(ChunkCoord{x,y})?;
+    unsafe{put(out,EcologyC9{x,y,day:e.day,known:u32::from(e.known),vegetation:u32::from(e.vegetation),wildlife_support:u32::from(e.wildlife_support),
+        effective_capacity:e.effective_capacity,available:e.available,harvested_since:e.harvested_since,damage:e.damage,recovery:e.recovery})}
+});
+op!(originai_v9_disease(actor:u64,out:*mut DiseaseC9)|w|{
+    let stage=match w.disease_stage_v9(actor).ok_or(V3Error::Invalid)?{DiseaseStageV9::Susceptible=>1,DiseaseStageV9::Exposed=>2,DiseaseStageV9::Infectious=>3,DiseaseStageV9::Recovered=>4};
+    let c=w.disease_case_v9(actor);
+    let(source,source_actor)=c.map_or((0,0),|c|match c.source{ExposureV9::Environment=>(1,0),ExposureV9::LocalContact(p)=>(2,p)});
+    unsafe{put(out,DiseaseC9{actor,source_actor,exposed_x:c.map_or(0,|c|c.exposed_position.x),exposed_y:c.map_or(0,|c|c.exposed_position.y),stage,case_present:u32::from(c.is_some()),source,
+        exposed_day:c.map_or(0,|c|c.exposed_day),infectious_present:u32::from(c.is_some_and(|c|c.infectious_day.is_some())),infectious_day:c.and_then(|c|c.infectious_day).unwrap_or(0),
+        recovered_present:u32::from(c.is_some_and(|c|c.recovered_day.is_some())),recovered_day:c.and_then(|c|c.recovered_day).unwrap_or(0),immune_until:c.and_then(|c|c.immune_until).unwrap_or(0),treated_days:c.map_or(0,|c|c.treated_days)})}
+});
+op!(originai_v9_disease_population(out:*mut DiseasePopulationC9)|w|{
+    unsafe{put(out,DiseasePopulationC9{stages:w.disease_population_v9().ok_or(V3Error::Invalid)?})}
+});
+op!(originai_v9_disease_events(out:*mut DiseaseEventsC9)|w|{
+    let mut events=w.disease_events_v9();let oldest=events.next().map_or(0,|e|e.id);let mut newest=oldest;let mut retained=u32::from(oldest!=0);
+    for e in events{retained+=1;newest=e.id;}
+    unsafe{put(out,DiseaseEventsC9{counts:w.disease_event_counts_v9().ok_or(V3Error::Invalid)?,oldest,newest,retained})}
+});
+op!(originai_v9_disease_event(id:u64,out:*mut DiseaseEventC9)|w|{
+    let e=w.disease_events_v9().find(|e|e.id==id).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,DiseaseEventC9{id:e.id,actor:e.actor,peer:e.peer.unwrap_or(0),day:e.day,kind:e.kind as u32})}
+});
+op!(originai_v9_sanitation_count(out:*mut u32)|w|{unsafe{put(out,w.sanitation_jobs_v9().count() as u32)}});
+op!(originai_v9_offer_sanitation(actor:u64,settlement:u64,out:*mut u64)|w|{
+    check(out)?;let id=w.offer_sanitation_v9(actor,settlement)?;unsafe{put(out,id)}
+});
+op!(originai_v9_cancel_sanitation(actor:u64,id:u64)|w|{w.cancel_sanitation_v9(actor,id)});
+op!(originai_v9_sanitation(id:u64,out:*mut SanitationC9)|w|{
+    let j=w.sanitation_job_v9(id).ok_or(V3Error::Invalid)?;
+    let status=match j.status{SanitationStatusV9::Open=>1,SanitationStatusV9::Completed=>2,SanitationStatusV9::Cancelled=>3,SanitationStatusV9::Expired=>4};
+    unsafe{put(out,SanitationC9{id:j.id,settlement:j.settlement,proposer:j.proposer,worker:j.worker.unwrap_or(0),posted_day:j.posted_day,status,
+        ended_present:u32::from(j.ended_day.is_some()),ended_day:j.ended_day.unwrap_or(0),refusals:j.refusals})}
+});
+op!(originai_v9_sanitation_service(settlement:u64,out:*mut SanitationServiceC9)|w|{
+    if w.settlement(settlement).is_none(){return Err(V3Error::Invalid);}
+    let day=w.completed_day();
+    unsafe{put(out,SanitationServiceC9{spent_total:w.sanitation_spent_v9(),active:u32::from(w.sanitation_service_v9(settlement,day)),
+        next_day_active:u32::from(w.sanitation_service_v9(settlement,day.saturating_add(1))),reserved:w.sanitation_reserved_mass_v9(settlement)})}
+});
+
+// Additive file checkpoint ABI. Existing buffer APIs and world layouts unchanged.
+#[repr(C)]
+pub struct CheckpointSlotC9 {
+    pub generation: u64,
+    pub compact_bytes: u64,
+    pub completed_day: u32,
+    pub pending_days: u32,
+    pub status: u32,
+    pub reason: u32,
+    pub state_hash: [u8; 64],
+}
+impl Default for CheckpointSlotC9 {
+    fn default() -> Self {
+        Self {
+            generation: 0,
+            compact_bytes: 0,
+            completed_day: 0,
+            pending_days: 0,
+            status: 0,
+            reason: 0,
+            state_hash: [0; 64],
+        }
+    }
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct CheckpointReportC9 {
+    pub slots: [CheckpointSlotC9; 2],
+    pub selected: CheckpointSlotC9,
+    pub prior_generation: u64,
+    pub selected_present: u32,
+    pub selected_slot: u32,
+    pub invalid_peer: u32,
+    pub durability_uncertain: u32,
+}
+fn checkpoint_meta_c9(m: &CheckpointMetaV9) -> Result<CheckpointSlotC9, V3Error> {
+    Ok(CheckpointSlotC9 {
+        generation: m.generation,
+        compact_bytes: m.compact_bytes,
+        completed_day: m.completed_day,
+        pending_days: m.pending_days,
+        status: 1,
+        reason: 0,
+        state_hash: hash_bytes(&m.state_hash)?,
+    })
+}
+fn checkpoint_slot_c9(s: &CheckpointSlotV9) -> Result<CheckpointSlotC9, V3Error> {
+    Ok(match s {
+        CheckpointSlotV9::Missing => CheckpointSlotC9::default(),
+        CheckpointSlotV9::Valid(m) => checkpoint_meta_c9(m)?,
+        CheckpointSlotV9::Invalid(reason) => CheckpointSlotC9 {
+            status: 2,
+            reason: match reason {
+                CheckpointInvalidV9::UnsafeFile => 1,
+                CheckpointInvalidV9::Envelope => 2,
+                CheckpointInvalidV9::Checksum => 3,
+                CheckpointInvalidV9::Capacity => 4,
+                CheckpointInvalidV9::World => 5,
+            },
+            ..Default::default()
+        },
+    })
+}
+fn checkpoint_report_c9(p: &CheckpointInspectionV9) -> Result<CheckpointReportC9, V3Error> {
+    Ok(CheckpointReportC9 {
+        slots: [
+            checkpoint_slot_c9(&p.slots[0])?,
+            checkpoint_slot_c9(&p.slots[1])?,
+        ],
+        ..Default::default()
+    })
+}
+fn checkpoint_error_c9(e: CheckpointErrorV9) -> u32 {
+    match e {
+        CheckpointErrorV9::Io(_) => 15,
+        CheckpointErrorV9::Busy => BUSY,
+        CheckpointErrorV9::UnsafePath => 17,
+        CheckpointErrorV9::NoValidGeneration => 13,
+        CheckpointErrorV9::ConflictingGenerations => 14,
+        CheckpointErrorV9::Capacity => CAPACITY,
+        CheckpointErrorV9::WrongVersion => INVALID,
+        CheckpointErrorV9::BadWorld(e) => code(e),
+        CheckpointErrorV9::DurabilityUncertain { .. } => 16,
+    }
+}
+unsafe fn checkpoint_path_c9<'a>(
+    path: *const u8,
+    len: u32,
+) -> Result<&'a std::path::Path, V3Error> {
+    check(path)?;
+    if len == 0 || len > 4096 {
+        return Err(V3Error::Invalid);
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(path, len as usize) };
+    if bytes.contains(&0) {
+        return Err(V3Error::Invalid);
+    }
+    let s = std::str::from_utf8(bytes).map_err(|_| V3Error::Invalid)?;
+    Ok(std::path::Path::new(s))
+}
+fn checkpoint_call_c9(f: impl FnOnce() -> Result<u32, V3Error>) -> u32 {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(status)) => status,
+        Ok(Err(e)) => code(e),
+        Err(_) => INTERNAL,
+    }
+}
+/// # Safety
+/// Live exclusive v9 handle, UTF-8 directory path readable for len bytes,
+/// writable aligned disjoint report. On status16 only generation/slot is known.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_checkpoint_save(
+    handle: *mut WorldV3,
+    path: *const u8,
+    len: u32,
+    out: *mut CheckpointReportC9,
+) -> u32 {
+    checkpoint_call_c9(|| {
+        check(out)?;
+        let w = unsafe { world(handle)? };
+        let dir = unsafe { checkpoint_path_c9(path, len)? };
+        match w.save_checkpoint_v9(dir) {
+            Ok(s) => {
+                let mut r = checkpoint_report_c9(&s.before)?;
+                r.selected = checkpoint_meta_c9(&s.saved)?;
+                r.selected_present = 1;
+                r.selected_slot = s.slot;
+                r.prior_generation = s.prior_generation.unwrap_or(0);
+                unsafe {
+                    put(out, r)?;
+                }
+                Ok(OK)
+            }
+            Err(CheckpointErrorV9::DurabilityUncertain {
+                slot, generation, ..
+            }) => {
+                let r = CheckpointReportC9 {
+                    selected: CheckpointSlotC9 {
+                        generation,
+                        ..Default::default()
+                    },
+                    selected_present: 1,
+                    selected_slot: slot,
+                    durability_uncertain: 1,
+                    ..Default::default()
+                };
+                unsafe {
+                    put(out, r)?;
+                }
+                Ok(16)
+            }
+            Err(e) => Ok(checkpoint_error_c9(e)),
+        }
+    })
+}
+/// # Safety
+/// UTF-8 directory path readable for len bytes, fresh writable aligned disjoint
+/// handle and report; caller must close successful returned handle exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_checkpoint_load(
+    path: *const u8,
+    len: u32,
+    out: *mut *mut WorldV3,
+    report: *mut CheckpointReportC9,
+) -> u32 {
+    checkpoint_call_c9(|| {
+        check(out)?;
+        check(report)?;
+        let dir = unsafe { checkpoint_path_c9(path, len)? };
+        match WorldV3::load_checkpoint_v9(dir) {
+            Ok((w, s)) => {
+                let mut r = checkpoint_report_c9(&s.inspection)?;
+                r.selected = checkpoint_meta_c9(&s.loaded)?;
+                r.selected_present = 1;
+                r.selected_slot = s.slot;
+                r.invalid_peer = u32::from(s.invalid_peer);
+                unsafe {
+                    put(report, r)?;
+                    put(out, Box::into_raw(Box::new(w)))?;
+                }
+                Ok(OK)
+            }
+            Err(e) => Ok(checkpoint_error_c9(e)),
+        }
+    })
+}
+/// # Safety
+/// UTF-8 directory path readable for len bytes; writable aligned disjoint report.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v9_checkpoint_inspect(
+    path: *const u8,
+    len: u32,
+    out: *mut CheckpointReportC9,
+) -> u32 {
+    checkpoint_call_c9(|| {
+        check(out)?;
+        let dir = unsafe { checkpoint_path_c9(path, len)? };
+        match WorldV3::inspect_checkpoint_v9(dir) {
+            Ok(s) => {
+                unsafe {
+                    put(out, checkpoint_report_c9(&s)?)?;
+                }
+                Ok(OK)
+            }
+            Err(e) => Ok(checkpoint_error_c9(e)),
+        }
+    })
+}

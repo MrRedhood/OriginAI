@@ -97,7 +97,8 @@ impl WorldV3 {
 impl EconomyV6 {
     pub(super) fn valid_utilities(&self, w: &WorldV3, latest: u32) -> bool {
         if self.utilities.len() > w.settlements.len()
-            || self.potable_consumed != self.used[GoodV6::PotableWater.index()]
+            || self.potable_consumed.checked_add(w.sanitation_spent_v9())
+                != Some(self.used[GoodV6::PotableWater.index()])
         {
             return false;
         }

@@ -17,6 +17,7 @@ jobs:
           bash tools/ci-android.sh
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash tools/build-probes.sh
+          bash tools/build-benchmark-app.sh
       - uses: actions/upload-artifact@v4
         with:
           name: signed-test-probes
@@ -32,6 +33,13 @@ jobs:
           path: build/probes/bench/
           retention-days: 7
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: originai-benchmark-apks
+          path: build/benchmark-apks/
+          retention-days: 7
+          if-no-files-found: error
+
   emulator:
     needs: probes
     runs-on: ubuntu-24.04
@@ -48,6 +56,10 @@ jobs:
         with:
           name: originai-standalone-native-benchmarks
           path: build/probes/bench
+      - uses: actions/download-artifact@v4
+        with:
+          name: originai-benchmark-apks
+          path: build/benchmark-apks
       - name: Prepare the disposable emulator runner
         run: |
           sudo chown "$USER" /dev/kvm
@@ -67,7 +79,7 @@ jobs:
           arch: x86_64
           emulator-boot-timeout: 240
           disable-animations: true
-          script: ORIGINAI_REQUIRED_ABIS=3 bash tools/runtime.sh && bash tools/android-benchmark.sh x86_64 1000 10 4096 1
+          script: ORIGINAI_REQUIRED_ABIS=3 bash tools/runtime.sh && bash tools/android-benchmark.sh x86_64 1000 10 4096 1 && bash tools/android-benchmark-app.sh x86_64 && bash tools/android-benchmark-app.sh arm64-v8a && bash tools/android-benchmark-app.sh armeabi-v7a
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -91,6 +103,10 @@ jobs:
         with:
           name: originai-standalone-native-benchmarks
           path: build/probes/bench
+      - uses: actions/download-artifact@v4
+        with:
+          name: originai-benchmark-apks
+          path: build/benchmark-apks
       - name: Prepare native API 24 runner
         run: |
           sudo chown "$USER" /dev/kvm
@@ -107,7 +123,7 @@ jobs:
           arch: x86_64
           emulator-boot-timeout: 240
           disable-animations: true
-          script: ORIGINAI_ONLY_ABI=x86_64 ORIGINAI_REQUIRED_ABIS=1 bash tools/runtime.sh && bash tools/android-benchmark.sh x86_64 1000 10 4096 1
+          script: ORIGINAI_ONLY_ABI=x86_64 ORIGINAI_REQUIRED_ABIS=1 bash tools/runtime.sh && bash tools/android-benchmark.sh x86_64 1000 10 4096 1 && bash tools/android-benchmark-app.sh x86_64
       - uses: actions/upload-artifact@v4
         if: always()
         with:

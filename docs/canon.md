@@ -34,3 +34,7 @@ All five canonical arrivals remain exactly as specified, with no provisions, for
 ## Exploration and research autonomy
 
 Player may designate a research priority or propose a destination, never inject false hidden resource knowledge, force permission, teleport surveyors or guarantee a discovery. Research consumes real experimentation effort and resources; physical observation and validation are prerequisites. Ordinary terrain remains procedurally generated and the five founders, extinction, Great Ascension and Great Renewal remain unchanged. Optional traveled footpaths arise from actual movement and do not constitute a new civilization or alter personal agency.
+
+## Species and health boundary
+
+The supplied fifteen-species documents are planning definitions, not fully specified validated runtime physiology. All prior human rules, original five and Great Ascension/Renewal remain unchanged. Current v9 fictional sickness is human-only, with an abstract gameplay model; nonhuman physiology/disease/reproduction is not silently guessed. Aerie eggs, Verdant Mycari live birth (spores associated with symbiosis, not reproduction), and default disabled cross-species hybridization remain canonical requirements for later implementation. Human mutual love/consent rules are not assumed for every species. No early founder-death or genetic bottleneck solution invented.

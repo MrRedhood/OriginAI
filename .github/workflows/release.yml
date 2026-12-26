@@ -2,6 +2,9 @@ name: Verify release candidate
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    paths: ['.github/workflows/release.yml', 'tools/package.sh']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -10,7 +13,7 @@ jobs:
   candidate:
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,13 +32,21 @@ jobs:
           python3 tools/economy_bench.py --extended --out reports/v6-economy-extended.json
           python3 tools/governance_bench.py --extended --out reports/v7-governance-extended.json
           python3 tools/science_bench.py --extended --out reports/v8-science-extended.json
+          python3 tools/resilience_bench.py --extended --out reports/v9-resilience-extended.json
       - name: Android NDK r28c, API 24 and ABI export checks
         run: bash tools/ci-android.sh
       - name: Package and check extracted payload
-        run: bash tools/package.sh "$GITHUB_REF_NAME"
+        run: |
+          # A private main/manual verification generates an artifact, not a tag or release.
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            expected="$GITHUB_REF_NAME"
+          else
+            expected=$(python3 -c 'import tomllib; print("v" + tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+          fi
+          bash tools/package.sh "$expected"
       - uses: actions/upload-artifact@v4
         with:
-          name: originai-${{ github.ref_name }}-candidate
+          name: originai-${{ github.sha }}-private-candidate
           path: |
             dist/
             reports/

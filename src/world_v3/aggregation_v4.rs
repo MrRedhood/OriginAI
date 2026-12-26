@@ -445,6 +445,7 @@ impl WorldV3 {
                 if let Some(id) = next_key(&self.settlements, after) {
                     self.economy_settlement_tick_v6(id, day)?;
                     self.research_settlement_tick_v8(id, day)?;
+                    self.sanitation_settlement_tick_v9(id, day)?;
                     self.council_settlement_tick_v7(id, day);
                     self.diplomacy_settlement_tick_v7(id, day);
                     let settlement = &self.settlements[&id];

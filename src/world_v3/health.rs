@@ -73,6 +73,7 @@ pub(super) struct HealthInputs {
     pub sheltered: bool,
     pub has_medicine: bool,
     pub water_risk: u8,
+    pub disease_illness: u8,
 }
 impl HealthState {
     /// One deterministic health transition per actor/day. Returns new general
@@ -107,6 +108,7 @@ impl HealthState {
         } else {
             0
         };
+        let new_illness = new_illness.saturating_add(i.disease_illness).min(20);
         self.injury = self.injury.saturating_add(new_injury).min(100);
         self.illness = self.illness.saturating_add(new_illness).min(100);
         let treated = i.has_medicine && self.needs_treatment() && i.health > 0;
@@ -196,6 +198,7 @@ mod tests {
             sheltered: true,
             has_medicine: true,
             water_risk: 0,
+            disease_illness: 0,
         });
         assert_eq!(hp, 0);
         assert_eq!(s.last_effects().health_recovered, 0);
