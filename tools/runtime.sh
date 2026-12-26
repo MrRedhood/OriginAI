@@ -14,6 +14,9 @@ v5hash=""
 v6hash=""
 v7hash=""
 v7treatyhash=""
+v8hash=""
+v8agendahash=""
+v8trailhash=""
 for abi in x86_64 arm64-v8a armeabi-v7a; do
     if [[ -n "${ORIGINAI_ONLY_ABI:-}" && "$abi" != "$ORIGINAI_ONLY_ABI" ]]; then continue; fi
     if [[ ",$abis," != *",$abi,"* ]]; then
@@ -35,6 +38,9 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     device logcat -b crash -d > "reports/crash-$abi.txt"
     if grep -qE '>>> org.originai.probe|Process: org.originai.probe' "reports/crash-$abi.txt" ||
         grep -q 'FAIL' "reports/$abi.txt" ||
+        [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "V8_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V7_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V7_TREATY_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V6_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
@@ -66,6 +72,15 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
     current7treaty=$(sed -n 's/.*V7_TREATY_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
     test -n "$current7treaty"
     if [[ -n "$v7treatyhash" ]]; then test "$current7treaty" = "$v7treatyhash"; else v7treatyhash=$current7treaty; fi
+    current8=$(sed -n 's/.*V8_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current8"
+    if [[ -n "$v8hash" ]]; then test "$current8" = "$v8hash"; else v8hash=$current8; fi
+    current8agenda=$(sed -n 's/.*V8_AGENDA_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current8agenda"
+    if [[ -n "$v8agendahash" ]]; then test "$current8agenda" = "$v8agendahash"; else v8agendahash=$current8agenda; fi
+    current8trail=$(sed -n 's/.*V8_TRAIL_OK abi=[^ ]* .*hash=\([a-f0-9]\{64\}\).*/\1/p' "reports/$abi.txt" | head -1)
+    test -n "$current8trail"
+    if [[ -n "$v8trailhash" ]]; then test "$current8trail" = "$v8trailhash"; else v8trailhash=$current8trail; fi
     device uninstall org.originai.probe
     count=$((count+1))
 done

@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 name="originai-$version"
 root="$tmp/$name"
 mkdir -p "$root"/{linux-x86_64,arm64-v8a,armeabi-v7a,android-x86_64,include}
-cp include/originai.h include/originai_v3.h include/originai_v4.h include/originai_v5.h include/originai_v6.h include/originai_v7.h "$root/include/"
+cp include/originai.h include/originai_v3.h include/originai_v4.h include/originai_v5.h include/originai_v6.h include/originai_v7.h include/originai_v8.h "$root/include/"
 cp docs/api-contract.md docs/android-performance.md "$root/"
 cp target/release/{liboriginai.so,originai-cli} "$root/linux-x86_64/"
 cp target/aarch64-linux-android/release/liboriginai.so "$root/arm64-v8a/"

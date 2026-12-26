@@ -30,3 +30,7 @@ The five original named adults and roles are preserved without fixed pairing; co
 ## Community institutions and canonical agency
 
 All five canonical arrivals remain exactly as specified, with no provisions, forced councils, predetermined partners or new humans from political processes. A council or treaty is a locally accepted institution and does not modify canonical player boundaries. Citizens choose membership, nominations, votes and participation; leaders' authority is coordination of proposals, not direct control of other citizens. An agreement does not relocate people, assign love/consent, erase ownership or create resources. The founder-loss and fictional genetic-diversity rules remain unresolved; Year-32 and extinction rules are unchanged.
+
+## Exploration and research autonomy
+
+Player may designate a research priority or propose a destination, never inject false hidden resource knowledge, force permission, teleport surveyors or guarantee a discovery. Research consumes real experimentation effort and resources; physical observation and validation are prerequisites. Ordinary terrain remains procedurally generated and the five founders, extinction, Great Ascension and Great Renewal remain unchanged. Optional traveled footpaths arise from actual movement and do not constitute a new civilization or alter personal agency.

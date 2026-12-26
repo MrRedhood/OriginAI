@@ -36,10 +36,18 @@ impl WorldV3 {
         target: Position,
     ) -> Result<TravelReply, V3Error> {
         self.ensure_boundary()?;
+        self.offer_destination_at_v8(actor, target, self.day)
+    }
+    pub(in crate::world_v3) fn offer_destination_at_v8(
+        &mut self,
+        actor: u64,
+        target: Position,
+        day: u32,
+    ) -> Result<TravelReply, V3Error> {
         if self.minor_v5(actor) {
             return Err(V3Error::Invalid);
         }
-        if self.migrating_v4(actor) {
+        if self.migrating_v4(actor) || self.expedition_active_v8(actor) {
             return Err(V3Error::Busy);
         }
         if !target.valid() {
@@ -49,7 +57,6 @@ impl WorldV3 {
         if e.life != Life::Alive {
             return Err(V3Error::Invalid);
         }
-        let day = self.day;
         // A co-located available settlement with built shelter can be a valid
         // destination despite adverse weather; geographic safety isn't invented.
         let home = self

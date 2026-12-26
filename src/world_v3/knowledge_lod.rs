@@ -249,6 +249,20 @@ impl SpatialMind {
             self.skill = self.skill.saturating_add(1).min(100);
         }
     }
+    pub(super) fn observe_survey_v8(&mut self, id: u64, pos: Position, r: Resource, day: u32) {
+        if self.record(KnowledgeFact {
+            kind: FactKind::Resource(r),
+            position: pos,
+            confidence: 80,
+            first_day: day,
+            last_day: day,
+            learned_from: None,
+        }) {
+            self.history
+                .remember(id as u32, day, Kind::Discovery, None, r as u8);
+            self.emotions.react(Kind::Discovery, &self.personality);
+        }
+    }
     fn observe_terrain(&mut self, seed: u64, pos: Position, id: u64, day: u32) {
         let c = pos.chunk();
         let anchor = Position {

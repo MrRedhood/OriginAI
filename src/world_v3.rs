@@ -9,6 +9,8 @@ pub use family_v5::CommitmentChoice;
 pub use genetics_v5::HumanGenomeV5;
 mod economy_v6;
 mod governance_v7;
+mod science_v8;
+mod transport_v8;
 pub use economy_v6::FarmPlotV6;
 pub use economy_v6::UtilityV6;
 pub use economy_v6::{BarterAssetV6, BarterLegV6, BarterOfferV6, BarterStatusV6};
@@ -19,6 +21,12 @@ pub use governance_v7::{
     GovernanceV7, PolicyBallotV7, PolicyResultV7,
 };
 pub use governance_v7::{TreatyStatusV7, TreatyV7};
+pub use science_v8::ScienceAgendaV8;
+pub use science_v8::{
+    ExpeditionStatusV8, ExpeditionV8, ResearchStatusV8, ResearchV8, ScienceV8, SurveyObservationV8,
+    SurveyTechnologyV8,
+};
+pub use transport_v8::{TrailEdgeV8, TrailNetworkV8, TrailSummaryV8};
 mod pregnancy_v5;
 pub use economy_v6::{
     EconomyV6, GoodV6, GoodsStockV6, ProcessingJobV6, ProcessingStateV6, RecipeV6, GOODS_COUNT,
@@ -32,9 +40,11 @@ pub use pregnancy_v5::{PregnancyStatusV5, PregnancyV5, PregnancyWorldV5, MAX_DAY
 mod migration_v5;
 mod migration_v6;
 mod migration_v7;
+mod migration_v8;
 pub use migration_v5::{migrate_to_v5, MigrationReceiptV5, MigrationV5Error};
 pub use migration_v6::{migrate_to_v6, MigrationReceiptV6, MigrationV6Error};
 pub use migration_v7::{migrate_to_v7, MigrationReceiptV7, MigrationV7Error};
+pub use migration_v8::{migrate_to_v8, MigrationReceiptV8, MigrationV8Error};
 mod migration_v4;
 pub use migration_v4::{migrate_to_v4, MigrationReceiptV4, MigrationV4Error};
 mod compact_v4;
@@ -45,6 +55,7 @@ pub use aggregation_v4::{
 pub use compact_v4::COMPACT_MAGIC_V5;
 pub use compact_v4::COMPACT_MAGIC_V6;
 pub use compact_v4::COMPACT_MAGIC_V7;
+pub use compact_v4::COMPACT_MAGIC_V8;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
@@ -497,6 +508,10 @@ pub struct WorldV3 {
     economy_v6: Option<EconomyV6>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     governance_v7: Option<GovernanceV7>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    science_v8: Option<ScienceV8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
     #[serde(skip, default)]
@@ -631,6 +646,8 @@ impl WorldV3 {
             pregnancy_v5: None,
             economy_v6: None,
             governance_v7: None,
+            science_v8: None,
+            transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
             route_cache: Default::default(),
@@ -866,7 +883,9 @@ impl WorldV3 {
                 if !q.valid() || start.distance(q) as usize > ROUTE_LIMIT {
                     continue;
                 }
-                let Some(c) = terrain_for(self.seed, q.chunk()).travel_cost() else {
+                let Some(c) =
+                    self.movement_edge_cost_v8(p, q, self.day + u32::from(self.cursor.is_some()))
+                else {
                     continue;
                 };
                 let nc = cost + u32::from(c);
@@ -885,7 +904,7 @@ impl WorldV3 {
         if self.minor_v5(id) {
             return Err(V3Error::Invalid);
         }
-        if self.migrating_v4(id) {
+        if self.migrating_v4(id) || self.expedition_active_v8(id) {
             return Err(V3Error::Busy);
         }
         let e = self.entities.get(&id).ok_or(V3Error::Invalid)?;
@@ -1005,6 +1024,8 @@ impl WorldV3 {
         self.council_actor_tick_v7(id, day);
         self.child_supply_v5(id, day);
         let potable = self.drink_potable_v6(id)?;
+        let mut expedition_food = false;
+        let mut expedition_water = potable;
         let mut fresh_raw_water = false;
         for r in [Resource::Food, Resource::Water] {
             if r == Resource::Water && potable {
@@ -1040,6 +1061,7 @@ impl WorldV3 {
                 Err(e) => return Err(e),
             }
         }
+        self.prepare_expedition_v8(id, day, missing)?;
         if self.minor_v5(id) {
             self.discover_settlement_v4(id);
             self.child_cognition_v5(id, day, missing);
@@ -1079,6 +1101,11 @@ impl WorldV3 {
             if e.inventory[i] > 0 {
                 self.consumed[i] = self.consumed[i].checked_add(1).ok_or(V3Error::Overflow)?;
                 e.inventory[i] -= 1;
+                if r == Resource::Food {
+                    expedition_food = true;
+                } else {
+                    expedition_water = true;
+                }
                 *need = 0;
             } else {
                 *need = need.saturating_add(1);
@@ -1117,8 +1144,13 @@ impl WorldV3 {
             .saturating_sub(e.medical.injury() / 20)
             .saturating_sub(e.medical.illness() / 30);
         let mut moved = false;
+        // Only allocate a short movement trace when footpaths are enabled.
+        let mut footpath_edges = Vec::new();
         while let Some(p) = e.route.front().copied() {
-            let Some(cost) = terrain_for(self.seed, p.chunk()).travel_cost() else {
+            let Some(cost) = self.transport_v8.as_ref().map_or_else(
+                || terrain_for(self.seed, p.chunk()).travel_cost(),
+                |t| t.travel_cost(self.seed, e.position, p, day),
+            ) else {
                 e.route.clear();
                 break;
             };
@@ -1128,6 +1160,9 @@ impl WorldV3 {
             }
             if p.distance(e.position) != 1 {
                 return Err(V3Error::BadSave);
+            }
+            if self.transport_v8.is_some() {
+                footpath_edges.push((e.position, p));
             }
             e.position = p;
             e.route.pop_front();
@@ -1149,6 +1184,8 @@ impl WorldV3 {
         }
         let dead = self.entities[&id].health == 0;
         self.spatial_index.relocate(id, old_position, new_position);
+        self.record_footpath_steps_v8(&footpath_edges, day);
+        self.record_expedition_consumption_v8(id, expedition_food, expedition_water);
         let worked;
         let processed;
         if dead {
@@ -1158,8 +1195,24 @@ impl WorldV3 {
         } else {
             self.advance_migration_v4(id, day, old_position)?;
             self.discover_settlement_v4(id);
-            processed = self.processing_work_v6(id, day)?;
-            let allowed = if self.minor_v5(id) || processed {
+            let expedition_day = self.expedition_active_v8(id);
+            let surveyed = self.expedition_after_move_v8(id, day)?;
+            let agenda_work = if !expedition_day && !self.minor_v5(id) {
+                self.science_agenda_step_v8(id, day)?
+            } else {
+                false
+            };
+            let researched = if !expedition_day && !agenda_work && !self.minor_v5(id) {
+                self.research_work_v8(id, day)?
+            } else {
+                false
+            };
+            processed = if expedition_day || researched || agenda_work {
+                surveyed || researched || agenda_work
+            } else {
+                self.processing_work_v6(id, day)?
+            };
+            let allowed = if self.minor_v5(id) || processed || expedition_day {
                 false
             } else {
                 self.coordinate_work_v4(id, day)?
@@ -1232,6 +1285,9 @@ impl WorldV3 {
                     }
                     self.renewal = true;
                     if self.humans_v5.is_some() {
+                        if self.transport_v8.is_some() {
+                            self.clear_route_cache();
+                        }
                         self.cursor = Some(Cursor { day: d, after: 0 });
                         self.begin_aggregates_v4(d);
                         used += 1;
@@ -1242,6 +1298,9 @@ impl WorldV3 {
                     self.pending_days = 0;
                     used += 1;
                     break;
+                }
+                if self.transport_v8.is_some() {
+                    self.clear_route_cache();
                 }
                 self.cursor = Some(Cursor { day: d, after: 0 });
                 self.begin_aggregates_v4(d);
@@ -1480,6 +1539,11 @@ impl WorldV3 {
         self.validate_settlements(&mut inventories)
             && self.validate_economy_v6(latest, &mut inventories)
             && self.validate_governance_v7(latest)
+            && self.validate_science_v8(latest, &mut inventories)
+            && self
+                .transport_v8
+                .as_ref()
+                .is_none_or(|t| self.spatial_version() >= 8 && t.valid(self.seed, latest))
             && self.valid_cognition(latest)
             && self.valid_travel_offers(latest)
             && self.validate_v4(latest)

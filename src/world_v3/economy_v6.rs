@@ -421,6 +421,7 @@ impl EconomyV6 {
             if u64::from(w.raw_storage_used_v6(id))
                 + mass(&self.stock(id))
                 + self.local_reserved_mass(id)
+                + u64::from(w.science_reserved_mass_v8(id))
                 > u64::from(s.capacity())
                 || self.tools_reserved(id) > self.stock(id)[GoodV6::HandTool.index()]
             {
@@ -518,9 +519,12 @@ impl WorldV3 {
             .is_none_or(|e| self.humans_v5.is_some() && e.valid(self, latest, raw))
     }
     pub(super) fn economy_storage_mass_v6(&self, id: u64) -> u32 {
-        self.economy_v6.as_ref().map_or(0, |e| {
-            (mass(&e.stock(id)) + e.local_reserved_mass(id)) as u32
-        })
+        self.economy_v6
+            .as_ref()
+            .map_or(0, |e| {
+                (mass(&e.stock(id)) + e.local_reserved_mass(id)) as u32
+            })
+            .saturating_add(self.science_reserved_mass_v8(id))
     }
     pub(super) fn inventory_space_v6(&self, actor: u64) -> u32 {
         let extra = self.economy_v6.as_ref().map_or(0, |e| {

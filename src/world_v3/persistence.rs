@@ -45,7 +45,7 @@ pub fn load_compatible_json(bytes: &[u8]) -> Result<CompatibleWorld, V3Error> {
         1 | 2 => crate::World::from_json(bytes)
             .map(|w| CompatibleWorld::Legacy(Box::new(w)))
             .map_err(|_| V3Error::BadSave),
-        3..=7 => WorldV3::from_json(bytes).map(|w| CompatibleWorld::Spatial(Box::new(w))),
+        3..=8 => WorldV3::from_json(bytes).map(|w| CompatibleWorld::Spatial(Box::new(w))),
         _ => Err(V3Error::BadSave),
     }
 }

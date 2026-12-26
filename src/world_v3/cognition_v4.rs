@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.governance_v7.is_some() {
+        if self.science_v8.is_some() {
+            8
+        } else if self.governance_v7.is_some() {
             7
         } else if self.economy_v6.is_some() {
             6
@@ -422,6 +424,9 @@ impl WorldV3 {
         missing: Option<Resource>,
         peer: Option<u64>,
     ) {
+        if self.expedition_active_v8(actor) {
+            return;
+        }
         let before = &self.entities[&actor];
         let pos = before.position;
         let weather = weather_for(self.seed, pos.chunk(), day);
@@ -434,7 +439,9 @@ impl WorldV3 {
             .filter(|s| self.usable_shelter_v6(s.id()))
             .map(Settlement::position);
         let project = home.is_some_and(|s| s.position() == pos && s.project().is_some())
-            || self.has_processing_v6(actor);
+            || self.has_processing_v6(actor)
+            || self.has_research_v8(actor)
+            || self.has_science_agenda_v8(actor);
         let danger = (u16::from(weather.exposure_damage(false)) * 14
             + if weather.storm { 28 } else { 0 })
         .min(100) as u8;

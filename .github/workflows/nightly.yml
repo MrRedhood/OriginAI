@@ -27,6 +27,7 @@ jobs:
           python3 tools/family_bench.py --extended --out reports/v5-family-extended.json
           python3 tools/economy_bench.py --extended --out reports/v6-economy-extended.json
           python3 tools/governance_bench.py --extended --out reports/v7-governance-extended.json
+          python3 tools/science_bench.py --extended --out reports/v8-science-extended.json
       - name: Native ASan, LSan and UBSan
         run: bash tools/sanitize.sh
       - uses: actions/upload-artifact@v4

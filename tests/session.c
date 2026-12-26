@@ -58,12 +58,13 @@ static int probe(void) {
 int originai_v3_probe(void);
 int originai_v4_probe(void);
 int originai_v5_probe(void);
+int originai_v8_probe(void);
 int originai_v7_probe(void);
 int originai_v6_probe(void);
 void ANativeActivity_onCreate(ANativeActivity *activity,void *saved,size_t length) {
     (void)saved;
     (void)length;
-    if(originai_v7_probe() || originai_v6_probe() || originai_v5_probe() || originai_v4_probe() || originai_v3_probe() || probe()) abort();
+    if(originai_v8_probe() || originai_v7_probe() || originai_v6_probe() || originai_v5_probe() || originai_v4_probe() || originai_v3_probe() || probe()) abort();
     ANativeActivity_finish(activity);
 }
 #else

@@ -1,0 +1,8 @@
+{
+  "base_commit": "d5768986948a7ca57b0302e893974abe0725be7c",
+  "environment": "Linux x86_64, single worker, synthetic shared world",
+  "command": "governance_world 100000 365 12345",
+  "diagnostic_scope": "Temporary isolated source copy, log only when existing next_birth_v5 insert returns error; no simulation behavior or guard changed; diagnostic binary not committed.",
+  "stderr": ["BIRTH_INSERT_FAILURE day=323 persistent_records=100000 ready_pregnancy=12 error=Capacity", "Error: \"advance day 322 Capacity\""],
+  "conclusion": "Exact persistent-record cap reached on ready birth, not nonexistent population or runtime crash; capacity error preserves current ready pregnancy and existing state. Safe archive/aggregate identity representation remains required."
+}
