@@ -39,7 +39,7 @@ pub fn migrate_to_v4(bytes: &[u8]) -> Result<(WorldV3, MigrationReceiptV4), Migr
     let old = load_compatible_json(bytes).map_err(err)?;
     let (mut spatial, source_version, source_hash, initialized_positions) = match old {
         CompatibleWorld::Spatial(w) => {
-            if w.spatial_version() == 4 {
+            if w.spatial_version() >= 4 {
                 return Err(MigrationV4Error::AlreadyModern);
             }
             if w.cursor.is_some() {

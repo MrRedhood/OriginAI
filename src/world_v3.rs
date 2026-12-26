@@ -3,6 +3,18 @@
 use crate::environment_v3::{drought_days, weather_for, Weather};
 mod aggregation_v4;
 mod cognition_v4;
+mod family_v5;
+mod genetics_v5;
+pub use family_v5::CommitmentChoice;
+pub use genetics_v5::HumanGenomeV5;
+mod pregnancy_v5;
+pub use family_v5::{
+    life_stage_v5, FamilyEventKind, FamilyEventV5, GuardianReplyV5, HumanProfileV5, HumanRole,
+    HumanWorldV5, LifeStageV5, ParenthoodChoice, ParenthoodGateV5, RomanceChoice, RomanticEdgeV5,
+};
+pub use pregnancy_v5::{PregnancyStatusV5, PregnancyV5, PregnancyWorldV5, MAX_DAY_V5};
+mod migration_v5;
+pub use migration_v5::{migrate_to_v5, MigrationReceiptV5, MigrationV5Error};
 mod migration_v4;
 pub use migration_v4::{migrate_to_v4, MigrationReceiptV4, MigrationV4Error};
 mod compact_v4;
@@ -10,6 +22,7 @@ pub use aggregation_v4::{
     AggregationV4, DailyPeopleV4, InterestV4, PlanetDailyV4, RegionDailyV4, RegionEventKind,
     RegionEventV4, SettlementDailyV4, SimulationTier,
 };
+pub use compact_v4::COMPACT_MAGIC_V5;
 pub use compact_v4::{
     CompactMetricsV4, COMPACT_MAGIC_V4, MAX_COMPACT_BYTES_V4, MAX_RAW_COMPACT_BYTES_V4,
 };
@@ -454,6 +467,10 @@ pub struct WorldV3 {
     tasks_v4: Option<TaskBoardV4>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     aggregation_v4: Option<AggregationV4>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    humans_v5: Option<HumanWorldV5>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pregnancy_v5: Option<PregnancyWorldV5>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
     #[serde(skip, default)]
@@ -584,6 +601,8 @@ impl WorldV3 {
             cognition_v4: false,
             tasks_v4: None,
             aggregation_v4: None,
+            humans_v5: None,
+            pregnancy_v5: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
             route_cache: Default::default(),
@@ -632,7 +651,11 @@ impl WorldV3 {
             hunger: 0,
             thirst: 0,
             last_update: self.day,
-            mind: SpatialMind::new(self.seed, id, self.scenario == ScenarioV3::Canonical),
+            mind: SpatialMind::new(
+                self.seed,
+                id,
+                self.scenario == ScenarioV3::Canonical && id <= 5,
+            ),
             medical: HealthState::new(self.day),
             last_travel_offer: None,
             cognition_v4: self.cognition_v4.then(CognitionV4::default),
@@ -641,6 +664,7 @@ impl WorldV3 {
             return Err(V3Error::BadSave);
         }
         self.entities.insert(id, e);
+        self.register_human_v5(id);
         self.living.insert(id);
         self.spatial_index.add(id, p);
         if species == SpeciesId::Human {
@@ -695,6 +719,7 @@ impl WorldV3 {
             self.entities[&id].last_update
         };
         self.end_migration_v4(id, event_day);
+        self.pregnancy_lifecycle_v5(id, life, event_day);
         Ok(())
     }
     pub fn entity(&self, id: u64) -> Option<&Entity> {
@@ -751,7 +776,7 @@ impl WorldV3 {
         })
     }
     pub fn weather_at(&self, position: Position, day: u32) -> Result<Weather, V3Error> {
-        if !position.valid() || day > YEAR32 {
+        if !position.valid() || day > self.max_day() {
             return Err(V3Error::Invalid);
         }
         Ok(weather_for(self.seed, position.chunk(), day))
@@ -828,6 +853,9 @@ impl WorldV3 {
     /// Plan destination without moving immediately. A failed plan changes nothing.
     pub fn request_destination(&mut self, id: u64, end: Position) -> Result<(), V3Error> {
         self.ensure_boundary()?;
+        if self.minor_v5(id) {
+            return Err(V3Error::Invalid);
+        }
         if self.migrating_v4(id) {
             return Err(V3Error::Busy);
         }
@@ -844,6 +872,11 @@ impl WorldV3 {
     /// Gather accessible material transactionally into the actor's own inventory.
     pub fn gather(&mut self, id: u64, r: Resource, amount: u32) -> Result<(), V3Error> {
         self.ensure_boundary()?;
+        if self.minor_v5(id)
+            && (self.entities[&id].age_years < 6 || !matches!(r, Resource::Food | Resource::Water))
+        {
+            return Err(V3Error::Invalid);
+        }
         self.gather_at_day(id, r, amount, self.day)
     }
     fn gather_at_day(
@@ -937,8 +970,14 @@ impl WorldV3 {
         // Every fallible global ledger change is checked before committing its own transfer.
         // Autonomous basic survival: own supplies first, local gathering otherwise.
         let mut missing = None;
+        let dependent = self.minor_v5(id) && self.entities[&id].age_years < 6;
+        self.child_supply_v5(id, day);
         for r in [Resource::Food, Resource::Water] {
             if self.entities[&id].inventory(r) == 0 {
+                if dependent {
+                    missing.get_or_insert(r);
+                    continue;
+                }
                 match self.gather_at_day(id, r, 1, day) {
                     Ok(()) => (),
                     Err(V3Error::Capacity | V3Error::Insufficient) => {
@@ -948,7 +987,8 @@ impl WorldV3 {
                 }
             }
         }
-        if self.entities[&id].medical.needs_treatment()
+        if !dependent
+            && self.entities[&id].medical.needs_treatment()
             && self.entities[&id].inventory(Resource::Medicine) == 0
         {
             match self.gather_at_day(id, Resource::Medicine, 1, day) {
@@ -959,19 +999,25 @@ impl WorldV3 {
                 Err(e) => return Err(e),
             }
         }
-        self.v4_resource_recovered(id, day);
-        self.discover_settlement_v4(id);
-        self.consider_autonomous_migration_v4(id, day);
-        self.prepare_migration_v4(id, day);
-        self.cognition_step(id, day, missing);
+        if self.minor_v5(id) {
+            self.discover_settlement_v4(id);
+            self.child_cognition_v5(id, day, missing);
+        } else {
+            self.v4_resource_recovered(id, day);
+            self.discover_settlement_v4(id);
+            self.consider_autonomous_migration_v4(id, day);
+            self.prepare_migration_v4(id, day);
+            self.cognition_step(id, day, missing);
+        }
         let old_position = self.entities[&id].position;
         let local_weather = weather_for(self.seed, old_position.chunk(), day);
         let sheltered = self.sheltered(id);
+        let birthday = self.birthday_v5(id, day);
         let e = self.entities.get_mut(&id).ok_or(V3Error::BadSave)?;
         if e.last_update >= day || e.life != Life::Alive {
             return Err(V3Error::BadSave);
         }
-        if day.is_multiple_of(365) {
+        if birthday {
             e.age_years = e.age_years.checked_add(1).ok_or(V3Error::Overflow)?;
         }
         for r in [Resource::Food, Resource::Water] {
@@ -1048,7 +1094,10 @@ impl WorldV3 {
         };
         e.last_update = day;
         let new_position = e.position;
-        let dead = e.health == 0;
+        if self.senescence_v5(id, day) {
+            self.entities.get_mut(&id).unwrap().health = 0;
+        }
+        let dead = self.entities[&id].health == 0;
         self.spatial_index.relocate(id, old_position, new_position);
         let worked;
         if dead {
@@ -1057,7 +1106,11 @@ impl WorldV3 {
         } else {
             self.advance_migration_v4(id, day, old_position)?;
             self.discover_settlement_v4(id);
-            let allowed = self.coordinate_work_v4(id, day)?;
+            let allowed = if self.minor_v5(id) {
+                false
+            } else {
+                self.coordinate_work_v4(id, day)?
+            };
             worked = if allowed {
                 self.construction_work(id, day)?
             } else {
@@ -1065,6 +1118,8 @@ impl WorldV3 {
             };
             self.track_build_work_v4(id, worked);
             self.v4_post_step(id, day, old_position, worked);
+            self.pregnancy_step_v5(id, day)?;
+            self.family_step_v5(id, day);
         }
         let gathered = std::array::from_fn(|i| self.gathered[i] - before_gathered[i]);
         let consumed = std::array::from_fn(|i| self.consumed[i] - before_consumed[i]);
@@ -1078,16 +1133,24 @@ impl WorldV3 {
             .pending_days
             .checked_add(days)
             .ok_or(V3Error::Overflow)?;
-        if self.day.checked_add(requested).is_none_or(|v| v > YEAR32) {
+        if self
+            .day
+            .checked_add(requested)
+            .is_none_or(|v| v > self.max_day())
+        {
             return Err(V3Error::Invalid);
         }
         // At the unresolved canonical boundary, reject without queuing new
         // work or changing a completed snapshot.
         if requested > 0
             && self.day == YEAR32 - 1
+            && !self.renewal
             && self.scenario == ScenarioV3::Canonical
             && !self.game_over()
-            && self.entities.values().any(|e| e.life != Life::Alive)
+            && self
+                .entities
+                .iter()
+                .any(|(&id, e)| id <= 5 && e.life != Life::Alive)
         {
             return Err(V3Error::UnresolvedCanon);
         }
@@ -1115,6 +1178,12 @@ impl WorldV3 {
                         self.finish_life(id, Life::Guardian)?;
                     }
                     self.renewal = true;
+                    if self.humans_v5.is_some() {
+                        self.cursor = Some(Cursor { day: d, after: 0 });
+                        self.begin_aggregates_v4(d);
+                        used += 1;
+                        continue;
+                    }
                     self.aggregate_ascension_v4(d);
                     self.day = d;
                     self.pending_days = 0;
@@ -1136,6 +1205,11 @@ impl WorldV3 {
                 used += 1;
                 actors += 1;
             } else {
+                if let Some(child) = self.next_birth_v5(c.day)? {
+                    self.cursor.as_mut().expect("active day").after = child;
+                    used += 1;
+                    continue;
+                }
                 if !self.aggregate_step_v4(c.day)? {
                     used += 1;
                     continue;
@@ -1201,13 +1275,19 @@ impl WorldV3 {
         {
             return false;
         }
-        if self.day > YEAR32
-            || self.pending_days > YEAR32 - self.day
+        if self.day > self.max_day()
+            || self.pending_days > self.max_day() - self.day
             || self.entities.is_empty()
             || self.entities.len() > MAX_POPULATION
             || self.chunks.len() > MAX_MODIFIED_CHUNKS
             || self.next_id == 0
-            || self.renewal != (self.scenario == ScenarioV3::Canonical && self.day == YEAR32)
+            || self.renewal
+                != (self.scenario == ScenarioV3::Canonical
+                    && if self.humans_v5.is_some() {
+                        self.day + u32::from(self.cursor.is_some()) >= YEAR32
+                    } else {
+                        self.day == YEAR32
+                    })
             || self
                 .entities
                 .last_key_value()
@@ -1238,7 +1318,7 @@ impl WorldV3 {
             return false;
         }
         if self.scenario == ScenarioV3::Canonical {
-            if self.entities.len() != 5 {
+            if self.entities.len() < 5 || (self.humans_v5.is_none() && self.entities.len() != 5) {
                 return false;
             }
             for (id, name) in [
@@ -1350,6 +1430,8 @@ impl WorldV3 {
             && self.validate_v4(latest)
             && self.valid_tasks_v4(latest)
             && self.validate_aggregate_v4(latest)
+            && self.validate_humans_v5(latest)
+            && self.validate_pregnancy_v5(latest)
             && chunks == self.gathered
             && (0..6)
                 .all(|i| inventories[i].checked_add(self.consumed[i]) == Some(self.gathered[i]))

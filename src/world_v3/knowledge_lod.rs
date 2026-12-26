@@ -145,6 +145,26 @@ impl SpatialMind {
             self.emotions.confidence = self.emotions.confidence.saturating_sub(1);
         }
     }
+    pub(super) fn apply_predispositions_v5(&mut self, genome: [u8; 5]) {
+        // Weak starting predispositions; experience remains authoritative.
+        for (actual, inherited) in [
+            &mut self.personality.curiosity,
+            &mut self.personality.sociability,
+            &mut self.personality.patience,
+            &mut self.personality.sensitivity,
+            &mut self.personality.risk_tolerance,
+        ]
+        .into_iter()
+        .zip(genome)
+        {
+            *actual = ((3 * u16::from(*actual) + u16::from(inherited)) / 4) as u8;
+        }
+    }
+    pub(super) fn react_abuse_v5(&mut self) {
+        self.emotions.stress = self.emotions.stress.saturating_add(10).min(100);
+        self.emotions.anger = self.emotions.anger.saturating_add(6).min(100);
+        self.emotions.trust = self.emotions.trust.saturating_sub(5);
+    }
     pub(super) fn practice_v4(&mut self) {
         self.skill = self.skill.saturating_add(1).min(100);
     }
@@ -349,6 +369,17 @@ impl SpatialIndex {
             .or_default()
             .insert(id);
     }
+    pub(super) fn family_candidates(&self, p: Position, actor: u64, pivot: u64) -> Vec<u64> {
+        let Some(ids) = self.cells.get(&cell_key(p)) else {
+            return Vec::new();
+        };
+        ids.range(pivot..)
+            .chain(ids.range(..pivot))
+            .copied()
+            .filter(|id| *id != actor)
+            .take(8)
+            .collect()
+    }
     fn neighbor(&self, p: Position, id: u64) -> Option<u64> {
         let ids = self.cells.get(&cell_key(p))?;
         ids.range((Excluded(id), Unbounded))
@@ -452,6 +483,38 @@ impl WorldV3 {
         }
     }
 
+    /// Young people learn/observe but never receive adult goal, romance or labor
+    /// decisions. Existing health and emotional time still update every day.
+    pub(super) fn child_cognition_v5(&mut self, actor: u64, day: u32, missing: Option<Resource>) {
+        let (tier, due) = self
+            .cognition_schedule_v4(actor, day, missing)
+            .expect("v5 has v4 scheduling");
+        let guardians = self.human_profile_v5(actor).unwrap().guardians.clone();
+        let e = self.entities.get_mut(&actor).unwrap();
+        let legacy = if tier == SimulationTier::S0 {
+            LodTier::S0
+        } else {
+            LodTier::S1
+        };
+        if e.mind.lod != legacy {
+            e.mind.lod = legacy;
+            e.mind.transitions += 1;
+        }
+        e.mind.history.decay();
+        e.mind
+            .emotions
+            .morning(&e.mind.personality, missing.is_some(), guardians.is_empty());
+        if due {
+            e.mind.cognition_steps += 1;
+            e.mind.observe_terrain(self.seed, e.position, actor, day);
+            let pos = e.position;
+            if let Some(g) = guardians.into_iter().find(|&g| {
+                self.entities[&g].life == Life::Alive && self.entities[&g].position == pos
+            }) {
+                self.teach_one(g, actor, day);
+            }
+        }
+    }
     /// Reduced-frequency cognition never skips baseline survival or movement.
     /// S0 computes facts/teaching/goal planning daily; S1 on every fourth day
     /// offset by stable ID; promotion forces a full update immediately.

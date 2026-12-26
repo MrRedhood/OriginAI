@@ -311,7 +311,7 @@ impl WorldV3 {
         priority: u8,
     ) -> Result<u64, V3Error> {
         self.ensure_boundary()?;
-        if !self.member_at_v4(actor, settlement) {
+        if self.minor_v5(actor) || !self.member_at_v4(actor, settlement) {
             return Err(V3Error::Invalid);
         }
         self.tasks_v4.as_mut().ok_or(V3Error::Invalid)?.add(

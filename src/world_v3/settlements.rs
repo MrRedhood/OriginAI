@@ -130,6 +130,7 @@ impl WorldV3 {
             || e.species != SpeciesId::Human
             || self.memberships.contains_key(&actor)
             || self.migrating_v4(actor)
+            || self.minor_v5(actor)
             || name.is_empty()
             || name.len() > 80
         {
@@ -165,6 +166,15 @@ impl WorldV3 {
         Ok(id)
     }
 
+    pub(super) fn admit_newborn_v5(&mut self, child: u64, settlement: u64) {
+        // Caller has prevalidated mother's membership and actual physical cell.
+        self.settlements
+            .get_mut(&settlement)
+            .expect("birth settlement")
+            .members
+            .insert(child);
+        self.memberships.insert(child, settlement);
+    }
     /// A migrant already consented to relocation and is admitted to an open
     /// settlement only after physically arriving; no remote membership transfer.
     pub(super) fn admit_migrant_v4(&mut self, actor: u64, settlement: u64) -> Result<(), V3Error> {
@@ -196,6 +206,7 @@ impl WorldV3 {
             || e.position != s.position
             || self.memberships.contains_key(&actor)
             || self.migrating_v4(actor)
+            || self.minor_v5(actor)
         {
             return Err(V3Error::Invalid);
         }
@@ -327,7 +338,7 @@ impl WorldV3 {
         kind: StructureKind,
     ) -> Result<(), V3Error> {
         self.ensure_boundary()?;
-        if !self.member_at(actor, settlement) {
+        if self.minor_v5(actor) || !self.member_at(actor, settlement) {
             return Err(V3Error::Invalid);
         }
         self.can_post_build_v4(settlement, kind)?;

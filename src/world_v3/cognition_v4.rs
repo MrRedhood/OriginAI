@@ -339,7 +339,9 @@ impl Entity {
 }
 impl WorldV3 {
     pub fn spatial_version(&self) -> u32 {
-        if self.cognition_v4 {
+        if self.humans_v5.is_some() {
+            5
+        } else if self.cognition_v4 {
             4
         } else {
             3

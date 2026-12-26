@@ -17,6 +17,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v3.c -Ltarget/release 
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v3
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v4.c -Ltarget/release -loriginai -o build/session_v4
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v4
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v5.c -Ltarget/release -loriginai -o build/session_v5
+LD_LIBRARY_PATH="$PWD/target/release" build/session_v5
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
 LD_LIBRARY_PATH="$PWD/target/release" build/benchmark_v4 1000 10 4096 1 | tee reports/v4-native-benchmark.json
 python3 tools/scenarios.py
@@ -27,3 +29,5 @@ cargo build --release --locked --example shared_world
 python3 tools/shared_world_bench.py
 cargo build --release --locked --example hierarchical_world
 python3 tools/hierarchical_bench.py --smoke
+cargo build --release --locked --example family_world
+python3 tools/family_bench.py

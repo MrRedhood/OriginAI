@@ -7,12 +7,13 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 name="originai-$version"
 root="$tmp/$name"
-mkdir -p "$root"/{linux-x86_64,arm64-v8a,armeabi-v7a,include}
-cp include/originai.h include/originai_v3.h "$root/include/"
+mkdir -p "$root"/{linux-x86_64,arm64-v8a,armeabi-v7a,android-x86_64,include}
+cp include/originai.h include/originai_v3.h include/originai_v4.h include/originai_v5.h "$root/include/"
 cp docs/api-contract.md docs/android-performance.md "$root/"
 cp target/release/{liboriginai.so,originai-cli} "$root/linux-x86_64/"
 cp target/aarch64-linux-android/release/liboriginai.so "$root/arm64-v8a/"
 cp target/armv7-linux-androideabi/release/liboriginai.so "$root/armeabi-v7a/"
+cp target/x86_64-linux-android/release/liboriginai.so "$root/android-x86_64/"
 (cd "$root" && sha256sum */* *.md > SHA256SUMS)
 tar -C "$tmp" -czf "dist/$name.tar.gz" "$name"
 mkdir "$tmp/verify"

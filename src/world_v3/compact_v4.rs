@@ -13,6 +13,7 @@ use std::{
 };
 
 pub const COMPACT_MAGIC_V4: [u8; 8] = *b"OAI4Z\0\x01\0";
+pub const COMPACT_MAGIC_V5: [u8; 8] = *b"OAI5Z\0\x01\0";
 pub const MAX_COMPACT_BYTES_V4: usize = 64 * 1024 * 1024;
 pub const MAX_RAW_COMPACT_BYTES_V4: u64 = 512 * 1024 * 1024;
 const TRAILER: usize = 48;
@@ -96,9 +97,9 @@ struct Encoder<'a, W: Write> {
     hash: Sha256,
 }
 impl<'a, W: Write> Encoder<'a, W> {
-    fn new(sink: &'a mut W) -> io::Result<Self> {
+    fn new(sink: &'a mut W, magic: &[u8; 8]) -> io::Result<Self> {
         let engine = Engine::new(0)?;
-        sink.write_all(&COMPACT_MAGIC_V4)?;
+        sink.write_all(magic)?;
         Ok(Self {
             sink,
             engine,
@@ -185,13 +186,11 @@ struct Decoder<'a> {
     finished: bool,
 }
 impl<'a> Decoder<'a> {
-    fn new(container: &'a [u8]) -> io::Result<Self> {
+    fn new(container: &'a [u8], magic: &[u8; 8]) -> io::Result<Self> {
         if container.len() > MAX_COMPACT_BYTES_V4 {
             return Err(too_large());
         }
-        if container.len() <= COMPACT_MAGIC_V4.len() + TRAILER
-            || !container.starts_with(&COMPACT_MAGIC_V4)
-        {
+        if container.len() <= COMPACT_MAGIC_V4.len() + TRAILER || !container.starts_with(magic) {
             return Err(bad());
         }
         let tail = container.len() - TRAILER;
@@ -272,18 +271,29 @@ impl WorldV3 {
     /// JSON allocation. A two-pass state traversal computes the canonical hash
     /// then serializes the snapshot into 64KiB compression input blocks.
     pub fn write_compact_v4(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
-        if self.spatial_version() != 4 {
+        self.write_compact_version(sink, 4, &COMPACT_MAGIC_V4)
+    }
+    pub fn write_compact_v5(&self, sink: &mut impl Write) -> io::Result<CompactMetricsV4> {
+        self.write_compact_version(sink, 5, &COMPACT_MAGIC_V5)
+    }
+    fn write_compact_version(
+        &self,
+        sink: &mut impl Write,
+        version: u32,
+        magic: &[u8; 8],
+    ) -> io::Result<CompactMetricsV4> {
+        if self.spatial_version() != version {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "compact format requires v4",
+                "compact format requires matching spatial version",
             ));
         }
         let hash = self.hash().map_err(|_| bad())?;
-        let mut enc = Encoder::new(sink)?;
+        let mut enc = Encoder::new(sink, magic)?;
         {
             let mut buffered = BufWriter::with_capacity(BUFFER * 2, &mut enc);
             let snapshot = SnapshotV3Ref {
-                version: 4,
+                version,
                 state: self,
                 hash,
             };
@@ -306,11 +316,25 @@ impl WorldV3 {
         self.write_compact_v4(&mut bytes).map_err(encode_error)?;
         Ok(bytes)
     }
+    pub fn to_compact_v5(&self) -> Result<Vec<u8>, V3Error> {
+        if self.spatial_version() != 5 {
+            return Err(V3Error::Invalid);
+        }
+        let mut bytes = Vec::new();
+        self.write_compact_v5(&mut bytes).map_err(encode_error)?;
+        Ok(bytes)
+    }
     /// Streaming decompression directly into typed state; neither raw JSON nor
     /// a second world is allocated. Compressed/raw lengths and two checksums
     /// must pass, and normal authoritative snapshot validation still applies.
     pub fn from_compact_v4(bytes: &[u8]) -> Result<Self, V3Error> {
-        let reader = Decoder::new(bytes).map_err(encode_error)?;
+        Self::from_compact_version(bytes, 4, &COMPACT_MAGIC_V4)
+    }
+    pub fn from_compact_v5(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::from_compact_version(bytes, 5, &COMPACT_MAGIC_V5)
+    }
+    fn from_compact_version(bytes: &[u8], version: u32, magic: &[u8; 8]) -> Result<Self, V3Error> {
+        let reader = Decoder::new(bytes, magic).map_err(encode_error)?;
         let mut buffered = BufReader::with_capacity(BUFFER * 2, reader);
         let snapshot: SnapshotV3 = serde_json::from_reader(&mut buffered).map_err(|e| {
             if e.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
@@ -322,7 +346,7 @@ impl WorldV3 {
         let mut trailing = [0u8; 1];
         if buffered.read(&mut trailing).map_err(encode_error)? != 0
             || !buffered.get_ref().finished
-            || snapshot.version != 4
+            || snapshot.version != version
         {
             return Err(V3Error::BadSave);
         }
@@ -336,13 +360,25 @@ impl WorldV3 {
         path: &Path,
         after_flush: impl FnOnce(),
     ) -> io::Result<CompactMetricsV4> {
+        self.save_compact_hook_version(path, after_flush, 4, &COMPACT_MAGIC_V4)
+    }
+    pub fn save_compact_atomic_v5(&self, path: &Path) -> io::Result<CompactMetricsV4> {
+        self.save_compact_hook_version(path, || (), 5, &COMPACT_MAGIC_V5)
+    }
+    fn save_compact_hook_version(
+        &self,
+        path: &Path,
+        after_flush: impl FnOnce(),
+        version: u32,
+        magic: &[u8; 8],
+    ) -> io::Result<CompactMetricsV4> {
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let (temp, mut file) = super::persistence::create_temp(dir)?;
         let result = (|| {
-            let metrics = self.write_compact_v4(&mut file)?;
+            let metrics = self.write_compact_version(&mut file, version, magic)?;
             file.sync_all()?;
             after_flush();
             std::fs::rename(&temp, path)?;
@@ -355,6 +391,12 @@ impl WorldV3 {
         result
     }
     pub fn load_compact_file_v4(path: &Path) -> io::Result<Self> {
+        Self::load_compact_file_version(path, 4, &COMPACT_MAGIC_V4)
+    }
+    pub fn load_compact_file_v5(path: &Path) -> io::Result<Self> {
+        Self::load_compact_file_version(path, 5, &COMPACT_MAGIC_V5)
+    }
+    fn load_compact_file_version(path: &Path, version: u32, magic: &[u8; 8]) -> io::Result<Self> {
         let mut compressed = Vec::new();
         File::open(path)?
             .take(MAX_COMPACT_BYTES_V4 as u64 + 1)
@@ -362,7 +404,7 @@ impl WorldV3 {
         if compressed.len() > MAX_COMPACT_BYTES_V4 {
             return Err(too_large());
         }
-        Self::from_compact_v4(&compressed)
+        Self::from_compact_version(&compressed, version, magic)
             .map_err(|e| io::Error::other(format!("compact snapshot rejected: {e:?}")))
     }
 }

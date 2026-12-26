@@ -216,7 +216,7 @@ impl WorldV3 {
             return Err(V3Error::Invalid);
         }
         let e = self.entities.get(&actor).ok_or(V3Error::Invalid)?;
-        if e.life != Life::Alive || e.species != SpeciesId::Human {
+        if e.life != Life::Alive || e.species != SpeciesId::Human || self.minor_v5(actor) {
             return Err(V3Error::Invalid);
         }
         let target = self

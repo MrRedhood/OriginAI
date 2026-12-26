@@ -1,9 +1,12 @@
-# OriginAI v0.4.0 — development candidate
+# OriginAI v0.5.0 — autonomous family/lifecycle candidate
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
 
+## Model 5 family and lifecycle candidate
+New explicit v5 schema extends the same Rust-owned spatial world: adult-only directed attraction, independent consent and parenthood intentions, optional mutual commitment, kinship/health/physical proximity gate, actual probabilistic abstract conception, gestation, nutrition and loss, budgeted newborn transactions, persistent IDs and parents, guardianship, care, age stages and death, neutral procedural inherited appearance and weak temperament predisposition. No predetermined pairings, consent setter, guaranteed reproduction, or underage romantic/reproductive interactions. The canonical five-founder start remains five; only actual validated births add descendants. Intact founders ascend together at Year32, descendants continue; early-founder loss and the genetic-diversity mechanism are deliberately unresolved. New additive C ABI `include/originai_v5.h` and explicit v4→v5 completed-boundary migration, legacy readers/digests retained. This is a development candidate, not a claim that every human, family, social or species system is complete.
+
 ## Model 4 unified spatial cognition — initial development phase
-Model 4 extends the same authoritative spatial world with Rust-owned personal plans, goals, directed sparse relationships, bounded event memory and voluntary settlement task coordination. It calls a pure C++20 integer utility evaluator using copied traits, feelings and local conditions; Rust validates every returned score and owns movement, task reservations, health and transactions. Model 3 remains byte-compatible and a boundary upgrade explicitly enables model 4. The new model is an implementation in progress; no claim of complete v0.4, full S2–S4, 100,000-person performance or physical Android validation until those systems and gates are implemented and measured.
+Model 4 extends the same authoritative spatial world with Rust-owned personal plans, goals, directed sparse relationships, bounded event memory and voluntary settlement task coordination. It calls a pure C++20 integer utility evaluator using copied traits, feelings and local conditions; Rust validates every returned score and owns movement, task reservations, health and transactions. Model 3 remains byte-compatible and a boundary upgrade explicitly enables model 4. The initial model 4 phase was followed by real S0–S4 aggregate responsibilities and actual 100,000-person single-world 30/365-day tests. Exact v0.4 CI 51974466501 passed all four jobs; physical Android and million-person scale remain unverified.
 
 ## Model 3 spatial foundation
 The separate `WorldV3` Rust engine and `include/originai_v3.h` expose dynamic identities, a shared lazy procedural world, movement, owned inventories, weather and injury, individual knowledge and teaching, basic settlement construction, and two working levels of individual simulation. The original model 1/2 engine, CLI, save readers and public C ABI remain available with their historical replay hashes. Model 3 is not an automatic replay conversion of a progressed historical save.
@@ -15,7 +18,7 @@ target/release/examples/shared_world 10000 30 12345
 python3 tools/shared_world_bench.py
 ```
 
-The 5-person benchmark is canonical; larger populations are explicitly synthetic and share one world. No births, governments, markets, warfare, cloud model, or full S2–S4 aggregate simulation is included. See the new sections in the architecture, API contract, performance and testing documents before integrating. The version is a candidate until the exact commit passes hosted CI and Android runtime checks. Physical low-end Android validation remains outstanding.
+The 5-person benchmark is canonical; larger populations are explicitly synthetic and share one world. Model 3 itself has no births, governments, markets, warfare, cloud model, or full S2–S4 aggregate simulation. Later schemas add hierarchical state and adult human lifecycle while preserving that behavior. See the new sections in the architecture, API contract, performance and testing documents before integrating. The version is a candidate until the exact commit passes hosted CI and Android runtime checks. Physical low-end Android validation remains outstanding.
 
 ## Build and run on Linux
 
