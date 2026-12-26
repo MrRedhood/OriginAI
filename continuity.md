@@ -17,7 +17,7 @@ Commit 99d83f59ce15ba18e8ddd53e6e81a3923cc38823 and [CI 51948726417](https://git
 
 ## Implemented but not yet verified
 
-The [first v2 run](https://github.com/MrRedhood/OriginAI/actions/runs/51951001003) passed Linux CI and Android builds. Its emulator could not allocate the default data partition. The job now specifies a 2 GiB partition for testing advertised ABIs. See the Actions run for the exact push. Scheduled nightly and version-tag release execution remain unverified.
+The [first v2 run](https://github.com/MrRedhood/OriginAI/actions/runs/51951001003) passed Linux CI and Android builds. Its emulator could not allocate the default data partition. A [second run](https://github.com/MrRedhood/OriginAI/actions/runs/51952695163) passed 29 Rust tests and native sanitizers but the emulator still required 7.2 GiB despite a smaller requested size. The emulator now uses a separate disposable runner with no build-time NDKs. See the Actions run for the exact push. Scheduled nightly and version-tag release execution remain unverified.
 
 ## Partially implemented
 

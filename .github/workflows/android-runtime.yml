@@ -4,9 +4,9 @@ on:
 permissions:
   contents: read
 jobs:
-  emulator:
+  probes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,14 +17,44 @@ jobs:
           bash tools/ci-android.sh
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash tools/build-probes.sh
-      - name: Grant the runner access to KVM
-        run: sudo chown "$USER" /dev/kvm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-test-probes
+          path: |
+            build/probes/x86_64.apk
+            build/probes/arm64-v8a.apk
+            build/probes/armeabi-v7a.apk
+          retention-days: 1
+          if-no-files-found: error
+  emulator:
+    needs: probes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-test-probes
+          path: build/probes
+      - name: Prepare the disposable emulator runner
+        run: |
+          sudo chown "$USER" /dev/kvm
+          mkdir -p reports
+          # The system image can demand 7.2 GiB for userdata alone. Native
+          # compilation is complete, so this fresh hosted VM needs no NDKs.
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            if [[ -d "$ndk" ]]; then
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --uninstall "ndk;${ndk##*/}"
+            fi
+          done
+          df -h "$HOME" | tee reports/disk.txt
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           target: google_apis
           arch: x86_64
-          disk-size: 2048M
           emulator-boot-timeout: 240
           disable-animations: true
           script: bash tools/runtime.sh
