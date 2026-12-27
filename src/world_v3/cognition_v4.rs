@@ -115,6 +115,9 @@ pub struct CognitionV4 {
     pub last_completed: Option<SpatialPlan>,
     pub last_interrupted: Option<SpatialPlan>,
     pub purpose: Option<LongPurpose>,
+    /// Opt-in progress watermark at the last long-purpose review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose_checkpoint: Option<u16>,
     pub relationships: Vec<SocialEdge>,
     pub recent_social: Option<SocialEvent>,
     pub last_adaptation: u32,
@@ -165,10 +168,17 @@ impl CognitionV4 {
             && self
                 .recent_social
                 .is_none_or(|e| e.day <= latest && peer_ok(e.peer))
+            && self.purpose_checkpoint.is_none_or(|n| {
+                w.spatial_version() == 20 && n <= self.purpose.map_or(0, |p| p.progress)
+            })
             && self.purpose.is_none_or(|p| {
                 matches!(p.goal, Supplies | Study | Social | Explore | Contribute)
                     && p.start_day <= latest
-                    && p.review_day == p.start_day.saturating_add(PURPOSE_DAYS)
+                    && (p.review_day == p.start_day.saturating_add(PURPOSE_DAYS)
+                        || (self.purpose_checkpoint.is_some()
+                            && p.review_day > p.start_day.saturating_add(PURPOSE_DAYS)
+                            && p.review_day <= latest.saturating_add(PURPOSE_DAYS)
+                            && p.review_day <= p.start_day.saturating_add(365)))
                     && p.required == purpose_work(p.goal)
                     && p.progress <= p.required
             })
@@ -338,6 +348,31 @@ impl Entity {
     }
 }
 impl WorldV3 {
+    /// Let an adult keep unfinished work through reviews while making progress.
+    /// Survival decisions, voluntary labor and travel retain their normal priority.
+    pub fn set_purpose_continuity(&mut self, actor: u64, enabled: bool) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        if self.pending_days != 0 {
+            return Err(V3Error::Busy);
+        }
+        if self.spatial_version() != 20 {
+            return Err(V3Error::Invalid);
+        }
+        let e = self.entities.get_mut(&actor).ok_or(V3Error::Invalid)?;
+        if e.life != Life::Alive || e.age_years < 18 || e.species != SpeciesId::Human {
+            return Err(V3Error::Invalid);
+        }
+        let c = e.cognition_v4.as_mut().ok_or(V3Error::Invalid)?;
+        if enabled {
+            c.purpose_checkpoint.get_or_insert(0);
+        } else if c.purpose_checkpoint.take().is_some() {
+            if let Some(p) = &mut c.purpose {
+                p.review_day = p.start_day + PURPOSE_DAYS;
+            }
+        }
+        Ok(())
+    }
+
     pub fn spatial_version(&self) -> u32 {
         if self.soil_v20.is_some() {
             20
@@ -480,7 +515,22 @@ impl WorldV3 {
         let mut purpose = c
             .purpose
             .filter(|x| day < x.review_day && x.progress < x.required);
+        let mut watermark = c.purpose_checkpoint;
+        if let (Some(n), Some(mut previous)) = (watermark, c.purpose) {
+            if day >= previous.review_day
+                && previous.progress > n
+                && previous.progress < previous.required
+                && day.saturating_sub(previous.start_day) <= 365 - PURPOSE_DAYS
+            {
+                previous.review_day = day + PURPOSE_DAYS;
+                watermark = Some(previous.progress);
+                purpose = Some(previous);
+            }
+        }
         if purpose.is_none() {
+            if watermark.is_some() {
+                watermark = Some(0);
+            }
             let choices = [
                 (Supplies, p.patience as u16 + p.adaptability as u16),
                 (Study, p.curiosity as u16 + p.ambition as u16),
@@ -491,7 +541,33 @@ impl WorldV3 {
             let goal = choices
                 .into_iter()
                 .filter(|(g, _)| *g != Contribute || home.is_some())
-                .max_by_key(|(g, v)| (*v, std::cmp::Reverse(*g as u8)))
+                .filter(|(g, _)| {
+                    watermark.is_none()
+                        || match g {
+                            Study => {
+                                before.mind.skill() < 100 && !before.mind.knowledge().is_empty()
+                            }
+                            Social => peer.is_some(),
+                            Contribute => project,
+                            Explore => danger < 45,
+                            _ => true,
+                        }
+                })
+                .max_by_key(|(g, v)| {
+                    let mut value = *v;
+                    if watermark.is_some() {
+                        if c.purpose.is_some_and(|old| old.goal == *g) {
+                            value = value.saturating_sub(100);
+                        }
+                        let variation = mix(self.seed
+                            ^ actor.rotate_left(23)
+                            ^ u64::from(day)
+                            ^ (*g as u64).rotate_left(37))
+                            % 25;
+                        value += variation as u16;
+                    }
+                    (value, std::cmp::Reverse(*g as u8))
+                })
                 .expect("nonempty")
                 .0;
             purpose = Some(LongPurpose {
@@ -525,6 +601,24 @@ impl WorldV3 {
             if let Some(g) = c.failed_goal {
                 if !matches!(g, Food | Water | Recover | Rest) {
                     eligible[g as usize] = 0;
+                }
+            }
+        }
+        // On focused days, defer competing leisure plans. The native scorer
+        // can still choose meals, safety, rest, aid and existing journeys.
+        if let (Some(_), Some(intent)) = (watermark, purpose) {
+            let attention = mix(self.seed ^ actor.rotate_left(11) ^ u64::from(day)) % 100;
+            if eligible[intent.goal as usize] != 0
+                && attention < 40 + u64::from(p.patience) / 2
+                && before.destination.is_none()
+                && danger < 45
+                && before.health >= 60
+                && before.fatigue < 70
+            {
+                for candidate in [Study, Social, Explore, Contribute, Supplies] {
+                    if candidate != intent.goal {
+                        eligible[candidate as usize] = 0;
+                    }
                 }
             }
         }
@@ -754,6 +848,7 @@ impl WorldV3 {
             let p = purpose.as_mut().unwrap();
             p.progress = (p.progress + 1).min(p.required);
         }
+        c.purpose_checkpoint = watermark;
         c.purpose = purpose;
         c.plan = Some(plan);
     }
@@ -1016,6 +1111,50 @@ mod tests {
                 println!("camp-search {size} {seed} {alive} {sites}");
             }
         }
+    }
+
+    #[test]
+    fn productive_purpose_survives_review_and_urgent_thirst_then_stalls() {
+        let mut w = WorldV3::canonical_v20(42);
+        w.set_purpose_continuity(1, true).unwrap();
+        let e = w.entities.get_mut(&1).unwrap();
+        e.cognition_v4.as_mut().unwrap().purpose = Some(LongPurpose {
+            goal: Study,
+            start_day: 1,
+            review_day: 31,
+            progress: 2,
+            required: purpose_work(Study),
+        });
+        w.cognitive_v4(1, 31, Some(Resource::Water), None);
+        let c = w.entity(1).unwrap().cognition_v4().unwrap();
+        assert!(matches!(c.plan.unwrap().goal, Water | Food));
+        let purpose = c.purpose.unwrap();
+        assert_eq!(
+            (purpose.start_day, purpose.review_day, purpose.progress),
+            (1, 61, 2)
+        );
+        w.cognitive_v4(1, 61, Some(Resource::Water), None);
+        let c = w.entity(1).unwrap().cognition_v4().unwrap();
+        assert_eq!(c.purpose.unwrap().start_day, 61);
+        assert_ne!(c.purpose.unwrap().goal, Study);
+    }
+
+    #[test]
+    fn purpose_continuity_replays_midday_without_touching_legacy_worlds() {
+        let mut w = WorldV3::canonical_v20(13);
+        let h = w.hash().unwrap();
+        w.set_purpose_continuity(1, true).unwrap();
+        w.set_purpose_continuity(1, false).unwrap();
+        assert_eq!(w.hash().unwrap(), h);
+        w.set_purpose_continuity(1, true).unwrap();
+        w.advance(90, 2).unwrap();
+        assert_eq!(w.set_purpose_continuity(1, false), Err(V3Error::Busy));
+        let mut b = WorldV3::from_compact_v20(&w.to_compact_v20().unwrap()).unwrap();
+        w.advance(0, u32::MAX).unwrap();
+        while b.pending_days() > 0 {
+            b.advance(0, 17).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), b.hash().unwrap());
     }
 
     #[test]
