@@ -2012,3 +2012,24 @@ op!(originai_v20_soil_site(settlement:u64,out:*mut SoilSiteC20)|w|{
     }
     unsafe{put(out,c)}
 });
+
+#[repr(C)]
+pub struct WasteC20 {
+    pub load_days: u64,
+    pub damage: [u64; 2],
+    pub enabled: u32,
+    pub last_day: u32,
+    pub exposed_days: u32,
+    pub onsite: u32,
+}
+op!(originai_v20_set_waste_pressure(enabled:u32)|w|{
+    match enabled{0=>w.set_waste_pressure(false),1=>w.set_waste_pressure(true),_=>Err(V3Error::Invalid)}
+});
+op!(originai_v20_waste_exposure(settlement:u64,out:*mut WasteC20)|w|{
+    check(out)?;
+    let r=w.waste_exposure(settlement).ok_or(V3Error::Invalid)?;
+    unsafe{put(out,WasteC20{
+        load_days:r.load_days,damage:r.damage,enabled:u32::from(w.waste_pressure_enabled()),
+        last_day:r.last_day,exposed_days:r.exposed_days,onsite:w.onsite_organic_waste(settlement),
+    })}
+});

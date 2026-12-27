@@ -167,7 +167,7 @@ impl EcologyCellV9 {
         }
         Ok(())
     }
-    fn valid(&self, w: &WorldV3, c: &ChunkState, start: u32) -> bool {
+    fn valid(&self, w: &WorldV3, c: &ChunkState, start: u32, waste: [u64; 2]) -> bool {
         if self.coord != c.coord
             || self.last_day != c.last_regen_day
             || self.last_day < start
@@ -210,7 +210,10 @@ impl EcologyCellV9 {
                 };
                 possible_damage = sum;
             }
-            if self.damage[h] > possible_damage {
+            if self.damage[h]
+                .checked_sub(waste[h])
+                .is_none_or(|v| v > possible_damage)
+            {
                 return false;
             }
         }
@@ -288,10 +291,13 @@ impl ResilienceV9 {
         {
             return false;
         }
+        let Some(mut waste) = w.waste_damage_by_chunk() else {
+            return false;
+        };
         let mut baseline = [0u64; 6];
         for (&k, c) in &w.chunks {
             let initial = if let Some(e) = self.ecology.get(&k) {
-                if !e.valid(w, c, self.started_day) {
+                if !e.valid(w, c, self.started_day, waste.remove(&k).unwrap_or_default()) {
                     return false;
                 }
                 e.baseline_gathered
@@ -308,7 +314,7 @@ impl ResilienceV9 {
                 baseline[i] = n;
             }
         }
-        baseline == self.baseline_gathered
+        waste.is_empty() && baseline == self.baseline_gathered
     }
 }
 #[cfg(test)]

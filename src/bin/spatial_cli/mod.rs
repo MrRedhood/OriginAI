@@ -131,6 +131,15 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
     if proficiency.is_some() && v < 19 {
         return Err("--work-proficiency requires spatial version 19 or later".into());
     }
+    let waste = match f.remove("--waste-pressure").as_deref() {
+        None => None,
+        Some("0") => Some(false),
+        Some("1") => Some(true),
+        _ => return Err("--waste-pressure must be 0 or 1".into()),
+    };
+    if waste.is_some() && v != 20 {
+        return Err("--waste-pressure requires spatial version 20".into());
+    }
     let soil = match f.remove("--soil-care").as_deref() {
         None => None,
         Some("0") => Some(false),
@@ -259,6 +268,10 @@ fn create(v: u32, f: &mut Flags) -> Result<WorldV3, Failure> {
     if let Some(enabled) = proficiency {
         w.set_work_proficiency_v19(enabled)
             .map_err(|e| domain_error("work proficiency", e))?;
+    }
+    if let Some(enabled) = waste {
+        w.set_waste_pressure(enabled)
+            .map_err(|e| domain_error("waste pressure", e))?;
     }
     if let Some(enabled) = soil {
         w.set_soil_care_v20(enabled)
@@ -415,7 +428,7 @@ fn report(value: Value) -> Result<(), Failure> {
 pub(super) fn run(command: &str, mut flags: Flags) -> Result<(), Failure> {
     if command == "spatial-help" {
         no_extra(&flags)?;
-        println!("spatial-create --version 3..20 --seed SEED --scenario canonical|synthetic_region [--count N] [--reserve N] [--settlement-autonomy 0|1] [--auto-barter 0|1] [--rationing 0|1] [--finite-shelter 0|1] [--survey-diffusion 0|1] [--demand-cargo 0|1] [--work-proficiency 0|1] [--soil-care 0|1] --output PATH [--format json|compact|dictionary]\nspatial-advance --version N --input PATH --days N --budget N --output PATH [--format ...]\nspatial-snapshot --version N --input PATH --output PATH [--format ...]\nspatial-validate --version N --input PATH\nspatial-hash --version N --input PATH");
+        println!("spatial-create --version 3..20 --seed SEED --scenario canonical|synthetic_region [--count N] [--reserve N] [--settlement-autonomy 0|1] [--auto-barter 0|1] [--rationing 0|1] [--finite-shelter 0|1] [--survey-diffusion 0|1] [--demand-cargo 0|1] [--work-proficiency 0|1] [--soil-care 0|1] [--waste-pressure 0|1] --output PATH [--format json|compact|dictionary]\nspatial-advance --version N --input PATH --days N --budget N --output PATH [--format ...]\nspatial-snapshot --version N --input PATH --output PATH [--format ...]\nspatial-validate --version N --input PATH\nspatial-hash --version N --input PATH");
         return Ok(());
     }
     let v = version(&mut flags)?;

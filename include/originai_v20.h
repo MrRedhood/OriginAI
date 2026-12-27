@@ -501,6 +501,14 @@ uint32_t originai_v20_soil_summary(OriginAIWorldV20*,OriginAISoilSummaryV20*);
 uint32_t originai_v20_soil_site(OriginAIWorldV20*,uint64_t settlement,OriginAISoilSiteV20*);
 
 
+/* Optional tracked-cell waste pressure. Damage is cumulative vegetation
+ * and wildlife-support loss. Onsite includes material reserved for work. */
+typedef struct {
+    uint64_t load_days,damage[2];
+    uint32_t enabled,last_day,exposed_days,onsite;
+} OriginAIWasteV20;
+uint32_t originai_v20_set_waste_pressure(OriginAIWorldV20*,uint32_t enabled);
+uint32_t originai_v20_waste_exposure(OriginAIWorldV20*,uint64_t settlement,OriginAIWasteV20*);
 #ifdef __cplusplus
 }
 #endif

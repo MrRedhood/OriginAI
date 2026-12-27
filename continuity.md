@@ -1,4 +1,21 @@
-# OriginAI v0.2.0 continuity
+# OriginAI continuity
+
+## v0.24.0 development checkpoint
+
+Current development stays on private main. The historical sections below record earlier snapshots. Use the Cargo manifest for the package version. No release or game integration was performed.
+
+- **Implemented and verified locally.** Checked all four catalog columns against the supplied master plan for all 200 rows. The handover, autonomy and canonical pregnancy plans were also available. Verified rows cite eight distinct Rust tests. The host gate now checks the current test log and source paths. An overflowing corrupt failed-crop counter reproduced a panic before the fix and now returns BadSave.
+- **Partially implemented.** SIM-0101 and SIM-0167 now link communal organic stock to vegetation and wildlife support in tracked cells. Real processing removes the onsite burden. The rule is optional and off by default. No new dependencies or second authority. New evidence in [testing](docs/testing.md).
+- **Implemented but unverified at this checkpoint.** The new Android runtime probe requires the same day-30 hash as Linux. Consult the exact push run before recording device or hosted results.
+- **Not implemented.** 79 untouched catalog rows, including household inheritance, broad political institutions and financial markets. The matrix records 116 partial and 5 verified requirements. Do not promote the wider systems based on narrow tests.
+- **Blocked or deferred.** No attached physical low-memory Android device. Early founder death at the Ascension, long-term founder diversity and unspecified species parameters need canon. The proposed additional 100 modules lack an approved deduplicated catalog. Legacy progressed worlds keep their own readers where ownership cannot be reconstructed.
+- **Next work.** Extend conservation audits to personally held and transported waste, then address bounded cohort survival and memory ceilings. Keep exact individual identity, daily survival and resource accounting until equivalence is proven. One worker and a 100,000 live limit remain. The current model cannot run a million-person aggregate world.
+
+### Confirmed starting point
+
+Commit [64d01fd](https://github.com/MrRedhood/OriginAI/commit/64d01fdf1e05319fb9879c0db6d2c3ce2d49402c) was v0.23.0. [CI](https://github.com/MrRedhood/OriginAI/actions/runs/52013640168), [nightly](https://github.com/MrRedhood/OriginAI/actions/runs/52013640066) and [private candidate](https://github.com/MrRedhood/OriginAI/actions/runs/52013640110) passed all four jobs each. Baseline CI recorded 252 Rust tests plus API 24 x86-64 and API 30 x86-64 with translated ARM64 and ARMv7. These are emulator results.
+
+## v0.2.0 history
 
 Private MrRedhood/OriginAI, main only. OriginFall is untouched. No release tag or publication.
 

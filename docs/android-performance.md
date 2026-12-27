@@ -209,3 +209,16 @@ Nine actual independent host APK harness paths, including same-world trained/gen
 
 ### v0.23 soil care host fixture
 Actual paired two harvest scenarios, actual manufactured Compost and local accepted labor. No claimed physical Android performance. Earlier hosted exact v0.19 14 and v0.20 16 distinct actual APK reports saved under docs/benchmarks; native x86 API24/30 and translated ARM64/ARMv7 on API30. All four CI jobs passed for each revision.
+
+### v0.24 host and Android verification scope
+
+The prior [v0.23 CI](https://github.com/MrRedhood/OriginAI/actions/runs/52013640168) executed API 24 x86-64 and API 30 x86-64 plus translated ARM64 and ARMv7. The new ABI20 exposure probe runs in the same application. Its independent Linux result is in [testing](testing.md). Consult the matching commit's jobs for Android runtime evidence. No low-memory physical device was available.
+
+Local Linux x86-64 shared-world regression measurements used Rust 1.101.0 release, an AMD EPYC 7763 virtual host, seed 12345, one worker and budget 4096. The table is the first run of each repeated ten-day spatial4 compatibility scenario. Builds ran concurrently, so these are diagnostic measurements. The waste-specific paired test uses spatial20 separately.
+
+| Initial and surviving humans | Simulation ms | Process peak KiB | Save bytes | Save ms | Load ms |
+|---:|---:|---:|---:|---:|---:|
+| 5 | 0.16 | 3,580 | 3,127 | 0.87 | 0.69 |
+| 100 | 2.10 | 4,276 | 34,149 | 4.44 | 8.07 |
+| 1,000 | 30.07 | 7,580 | 331,397 | 52.61 | 120.67 |
+| 10,000 | 1,485.68 | 44,292 | 3,111,752 | 486.11 | 1,113.85 |

@@ -129,11 +129,13 @@ mod auto_barter_v14;
 mod demand_cargo_v18;
 mod proficiency_v19;
 mod soil_v20;
+mod waste;
 pub use proficiency_v19::{
     ProficiencySummaryV19, ProficiencyV19, WorkDomainV19, WorkProfileV19, PRACTICE_THRESHOLD_V19,
     PROFICIENCY_DOMAINS_V19,
 };
 pub use soil_v20::{SoilPlantV20, SoilSiteV20, SoilSummaryV20, SoilV20};
+pub use waste::WasteExposure;
 mod diffusion_v17;
 pub use demand_cargo_v18::{
     DemandCargoLinkV18, DemandCargoSummaryV18, DemandCargoV18, TaskDemandV18,
@@ -625,6 +627,8 @@ pub struct WorldV3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     soil_v20: Option<SoilV20>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    waste_v1: Option<waste::WastePolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
     spatial_index: SpatialIndex,
@@ -774,6 +778,7 @@ impl WorldV3 {
             demand_cargo_v18: None,
             proficiency_v19: None,
             soil_v20: None,
+            waste_v1: None,
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1811,6 +1816,7 @@ impl WorldV3 {
             && self.validate_economy_v6(latest, &mut inventories)
             && self.validate_governance_v7(latest)
             && self.validate_science_v8(latest, &mut inventories)
+            && (self.waste_v1.is_none() || self.spatial_version() == 20)
             && self.validate_resilience_v9(latest)
             && self.validate_cargo_v10(latest, &mut inventories)
             && self.validate_settlement_autonomy_v11(latest)

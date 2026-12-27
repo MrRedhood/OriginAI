@@ -140,3 +140,12 @@ New include/originai_v19.h, OAI20D/CK, explicit create-only CLI domain19 and --w
 
 ### ABI20/spatial20
 Include/originai_v20.h, OAI21D/CK. Copied soil state, summary and recorded harvested fertility. CLI explicit --soil-care 0|1 with domain20, default off; older formats and ABI versions unchanged. No invented past fertility loss on migration.
+
+## v0.24 optional extension to spatial 20
+
+The existing opaque handle and copy-out ownership rules apply. No struct layout or prior symbol changed. The two additional functions are declared in `originai_v20.h`.
+
+- `originai_v20_set_waste_pressure(world, enabled)` accepts 0 or 1 at a completed boundary without pending work. Invalid values return 1 and busy worlds return 3.
+- `originai_v20_waste_exposure(world, settlement, out)` reports enabled state, current onsite organic units including reservations, exposure days, last exposure day, capped load summed across days and cumulative damage in vegetation then wildlife order. Unknown sites and null output return 1. A valid unexposed site has zero history. Use the ecology query for current support after recovery.
+
+The CLI flag `--waste-pressure 0|1` applies at spatial20 creation. JSON and OAI21D retain the optional `waste_v1` record once enabled. Never-enabled worlds omit it and preserve historical hashes. Readers predating v0.24 reject the extra field. Keep an earlier save for downgrade. No migration fabricates exposure before opt-in.

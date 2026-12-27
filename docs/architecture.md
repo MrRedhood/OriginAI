@@ -198,3 +198,11 @@ Bounded sparse state records actual accepted useful processing labor, disjoint r
 
 ### Spatial20 soil care
 Actual planted fertility persists with each crop. Harvest produces measured depletion and no retrospective changes to the crop just harvested. Fallow recovery and actual eligible adult onsite amendment update a bounded per-site ledger; Compost is a manufactured material incorporated into soil, not a vanished good, and is explicitly included in the existing manufactured mass identity. Existing resource, work and ownership mechanisms remain authoritative.
+
+## Local waste exposure in v0.24
+
+The optional rule runs after spoilage in the existing settlement phase. Each settlement samples communal organic waste plus inputs held by at most eight open jobs. Posting or cancelling a compost job changes no physical load. Once a worker completes processing, the original economy transaction consumes those inputs. The exposure calculation never debits a second unit.
+
+After normal lazy wet-day recovery, vegetation loses up to eight points per site per day, one per organic unit. Wildlife support loses half that amount rounded up. Both stop at zero. These provisional game values lower the existing effective carrying capacity without deleting stored or wild stock. Settlements in the same chunk contribute in ID order. Only modified chunks participate. No allocation or full-world scan is needed for untouched cells.
+
+A sparse record per exposed site stores the last exposure day, number of exposed days, cumulative capped load and actual damage. Validation groups the ledger by chunk, separates waste damage from extraction damage and checks the existing habitat balance. Turning the option off preserves damage and stops further exposure. Wet-day recovery continues without retroactive charges.

@@ -933,3 +933,37 @@ fn cli_soil_care_is_explicit_spatial20_policy() {
         assert_eq!(original, std::fs::read(&file).unwrap());
     }
 }
+
+#[test]
+fn cli_waste_pressure_round_trips_and_rejects_invalid_policy() {
+    let dir = Temp::new();
+    let dest = dir.path("waste");
+    let args = |version: &str, enabled: &str| {
+        [
+            "spatial-create",
+            "--version",
+            version,
+            "--seed",
+            "1",
+            "--scenario",
+            "canonical",
+            "--waste-pressure",
+            enabled,
+            "--format",
+            "compact",
+            "--output",
+            &dest,
+        ]
+        .map(String::from)
+    };
+    let valid = args("20", "1");
+    data(&valid.each_ref().map(String::as_str));
+    let original = std::fs::read(&dest).unwrap();
+    assert!(WorldV3::from_compact_v20(&original)
+        .unwrap()
+        .waste_pressure_enabled());
+    for bad in [args("19", "1"), args("20", "2")] {
+        fail(&bad.each_ref().map(String::as_str));
+        assert_eq!(original, std::fs::read(&dest).unwrap());
+    }
+}

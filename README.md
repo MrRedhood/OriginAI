@@ -1,4 +1,9 @@
-# OriginAI v0.13.0 — measured historical-memory optimization
+# OriginAI v0.24.0
+
+Private development build on main. The [requirements matrix](docs/requirements-traceability.csv) tracks the approved 200 simulations. Five narrow requirements have verified implementations, 116 have partial coverage and 79 are unimplemented. These counts do not measure integration readiness. See [current evidence and blockers](continuity.md) and the [API contract](docs/api-contract.md).
+
+Use `originai-cli spatial-create --version 20 --seed 1 --scenario canonical --waste-pressure 1 --output arrival.json` to opt into local organic waste effects. A new arrival has no settlement or provisions. The [C test](tests/session_v20.c) shows how to establish a camp, deposit real gathered food, step, reload and inspect exposure. Older modes retain their existing behavior.
+
 
 **Mission — SURVIVE.** OriginAI is a private, offline, headless simulation engine for later integration with OriginFall. Model 2 gives the five founders persistent personalities, emotions, local communication, relationships, learned resource locations and independent goals. It has no UI or network service.
 

@@ -44,3 +44,7 @@ v0.21 adds actual observed local demand, voluntary physically routed cargo, and 
 v0.22 optional work-proven five-domain processing specialization; actual paired useful progress, no training credit from unrelated work or prior history. Next optional agricultural soil fertility and actual Compost incorporation. Full professions/education not complete.
 
 v0.23 optional soil care tracks actual harvest depletion, bounded fallow recovery and genuine manufactured Compost incorporation into soil; not full ecosystem/soil chemistry model. Next actual waste-pressure ecological feedback.
+
+## v0.24 scope
+
+Local communal waste pressure now affects monitored habitat. Next, reconcile mobile waste and offsite transfers with physical location and inventory ownership. Retain disabled-mode replay and bound work per actor. Broader pollution, sanitation networks, multispecies requirements and cohort-only demographic updates remain open.

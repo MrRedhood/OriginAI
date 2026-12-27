@@ -11,7 +11,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build/native
 ctest --test-dir build/native --output-on-failure
-cargo test --locked
+cargo test --locked -- --format pretty | tee reports/rust-tests.log
 cargo build --release --locked
 nm -D --defined-only target/release/liboriginai.so | awk '{print $NF}' | LC_ALL=C sort | diff -u tests/exports.txt -
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/consumer.c -Ltarget/release -loriginai -o build/consumer
@@ -113,7 +113,7 @@ python3 tools/shelter_bench.py
 cargo build --release --locked --example diffusion_world
 python3 tools/diffusion_bench.py
 
-python3 tools/validate_traceability.py
+python3 tools/validate_traceability.py --rust-log reports/rust-tests.log
 
 cargo build --release --locked --example demand_cargo_world
 python3 tools/demand_cargo_bench.py

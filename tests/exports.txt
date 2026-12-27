@@ -1540,6 +1540,7 @@ originai_v20_set_rationing
 originai_v20_set_settlement_autonomy
 originai_v20_set_soil_care
 originai_v20_set_survey_diffusion
+originai_v20_set_waste_pressure
 originai_v20_set_work_proficiency
 originai_v20_set_workers
 originai_v20_settlement
@@ -1561,6 +1562,7 @@ originai_v20_treaty_count
 originai_v20_treaty_vote
 originai_v20_utilities
 originai_v20_version
+originai_v20_waste_exposure
 originai_v20_withdraw
 originai_v20_withdraw_good
 originai_v20_work_profile

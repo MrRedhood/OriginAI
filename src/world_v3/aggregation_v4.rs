@@ -446,6 +446,7 @@ impl WorldV3 {
             Phase::Settlements => {
                 if let Some(id) = next_key(&self.settlements, after) {
                     self.economy_settlement_tick_v6(id, day)?;
+                    self.waste_tick(id, day)?;
                     self.research_settlement_tick_v8(id, day)?;
                     self.diffusion_settlement_tick_v17(id, day);
                     self.sanitation_settlement_tick_v9(id, day)?;

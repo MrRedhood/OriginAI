@@ -57,4 +57,18 @@ def main():
         stretch.append(outcome)
     out=pathlib.Path(args.out);out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text(json.dumps({"mandatory":rows,"extended":extended,"stretch":stretch},indent=2)+"\n")
-if __name__=="__main__":main()
+    # Preserve diagnostics before failing mandatory runs. A process failure
+    # or timeout must not look like a completed year in nightly/release.
+    for result in rows + extended:
+        if result["status"] != "passed" or result["completed_days"] != result["requested_days"]:
+            raise SystemExit(f"Incomplete shared-world benchmark {result}")
+    for result in stretch:
+        if result["status"] != "passed" and not (
+            result["status"] == "failed" and result["exit_code"] == 1
+            and result["stderr"].strip() == 'Error: "Invalid"'
+        ):
+            raise SystemExit(f"Unexpected million-person failure {result}")
+
+
+if __name__ == "__main__":
+    main()

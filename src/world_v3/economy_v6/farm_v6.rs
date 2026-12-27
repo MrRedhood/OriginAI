@@ -285,7 +285,7 @@ impl EconomyV6 {
         }
         let live = self.farms.len() as u64;
         if sown != self.sown_seeds
-            || harvested + live + self.failed_crops != sown
+            || self.failed_crops.checked_add(harvested + live) != Some(sown)
             || food != self.cultivated_food
         {
             return false;

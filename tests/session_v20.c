@@ -57,7 +57,49 @@ static uint8_t* save(OriginAIWorldV20*w,uint32_t*len){
     uint8_t*b=malloc(*len);if(!b)return NULL;
     if(originai_v20_save(w,ORIGINAI_V20_COMPACT,b,*len,len)!=0){free(b);return NULL;}return b;
 }
+static int waste_probe(void) {
+    OriginAIWorldV20 *w = NULL, *split = NULL;
+    const uint8_t name[] = "Camp";
+    uint64_t site;
+    OriginAIProgressV20 p;
+    OriginAIWasteV20 exposure;
+    OriginAIEcologyV20 ecology;
+    OriginAIGoodsV20 stock;
+    CHECK(originai_v20_create(1, ORIGINAI_V20_CANONICAL, 5, &w) == 0);
+    CHECK(originai_v20_establish(w, 1, name, 4, &site) == 0);
+    CHECK(originai_v20_waste_exposure(w, site, &exposure) == 0 && !exposure.enabled);
+    CHECK(originai_v20_waste_exposure(w, 0, &exposure) == ORIGINAI_V20_INVALID);
+    CHECK(originai_v20_waste_exposure(w, site, NULL) == ORIGINAI_V20_INVALID);
+    CHECK(originai_v20_set_waste_pressure(w, 2) == ORIGINAI_V20_INVALID);
+    CHECK(originai_v20_set_waste_pressure(w, 1) == 0);
+    CHECK(originai_v20_gather(w, 1, ORIGINAI_V3_FOOD, 50) == 0);
+    CHECK(originai_v20_deposit(w, 1, site, ORIGINAI_V3_FOOD, 50) == 0);
+    CHECK(originai_v20_advance(w, 30, 137, &p) == 0 && p.core.pending_days);
+    CHECK(originai_v20_set_waste_pressure(w, 0) == ORIGINAI_V20_BUSY);
+    uint32_t n;
+    uint8_t *buf = save(w, &n);
+    CHECK(buf && originai_v20_load(buf, n, &split) == 0);
+    free(buf);
+    CHECK(originai_v20_advance(w, 0, UINT32_MAX, &p) == 0 && !p.core.pending_days);
+    do {
+        CHECK(originai_v20_advance(split, 0, 7, &p) == 0);
+    } while (p.core.pending_days);
+    uint8_t hash[64], other[64];
+    CHECK(originai_v20_hash(w, hash) == 0 && originai_v20_hash(split, other) == 0);
+    CHECK(!memcmp(hash, other, 64));
+    CHECK(!memcmp(hash, "b9580313a837677a96501cb15f3339f31725378fe38209f0e140f662ef8d0e95", 64));
+    CHECK(originai_v20_waste_exposure(w, site, &exposure) == 0);
+    CHECK(exposure.enabled && exposure.exposed_days && exposure.damage[0] && exposure.damage[1]);
+    CHECK(originai_v20_goods(w, site, &stock) == 0);
+    CHECK(stock.amounts[ORIGINAI_V20_ORGANIC_WASTE] == exposure.onsite);
+    CHECK(originai_v20_ecology(w, 0, 0, &ecology) == 0 && ecology.vegetation < 1000);
+    CHECK(originai_v20_close(w) == 0 && originai_v20_close(split) == 0);
+    REPORT("WASTE_OK abi=%s hash=%.*s days=%u vegetation=%u stock=%u\n",
+           TEST_ABI, 64, (const char*)hash, exposure.exposed_days, ecology.vegetation, exposure.onsite);
+    return 0;
+}
 int originai_v20_probe(void){
+    CHECK(waste_probe() == 0);
     CHECK(originai_v20_version()==20);
     const uint8_t name[]="Farm";
     for(uint64_t seed=1;seed<=200;seed++){

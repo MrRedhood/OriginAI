@@ -490,6 +490,19 @@ impl WorldV3 {
         w.enable_v6()?;
         Ok(w)
     }
+    // Reserving material for a job leaves it physically onsite until completion.
+    // The local job index holds at most LOCAL_JOB_LIMIT entries.
+    pub fn onsite_organic_waste(&self, id: u64) -> u32 {
+        let Some(e) = &self.economy_v6 else { return 0 };
+        let k = GoodV6::OrganicWaste.index();
+        e.stock(id)[k]
+            + e.local
+                .get(&id)
+                .into_iter()
+                .flatten()
+                .map(|job| e.jobs[job].goods[k])
+                .sum::<u32>()
+    }
     pub fn goods_stock_v6(&self, settlement: u64) -> Option<Goods> {
         let s = self.economy_v6.as_ref()?;
         self.settlements.get(&settlement)?;
@@ -1633,6 +1646,13 @@ mod tests {
         );
         assert!(w.settlement(c).unwrap().stock(Resource::Food) > 0);
         assert!(w.valid());
+        let mut forged = w.clone();
+        // A corrupt counter must be rejected even with a recomputed state hash.
+        forged.economy_v6.as_mut().unwrap().failed_crops = u64::MAX;
+        assert!(matches!(
+            WorldV3::from_json(&forged.to_json().unwrap()),
+            Err(V3Error::BadSave)
+        ));
         let mut forged = w.clone();
         forged.economy_v6.as_mut().unwrap().cultivated_food += 1;
         assert!(WorldV3::from_json(&forged.to_json().unwrap()).is_err());
@@ -3009,6 +3029,42 @@ mod tests {
             }
         }
         panic!("no actual paired repeated-harvest fertility difference");
+    }
+    #[test]
+    fn waste_pressure_counts_reservations_until_real_processing() {
+        let (mut w, _, site, _, _, _) = repeated_soil_fixture_v20();
+        w.set_soil_care_v20(false).unwrap();
+        w.set_waste_pressure(true).unwrap();
+        let actor = actor_at(&w, site);
+        let initial = w.onsite_organic_waste(site);
+        assert!(initial >= 2);
+        let job = w
+            .offer_processing_v6(actor, site, RecipeV6::Compost, 100)
+            .unwrap();
+        assert_eq!(
+            w.goods_stock_v6(site).unwrap()[GoodV6::OrganicWaste.index()],
+            initial - 2
+        );
+        assert_eq!(w.onsite_organic_waste(site), initial);
+        w.cancel_processing_v6(actor, job).unwrap();
+        assert_eq!(w.onsite_organic_waste(site), initial);
+        let before = w.processing_totals_v6().unwrap();
+        soil_job_v20(&mut w, site, RecipeV6::Compost).unwrap();
+        let after = w.processing_totals_v6().unwrap();
+        let k = GoodV6::OrganicWaste.index();
+        assert_eq!(after.3[k] - before.3[k], 2);
+        assert_eq!(
+            u64::from(w.onsite_organic_waste(site)),
+            u64::from(initial - 2) + (after.2[k] - before.2[k])
+        );
+        let actor = actor_at(&w, site);
+        let n = w.onsite_organic_waste(site);
+        if n > 0 {
+            w.withdraw_good_v6(actor, site, GoodV6::OrganicWaste, 1)
+                .unwrap();
+            assert_eq!(w.onsite_organic_waste(site), n - 1);
+        }
+        assert!(w.valid());
     }
     #[test]
     fn soil_v20_real_repeated_harvest_depletes_and_changes_actual_yield() {
