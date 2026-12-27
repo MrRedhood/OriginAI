@@ -5,6 +5,21 @@ use super::settlements::MAX_SETTLEMENTS;
 use super::*;
 const VACANT_DAYS: u32 = 30;
 const CHOICE_PERIOD: u32 = 7;
+const FOUNDING_STOCK: u32 = 4;
+
+fn days_to_review(actor: u64, day: u32) -> u32 {
+    let period = u64::from(CHOICE_PERIOD);
+    let phase = (actor % period + u64::from(day) % period) % period;
+    // Today's review runs before gathering. A missed review costs a full cycle.
+    CHOICE_PERIOD - phase as u32
+}
+
+fn reserve_target(actor: u64, day: u32) -> u32 {
+    // One unit is eaten or drunk after gathering, including on this day.
+    // Keep a short buffer for the second gather even when review is imminent.
+    FOUNDING_STOCK + days_to_review(actor, day).max(3)
+}
+
 const MIN_SPACING: i32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SettlementLifecycleV11 {
@@ -316,7 +331,8 @@ impl WorldV3 {
         {
             return 1;
         }
-        7u32.saturating_sub(a.inventory(r))
+        reserve_target(actor, day)
+            .saturating_sub(a.inventory(r))
             .min(self.inventory_space_v6(actor))
             .max(1)
     }
@@ -329,7 +345,7 @@ impl WorldV3 {
             .settlement_autonomy_v11
             .as_ref()
             .is_some_and(|b| b.enabled)
-            || !(u64::from(day) + actor).is_multiple_of(u64::from(CHOICE_PERIOD))
+            || days_to_review(actor, day) != CHOICE_PERIOD
             || self.memberships.contains_key(&actor)
             || self.migrating_v4(actor)
             || self.expedition_active_v8(actor)
@@ -393,8 +409,8 @@ impl WorldV3 {
             || a.fatigue > 60
             || a.hunger > 0
             || a.thirst > 0
-            || a.inventory(Resource::Food) < 4
-            || a.inventory(Resource::Water) < 4
+            || a.inventory(Resource::Food) < FOUNDING_STOCK
+            || a.inventory(Resource::Water) < FOUNDING_STOCK
         {
             return;
         }
@@ -689,6 +705,23 @@ mod provisioning {
         w.set_settlement_autonomy_v11(false).unwrap();
         assert!(!w.camp_reserves());
         assert_eq!(old, w.hash().unwrap());
+    }
+
+    #[test]
+    fn provisioning_covers_the_next_review_for_every_phase() {
+        for actor in [1, 6, 7, 12345, u64::MAX] {
+            for day in 1..=CHOICE_PERIOD {
+                let days = days_to_review(actor, day);
+                assert!((1..=CHOICE_PERIOD).contains(&days));
+                let review = u128::from(actor) + u128::from(day + days);
+                assert!(review.is_multiple_of(u128::from(CHOICE_PERIOD)));
+                let target = reserve_target(actor, day);
+                assert!(target - days >= FOUNDING_STOCK);
+                assert!(target <= FOUNDING_STOCK + CHOICE_PERIOD);
+            }
+        }
+        assert_eq!(days_to_review(6, 1), 7);
+        assert_eq!(days_to_review(6, 7), 1);
     }
 
     #[test]
