@@ -5,6 +5,7 @@ mod aggregation_v4;
 mod cognition_v4;
 mod family_v5;
 mod genetics_v5;
+pub mod population;
 pub use family_v5::CommitmentChoice;
 pub use genetics_v5::HumanGenomeV5;
 mod cargo_v10;
