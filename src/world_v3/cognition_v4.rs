@@ -595,12 +595,18 @@ impl WorldV3 {
                 } else {
                     Resource::Water
                 };
+                // A failed local draw reveals depletion only in the actor's own chunk.
+                let depleted = self.camp_reserves()
+                    && missing == Some(r)
+                    && self
+                        .chunks
+                        .get(&pos.chunk().key())
+                        .is_some_and(|c| c.available[r.index()] == 0);
                 let target = old
-                    .filter(|p| {
-                        p.goal == goal && p.target == before.destination && p.target.is_some()
-                    })
+                    .filter(|p| p.goal == goal && p.target == before.destination)
                     .and_then(|p| p.target)
-                    .or_else(|| self.resource_destination_v4(actor, pos, r));
+                    .filter(|t| !depleted || t.chunk() != pos.chunk())
+                    .or_else(|| self.resource_destination_v4(actor, pos, r, depleted));
                 plan.target = target;
                 success = target.is_some_and(|t| self.install_v4_route(actor, t));
                 failure = !success;
@@ -767,7 +773,13 @@ impl WorldV3 {
             }
         }
     }
-    fn resource_destination_v4(&self, actor: u64, pos: Position, r: Resource) -> Option<Position> {
+    fn resource_destination_v4(
+        &self,
+        actor: u64,
+        pos: Position,
+        r: Resource,
+        depleted: bool,
+    ) -> Option<Position> {
         let e = &self.entities[&actor];
         e.mind
             .knowledge()
@@ -775,6 +787,7 @@ impl WorldV3 {
             .filter(|f| {
                 f.kind == FactKind::Resource(r)
                     && f.position != pos
+                    && (!depleted || f.position.chunk() != pos.chunk())
                     && pos.distance(f.position) <= ROUTE_LIMIT as u32
             })
             .min_by_key(|f| (pos.distance(f.position), u8::MAX - f.confidence, f.position))
@@ -945,6 +958,20 @@ impl WorldV3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn depleted_chunk_skips_local_memories_without_erasing_them() {
+        let mut w = WorldV3::canonical_v20(1);
+        let pos = Position { x: -2, y: 0 };
+        let near = Position { x: -1, y: 0 };
+        let far = Position { x: 0, y: 0 };
+        let r = Resource::Water;
+        let mind = &mut w.entities.get_mut(&1).unwrap().mind;
+        mind.observe_harvest(1, near, r, 1);
+        mind.observe_harvest(1, far, r, 2);
+        assert_eq!(w.resource_destination_v4(1, pos, r, true), Some(far));
+        assert_eq!(w.resource_destination_v4(1, pos, r, false), Some(near));
+    }
+
     #[test]
     fn old_snapshot_stays_exact_and_explicit_upgrade_preserves_state() {
         let mut old = WorldV3::canonical(7);
