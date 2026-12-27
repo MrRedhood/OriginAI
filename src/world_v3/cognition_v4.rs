@@ -595,9 +595,11 @@ impl WorldV3 {
                 } else {
                     Resource::Water
                 };
-                // A failed local draw reveals depletion only in the actor's own chunk.
+                // The daily loop records only the first missing resource (food first).
+                // Water can also be empty when the planner chooses it over food.
                 let depleted = self.camp_reserves()
-                    && missing == Some(r)
+                    && (missing == Some(r)
+                        || (missing == Some(Resource::Food) && r == Resource::Water))
                     && self
                         .chunks
                         .get(&pos.chunk().key())
@@ -792,7 +794,38 @@ impl WorldV3 {
             })
             .min_by_key(|f| (pos.distance(f.position), u8::MAX - f.confidence, f.position))
             .map(|f| f.position)
-            .or_else(|| self.explore_target_v4(actor, e.last_update + 1))
+            .or_else(|| {
+                if depleted {
+                    self.search_beyond_chunk(actor, pos)
+                } else {
+                    self.explore_target_v4(actor, e.last_update + 1)
+                }
+            })
+    }
+
+    // Probe only the four cardinal exits. Rank by distance, breaking ties
+    // per actor to avoid directing an entire group to the same border.
+    // No stock or other actors' knowledge is consulted beyond the boundary.
+    fn search_beyond_chunk(&self, actor: u64, pos: Position) -> Option<Position> {
+        let x = pos.x.div_euclid(CHUNK_SIDE) * CHUNK_SIDE;
+        let y = pos.y.div_euclid(CHUNK_SIDE) * CHUNK_SIDE;
+        let exits = [
+            Position { x: x - 1, ..pos },
+            Position {
+                x: x + CHUNK_SIDE,
+                ..pos
+            },
+            Position { y: y - 1, ..pos },
+            Position {
+                y: y + CHUNK_SIDE,
+                ..pos
+            },
+        ];
+        let start = (mix(self.seed ^ actor ^ pos.chunk().key()) % 4) as usize;
+        (0..4)
+            .map(|i| exits[(start + i) % 4])
+            .filter(|t| t.valid() && terrain_for(self.seed, t.chunk()).travel_cost().is_some())
+            .min_by_key(|t| pos.distance(*t))
     }
     fn explore_target_v4(&self, actor: u64, day: u32) -> Option<Position> {
         let e = &self.entities[&actor];
@@ -958,6 +991,50 @@ impl WorldV3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Run with cargo test --release --lib camp_search_year -- --ignored --nocapture
+    // Compare matched seeds across commits. Births count toward the living population.
+    #[test]
+    #[ignore = "paired annual survival and checkpoint study"]
+    fn camp_search_year() {
+        for size in [100, 1000] {
+            for seed in [12345, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] {
+                let mut world = WorldV3::synthetic_region_v20(seed, size).unwrap();
+                world.set_settlement_autonomy_v11(true).unwrap();
+                world.set_camp_reserves(true).unwrap();
+                let mut split = world.clone();
+                world.advance(365, u32::MAX).unwrap();
+                assert_eq!(world.completed_day(), 365);
+                split.advance(365, 1234).unwrap();
+                let bytes = split.to_compact_v20().unwrap();
+                let mut replay = WorldV3::from_compact_v20(&bytes).unwrap();
+                while replay.pending_days() > 0 {
+                    replay.advance(0, 4096).unwrap();
+                }
+                assert_eq!(world.hash().unwrap(), replay.hash().unwrap());
+                let alive = world.get_living_humans();
+                let sites = world.settlements().count();
+                println!("camp-search {size} {seed} {alive} {sites}");
+            }
+        }
+    }
+
+    #[test]
+    fn shortage_search_plans_a_boundary_crossing_without_free_resources() {
+        let mut w = WorldV3::canonical_v20(1);
+        w.set_settlement_autonomy_v11(true).unwrap();
+        w.set_camp_reserves(true).unwrap();
+        let pos = Position::ORIGIN;
+        let r = Resource::Water;
+        let target = w.resource_destination_v4(1, pos, r, true).unwrap();
+        assert_ne!(target.chunk(), pos.chunk());
+        assert_eq!(target, w.search_beyond_chunk(1, pos).unwrap());
+        assert!(w.install_v4_route(1, target));
+        assert_eq!(w.entity(1).unwrap().position(), pos);
+        assert_eq!(w.entity(1).unwrap().inventory(r), 0);
+        assert_eq!(w.modified_chunks(), 0);
+        assert_eq!(w.entity(1).unwrap().destination(), Some(target));
+    }
+
     #[test]
     fn depleted_chunk_skips_local_memories_without_erasing_them() {
         let mut w = WorldV3::canonical_v20(1);
