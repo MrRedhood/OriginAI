@@ -222,3 +222,9 @@ Local Linux x86-64 shared-world regression measurements used Rust 1.101.0 releas
 | 100 | 2.10 | 4,276 | 34,149 | 4.44 | 8.07 |
 | 1,000 | 30.07 | 7,580 | 331,397 | 52.61 | 120.67 |
 | 10,000 | 1,485.68 | 44,292 | 3,111,752 | 486.11 | 1,113.85 |
+
+### ABI20 scale and survival audit
+
+[Host measurements](benchmarks/v0240-host.json) use the actual ABI20 consumer on commit ce05a81, with settlement autonomy enabled and empty initial inventories. All five 30-day shared worlds matched across 1,024 and 4,096 work units per call. Annual results use 4,096 units. Every save reloaded with the same state hash. The 100,000-person case reserves space for up to 110,000 lifetime records without raising the live limit. The larger scenarios are synthetic.
+
+The annual 100,000-person case finished with 2,253 survivors and no settlements. It performed 9,723,568 actor steps, far fewer than a population of 100,000 sustained for a year. Simulation took 84.89 s and peak process memory reached 398,968 KiB. Saving took 36.21 s and loading took 20.00 s. These offline operations must stay off a game UI thread. This high attrition and the long save/load times are open issues. The annual runs preceded the optional camp reserves change. They do not establish whether it improves long-term survival.

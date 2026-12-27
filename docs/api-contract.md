@@ -149,3 +149,9 @@ The existing opaque handle and copy-out ownership rules apply. No struct layout 
 - `originai_v20_waste_exposure(world, settlement, out)` reports enabled state, current onsite organic units including reservations, exposure days, last exposure day, capped load summed across days and cumulative damage in vegetation then wildlife order. Unknown sites and null output return 1. A valid unexposed site has zero history. Use the ecology query for current support after recovery.
 
 The CLI flag `--waste-pressure 0|1` applies at spatial20 creation. JSON and OAI21D retain the optional `waste_v1` record once enabled. Never-enabled worlds omit it and preserve historical hashes. Readers predating v0.24 reject the extra field. Keep an earlier save for downgrade. No migration fabricates exposure before opt-in.
+
+### ABI20 camp provisioning
+
+`originai_v20_set_camp_reserves(world, enabled)` accepts 0 or 1 with no pending days. Enabling requires settlement autonomy. `originai_v20_camp_reserves(world, out)` copies the setting. Disabling settlement autonomy also clears provisioning. Older saves default to off. The optional serialized field is omitted when off. Builds predating the extension cannot read enabled saves.
+
+Use `--settlement-autonomy 1 --camp-reserves 1` on spatial20 creation. The command permits larger voluntary Supplies batches. It never instructs a specific person to found a settlement.

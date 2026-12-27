@@ -2033,3 +2033,10 @@ op!(originai_v20_waste_exposure(settlement:u64,out:*mut WasteC20)|w|{
         last_day:r.last_day,exposed_days:r.exposed_days,onsite:w.onsite_organic_waste(settlement),
     })}
 });
+
+op!(originai_v20_set_camp_reserves(enabled:u32)|w|{
+    match enabled{0=>w.set_camp_reserves(false),1=>w.set_camp_reserves(true),_=>Err(V3Error::Invalid)}
+});
+op!(originai_v20_camp_reserves(out:*mut u32)|w|{
+    unsafe{put(out,u32::from(w.camp_reserves()))}
+});

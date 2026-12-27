@@ -1416,6 +1416,7 @@ originai_v20_barter
 originai_v20_barter_count
 originai_v20_bottleneck_unresolved
 originai_v20_build
+originai_v20_camp_reserves
 originai_v20_cancel_barter
 originai_v20_cancel_build
 originai_v20_cancel_cargo
@@ -1533,6 +1534,7 @@ originai_v20_sanitation_service
 originai_v20_save
 originai_v20_science_agenda
 originai_v20_set_auto_barter
+originai_v20_set_camp_reserves
 originai_v20_set_cargo_autonomy
 originai_v20_set_demand_cargo
 originai_v20_set_finite_shelter

@@ -48,3 +48,5 @@ v0.23 optional soil care tracks actual harvest depletion, bounded fallow recover
 ## v0.24 scope
 
 Local communal waste pressure now affects monitored habitat. Next, reconcile mobile waste and offsite transfers with physical location and inventory ownership. Retain disabled-mode replay and bound work per actor. Broader pollution, sanitation networks, multispecies requirements and cohort-only demographic updates remain open.
+
+The camp reserves follow-up addresses the missing path from an empty inventory to an independent founding attempt. Compare first-year outcomes across seeds and attribute deaths to actual recorded causes before changing balance. Keep the original benchmark settings as a control. Priorities also include bounded work for checkpoint generation and exact offscreen reconciliation.

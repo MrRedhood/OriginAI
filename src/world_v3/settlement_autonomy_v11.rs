@@ -30,6 +30,8 @@ pub struct SettlementLifecycleRecordV11 {
 #[serde(deny_unknown_fields)]
 pub struct SettlementAutonomyV11 {
     enabled: bool,
+    #[serde(default, skip_serializing_if = "cognition_v4::is_false")]
+    camp_reserves: bool,
     sites: BTreeMap<u64, SettlementLifecycleRecordV11>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +43,9 @@ pub struct SettlementLifecycleInfoV11 {
 }
 impl SettlementAutonomyV11 {
     fn valid(&self, w: &WorldV3, latest: u32) -> bool {
-        if self.sites.len() > w.settlements.len() {
+        if self.sites.len() > w.settlements.len()
+            || (self.camp_reserves && (!self.enabled || w.spatial_version() != 20))
+        {
             return false;
         }
         for (&id, r) in &self.sites {
@@ -141,12 +145,40 @@ impl WorldV3 {
     }
     pub fn set_settlement_autonomy_v11(&mut self, enabled: bool) -> Result<(), V3Error> {
         self.ensure_boundary()?;
+        let b = self
+            .settlement_autonomy_v11
+            .as_mut()
+            .ok_or(V3Error::Invalid)?;
+        b.enabled = enabled;
+        if !enabled {
+            b.camp_reserves = false;
+        }
+        Ok(())
+    }
+    /// Permit a larger harvest only when the planner independently selects
+    /// Supplies. No site, membership, resource, or NPC intent is assigned.
+    pub fn set_camp_reserves(&mut self, enabled: bool) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        if self.pending_days != 0 {
+            return Err(V3Error::Busy);
+        }
+        if self.spatial_version() != 20 || (enabled && self.settlement_autonomy_v11() != Some(true))
+        {
+            return Err(V3Error::Invalid);
+        }
         self.settlement_autonomy_v11
             .as_mut()
             .ok_or(V3Error::Invalid)?
-            .enabled = enabled;
+            .camp_reserves = enabled;
         Ok(())
     }
+
+    pub fn camp_reserves(&self) -> bool {
+        self.settlement_autonomy_v11
+            .as_ref()
+            .is_some_and(|b| b.camp_reserves)
+    }
+
     pub fn settlement_autonomy_v11(&self) -> Option<bool> {
         Some(self.settlement_autonomy_v11.as_ref()?.enabled)
     }
@@ -241,6 +273,54 @@ impl WorldV3 {
                 .expect("bounded simulation days");
         }
     }
+    fn camp_conditions(&self, a: &Entity, day: u32) -> bool {
+        let pos = a.position;
+        let known = [Resource::Food, Resource::Water].into_iter().all(|r| {
+            a.mind.knowledge().iter().any(|f| {
+                f.kind == FactKind::Resource(r)
+                    && f.position.chunk() == pos.chunk()
+                    && f.confidence >= 55
+                    && day.saturating_sub(f.last_day) <= 30
+            })
+        });
+        if !known {
+            return false;
+        }
+        let terrain = terrain_for(self.seed, pos.chunk());
+        let weather = weather_for(self.seed, pos.chunk(), day);
+        matches!(
+            terrain,
+            Terrain::Plains | Terrain::Forest | Terrain::Hills | Terrain::Coast
+        ) && !weather.drought
+            && !weather.storm
+            && weather.exposure_damage(false) < 4
+    }
+
+    // Two alternating gathering days and a later site decision must be
+    // possible after subsistence. Keep the current-cell reserve bounded.
+    pub(super) fn supplies_batch(&self, actor: u64, r: Resource, day: u32) -> u32 {
+        let a = &self.entities[&actor];
+        if !self.camp_reserves()
+            || a.species != SpeciesId::Human
+            || self.minor_v5(actor)
+            || self.memberships.contains_key(&actor)
+            || a.destination.is_some()
+            || self.migrating_v4(actor)
+            || self.barter_engaged_v10(actor)
+            || a.health < 65
+            || a.fatigue > 60
+            || a.hunger > 0
+            || a.thirst > 0
+            || a.medical.needs_treatment()
+            || !self.camp_conditions(a, day)
+        {
+            return 1;
+        }
+        7u32.saturating_sub(a.inventory(r))
+            .min(self.inventory_space_v6(actor))
+            .max(1)
+    }
+
     /// Actual optional autonomous actor decision. Existing migration and
     /// diplomacy continue independently; no automatically assigned membership.
     /// Position and individual resource/knowledge are actual authoritative data.
@@ -318,26 +398,7 @@ impl WorldV3 {
         {
             return;
         }
-        let known = [Resource::Food, Resource::Water].into_iter().all(|r| {
-            a.mind.knowledge().iter().any(|f| {
-                f.kind == FactKind::Resource(r)
-                    && f.position.chunk() == pos.chunk()
-                    && f.confidence >= 55
-                    && day.saturating_sub(f.last_day) <= 30
-            })
-        });
-        if !known {
-            return;
-        }
-        let terrain = terrain_for(self.seed, pos.chunk());
-        let weather = weather_for(self.seed, pos.chunk(), day);
-        if !matches!(
-            terrain,
-            Terrain::Plains | Terrain::Forest | Terrain::Hills | Terrain::Coast
-        ) || weather.drought
-            || weather.storm
-            || weather.exposure_damage(false) >= 4
-        {
+        if !self.camp_conditions(a, day) {
             return;
         }
         for dx in -MIN_SPACING..=MIN_SPACING {
@@ -599,5 +660,61 @@ mod tests {
         bad.abandonments = u32::MAX;
         assert!(!old.valid());
         assert!(WorldV3::from_json(&old.to_json().unwrap()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod provisioning {
+    use super::*;
+
+    #[test]
+    fn camp_preparation_is_opt_in_local_and_versioned() {
+        let mut legacy = WorldV3::canonical_v19(1);
+        legacy.set_settlement_autonomy_v11(true).unwrap();
+        assert_eq!(legacy.set_camp_reserves(true), Err(V3Error::Invalid));
+        legacy
+            .settlement_autonomy_v11
+            .as_mut()
+            .unwrap()
+            .camp_reserves = true;
+        assert!(WorldV3::from_json(&legacy.to_json().unwrap()).is_err());
+
+        let mut w = WorldV3::canonical_v20(1);
+        let old = w.hash().unwrap();
+        assert_eq!(w.set_camp_reserves(true), Err(V3Error::Invalid));
+        w.set_settlement_autonomy_v11(true).unwrap();
+        w.set_camp_reserves(true).unwrap();
+        assert_eq!(w.supplies_batch(1, Resource::Food, 1), 1);
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Food), 0);
+        w.set_settlement_autonomy_v11(false).unwrap();
+        assert!(!w.camp_reserves());
+        assert_eq!(old, w.hash().unwrap());
+    }
+
+    #[test]
+    fn camp_reserves_require_actual_unassisted_founding() {
+        let mut w = WorldV3::synthetic_region_v20(12345, 1000).unwrap();
+        w.set_settlement_autonomy_v11(true).unwrap();
+        let mut control = w.clone();
+        w.set_camp_reserves(true).unwrap();
+        let mut split = w.clone();
+        w.advance(30, u32::MAX).unwrap();
+        control.advance(30, u32::MAX).unwrap();
+        let sites = w.settlements().count();
+        assert!(sites > control.settlements().count());
+        assert!(w.settlements().all(|s| w
+            .settlement_lifecycle_v11(s.id())
+            .unwrap()
+            .record
+            .autonomous_founder));
+        assert!(w.valid());
+        split.advance(30, 1234).unwrap();
+        assert_eq!(split.set_camp_reserves(false), Err(V3Error::Busy));
+        let mut loaded = WorldV3::from_compact_v20(&split.to_compact_v20().unwrap()).unwrap();
+        assert!(loaded.camp_reserves());
+        while loaded.pending_days() > 0 {
+            loaded.advance(0, 843).unwrap();
+        }
+        assert_eq!(w.hash().unwrap(), loaded.hash().unwrap());
     }
 }

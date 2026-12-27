@@ -62,6 +62,7 @@ for abi in x86_64 arm64-v8a armeabi-v7a; do
         grep -q 'FAIL' "reports/$abi.txt" ||
         [[ $(grep -cF "V8_AGENDA_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "V8_TRAIL_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
+        [[ $(grep -cF "CAMP_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "WASTE_OK abi=$abi " "reports/$abi.txt") != 1 ]] ||
         [[ $(grep -cF "SOIL_V20_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \
         [[ $(grep -cF "PROFICIENCY_V19_OK abi=$abi " "reports/$abi.txt") != 1 ]] || \

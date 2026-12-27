@@ -638,7 +638,14 @@ impl WorldV3 {
                 if self.has_supply_v4(actor) {
                     success = true;
                 } else {
-                    success = self.gather_at_day(actor, r, 1, day).is_ok();
+                    let units = self.supplies_batch(actor, r, day);
+                    success = match self.gather_at_day(actor, r, units, day) {
+                        Ok(()) => true,
+                        Err(V3Error::Insufficient) if units > 1 => {
+                            self.gather_at_day(actor, r, 1, day).is_ok()
+                        }
+                        Err(_) => false,
+                    };
                     complete = success;
                     failure = !success;
                 }

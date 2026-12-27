@@ -365,6 +365,10 @@ typedef struct{
       abandoned_present,abandoned_since,last_abandoned_present,last_abandoned_day,last_reoccupied_present,last_reoccupied_day,abandonments,reoccupations;
 } OriginAISettlementLifecycleV20;
 typedef struct{uint32_t occupied,vacant,abandoned;} OriginAISettlementLifecycleCountsV20;
+/* Enabling personal camp provisioning requires settlement autonomy.
+ * No property or action is assigned. Turning off autonomy clears permission. */
+uint32_t originai_v20_set_camp_reserves(OriginAIWorldV20*,uint32_t enabled);
+uint32_t originai_v20_camp_reserves(OriginAIWorldV20*,uint32_t *enabled);
 uint32_t originai_v20_set_settlement_autonomy(OriginAIWorldV20*,uint32_t);
 uint32_t originai_v20_settlement_autonomy(OriginAIWorldV20*,uint32_t*);
 uint32_t originai_v20_settlement_lifecycle(OriginAIWorldV20*,uint64_t,OriginAISettlementLifecycleV20*);

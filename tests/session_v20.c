@@ -98,7 +98,34 @@ static int waste_probe(void) {
            TEST_ABI, 64, (const char*)hash, exposure.exposed_days, ecology.vegetation, exposure.onsite);
     return 0;
 }
+static int camp_probe(void) {
+    OriginAIWorldV20 *w = NULL;
+    uint32_t enabled;
+    OriginAIProgressV20 p;
+    OriginAISettlementLifecycleV20 site;
+    CHECK(originai_v20_create(12345, ORIGINAI_V20_SYNTHETIC_REGION, 1000, &w) == 0);
+    CHECK(originai_v20_set_camp_reserves(w, 1) == ORIGINAI_V20_INVALID);
+    CHECK(originai_v20_set_settlement_autonomy(w, 1) == 0);
+    CHECK(originai_v20_set_camp_reserves(w, 1) == 0);
+    CHECK(originai_v20_camp_reserves(w, &enabled) == 0 && enabled);
+    CHECK(originai_v20_advance(w, 30, 1234, &p) == 0 && p.core.pending_days);
+    CHECK(originai_v20_set_camp_reserves(w, 0) == ORIGINAI_V20_BUSY);
+    while (p.core.pending_days) {
+        CHECK(originai_v20_advance(w, 0, 843, &p) == 0 && p.core.work_used);
+    }
+    CHECK(originai_v20_settlement_lifecycle(w, 1, &site) == 0);
+    CHECK(site.autonomous_founder && site.founded_present && site.founded_day > 0);
+    uint8_t hash[64];
+    CHECK(originai_v20_hash(w, hash) == 0);
+    CHECK(!memcmp(hash, "9e4d5ea0b4aa8f6db3ea091f2674d59b21cd952e45f6d0b8328a44d0bd243d7a", 64));
+    CHECK(originai_v20_set_settlement_autonomy(w, 0) == 0);
+    CHECK(originai_v20_camp_reserves(w, &enabled) == 0 && !enabled);
+    CHECK(originai_v20_close(w) == 0);
+    REPORT("CAMP_OK abi=%s hash=%.*s founded_day=%u\n", TEST_ABI, 64, (const char*)hash, site.founded_day);
+    return 0;
+}
 int originai_v20_probe(void){
+    CHECK(camp_probe() == 0);
     CHECK(waste_probe() == 0);
     CHECK(originai_v20_version()==20);
     const uint8_t name[]="Farm";

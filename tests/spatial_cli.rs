@@ -967,3 +967,31 @@ fn cli_waste_pressure_round_trips_and_rejects_invalid_policy() {
         assert_eq!(original, std::fs::read(&dest).unwrap());
     }
 }
+
+#[test]
+fn camp_reserves_require_explicit_settlement_autonomy() {
+    let dir = Temp::new();
+    let file = dir.path("reserves");
+    let mut args = [
+        "spatial-create",
+        "--seed",
+        "1",
+        "--scenario",
+        "canonical",
+        "--version",
+        "20",
+        "--camp-reserves",
+        "1",
+        "--output",
+        &file,
+        "--settlement-autonomy",
+        "0",
+    ];
+    fail(&args);
+    assert!(!std::path::Path::new(&file).exists());
+    args[12] = "1";
+    data(&args);
+    let w = WorldV3::from_json(&std::fs::read(file).unwrap()).unwrap();
+    assert!(w.camp_reserves());
+    assert_eq!(w.settlements().count(), 0);
+}

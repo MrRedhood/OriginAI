@@ -11,6 +11,12 @@ Current development stays on private main. The historical sections below record 
 - **Blocked or deferred.** No attached physical low-memory Android device. Early founder death at the Ascension, long-term founder diversity and unspecified species parameters need canon. The proposed additional 100 modules lack an approved deduplicated catalog. Legacy progressed worlds keep their own readers where ownership cannot be reconstructed.
 - **Next work.** Extend conservation audits to personally held and transported waste, then address bounded cohort survival and memory ceilings. Keep exact individual identity, daily survival and resource accounting until equivalence is proven. One worker and a 100,000 live limit remain. The current model cannot run a million-person aggregate world.
 
+### Follow-up to ce05a81
+
+- Verified locally on the updated tree with 259 regular Rust tests plus the 100,000-person regression. The new optional camp reserves policy enables independent gathering for a viable camp. The seed 12345 settlement formed on day 29 with no supplied inventory or direct gathering commands. Control had zero. The previous ABI20 release fixture remains default-off.
+- Actual 32-seed ABI stress and malformed compact input checks now run in tools/check.sh. Details in [testing](docs/testing.md). The first push [host verification](https://github.com/MrRedhood/OriginAI/actions/runs/52037084520/job/160896953862) passed. Check the latest commit separately for Android and host evidence.
+- [ABI20 scale audit](docs/benchmarks/v0240-host.json) showed high mortality in crowded synthetic worlds, no spontaneous founding in those control runs and slow persistence at 100,000 records. Check day-by-day causes and reserves-on outcomes before changing survival constants. Outstanding SIM-0129 scope remains partial. No dependency or canon changes.
+
 ### Confirmed starting point
 
 Commit [64d01fd](https://github.com/MrRedhood/OriginAI/commit/64d01fdf1e05319fb9879c0db6d2c3ce2d49402c) was v0.23.0. [CI](https://github.com/MrRedhood/OriginAI/actions/runs/52013640168), [nightly](https://github.com/MrRedhood/OriginAI/actions/runs/52013640066) and [private candidate](https://github.com/MrRedhood/OriginAI/actions/runs/52013640110) passed all four jobs each. Baseline CI recorded 252 Rust tests plus API 24 x86-64 and API 30 x86-64 with translated ARM64 and ARMv7. These are emulator results.

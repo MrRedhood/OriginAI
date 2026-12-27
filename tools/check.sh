@@ -56,6 +56,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v19.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v19
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v20.c -Ltarget/release -loriginai -o build/session_v20
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v20
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/transactions_v20.c -Ltarget/release -loriginai -o build/transactions_v20
+LD_LIBRARY_PATH="$PWD/target/release" build/transactions_v20 | tee reports/transactions_v20.json
 python3 tools/test-benchmark-app-parser.py
 python3 tools/test-native-probe-log.py
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/benchmark_v4.c -Ltarget/release -loriginai -o build/benchmark_v4
