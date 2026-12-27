@@ -114,10 +114,10 @@ static int camp_probe(void) {
         CHECK(originai_v20_advance(w, 0, 843, &p) == 0 && p.core.work_used);
     }
     CHECK(originai_v20_settlement_lifecycle(w, 1, &site) == 0);
-    CHECK(site.autonomous_founder && site.founded_present && site.founded_day > 0);
+    CHECK(site.autonomous_founder && site.founded_present && site.founded_day == 6);
     uint8_t hash[64];
     CHECK(originai_v20_hash(w, hash) == 0);
-    CHECK(!memcmp(hash, "9e4d5ea0b4aa8f6db3ea091f2674d59b21cd952e45f6d0b8328a44d0bd243d7a", 64));
+    CHECK(!memcmp(hash, "8b823ef4de8236033208b7c6c37f1796a3d96bedf27898ba50b95ab6acee8595", 64));
     CHECK(originai_v20_set_settlement_autonomy(w, 0) == 0);
     CHECK(originai_v20_camp_reserves(w, &enabled) == 0 && !enabled);
     CHECK(originai_v20_close(w) == 0);
@@ -180,4 +180,3 @@ int originai_v20_probe(void){
 #ifndef __ANDROID__
 int main(void){return originai_v20_probe();}
 #endif
-
