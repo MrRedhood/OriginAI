@@ -199,6 +199,22 @@ pub enum Stimulus {
     Quiet,
     Care,
     Threat,
+    CareBy(std::num::NonZeroU64),
+    ThreatBy(std::num::NonZeroU64),
+}
+impl Stimulus {
+    fn threat(self) -> bool {
+        matches!(self, Self::Threat | Self::ThreatBy(_))
+    }
+    fn care(self) -> bool {
+        matches!(self, Self::Care | Self::CareBy(_))
+    }
+    fn citizen(self) -> Option<u64> {
+        match self {
+            Self::CareBy(id) | Self::ThreatBy(id) => Some(id.get()),
+            _ => None,
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlantResponse {
@@ -311,13 +327,18 @@ pub struct Animal {
     fatigue: u8,
     fear: u8,
     trust: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    handlers: Option<Box<[(u64, u8); 4]>>,
     action: Action,
     focus: u8,
     turn: u64,
-    pollen: Option<(u16, u64, u64)>,
+    pollen: Option<Box<(u16, u64, u64)>>,
     // Stable place ID and personal observation turn, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dangers: Vec<(u64, u64)>,
+    // Peer, familiarity, last observation. Old saves start without acquaintances.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bonds: Vec<(u64, u8, u64)>,
 }
 /// The caller selects nearby, diet-compatible objects. Never search the world
 /// for prey or mutate stock on a different tile. Feed must come from the host.
@@ -348,11 +369,13 @@ impl Animal {
             fatigue: 0,
             fear: 0,
             trust: 0,
+            handlers: None,
             action: Action::Watch,
             focus: 0,
             turn: 0,
             pollen: None,
             dangers: Vec::new(),
+            bonds: Vec::new(),
         })
     }
     /// A personal, decaying travel cost. No global knowledge or permanent ban.
@@ -373,8 +396,46 @@ impl Animal {
         }
         self.dangers.push((place, self.turn));
     }
+    /// Familiarity is individual, including while separated. Absence costs one
+    /// point per four personal turns, and no unseen peer location is retained.
+    pub fn familiarity(&self, peer: u64) -> u8 {
+        self.bonds.iter().find(|b| b.0 == peer).map_or(0, |b| {
+            b.1.saturating_sub((self.turn.saturating_sub(b.2) / 4).min(100) as u8)
+        })
+    }
+
+    fn observe_companion(&mut self, id: u64) {
+        let strength = (self.familiarity(id) + 5).min(100);
+        if let Some(b) = self.bonds.iter_mut().find(|b| b.0 == id) {
+            *b = (id, strength, self.turn);
+            return;
+        }
+        if self.bonds.len() == 6 {
+            let (i, weakest) = self
+                .bonds
+                .iter()
+                .enumerate()
+                .map(|(i, b)| (i, self.familiarity(b.0)))
+                .min_by_key(|p| p.1)
+                .unwrap();
+            if weakest >= strength {
+                return;
+            }
+            self.bonds.swap_remove(i);
+        }
+        self.bonds.push((id, strength, self.turn));
+    }
+
     fn memory_valid(&self) -> bool {
-        self.dangers.len() <= 4
+        self.bonds.len() <= 6
+            && self.bonds.iter().enumerate().all(|(i, b)| {
+                b.0 != 0
+                    && b.0 != self.id
+                    && (1..=100).contains(&b.1)
+                    && b.2 <= self.turn
+                    && !self.bonds[..i].iter().any(|p| p.0 == b.0)
+            })
+            && self.dangers.len() <= 4
             && self.dangers.iter().enumerate().all(|(i, (id, seen))| {
                 *seen <= self.turn
                     && !self.dangers[..i]
@@ -387,6 +448,42 @@ impl Animal {
     }
     pub fn health(&self) -> u8 {
         self.health
+    }
+    /// Named caregivers do not inherit trust earned by another person.
+    pub fn trust_in(&self, citizen: u64) -> u8 {
+        self.handlers
+            .as_ref()
+            .and_then(|h| h.iter().find(|r| r.0 == citizen))
+            .map_or(0, |r| r.1)
+    }
+    fn respond_to_human(&mut self, stimulus: Stimulus) {
+        let update = |n: u8| {
+            if stimulus.threat() {
+                n.saturating_sub(35)
+            } else {
+                n.saturating_add(6).min(100)
+            }
+        };
+        let Some(id) = stimulus.citizen() else {
+            self.trust = update(self.trust);
+            return;
+        };
+        let score = update(self.trust_in(id));
+        if score == 0 && self.trust_in(id) == 0 {
+            return;
+        }
+        let handlers = self.handlers.get_or_insert_with(|| Box::new([(0, 0); 4]));
+        let index = handlers.iter().position(|e| e.0 == id).unwrap_or_else(|| {
+            handlers
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, r)| r.1)
+                .unwrap()
+                .0
+        });
+        if handlers[index].0 == id || handlers[index].1 <= score {
+            handlers[index] = if score == 0 { (0, 0) } else { (id, score) };
+        }
     }
     pub fn trust(&self) -> u8 {
         self.trust
@@ -434,15 +531,19 @@ impl Animal {
             }
         }
         self.fear = self.fear.saturating_sub(9);
-        if ctx.stimulus == Stimulus::Threat || ctx.predator_near {
+        if ctx.stimulus.threat() || ctx.predator_near {
             self.fear = 100;
-            if ctx.stimulus == Stimulus::Threat {
-                self.trust = self.trust.saturating_sub(35)
+            if ctx.stimulus.threat() {
+                self.respond_to_human(ctx.stimulus)
             }
         }
         // Familiar care can calm an animal, never override an immediate threat.
-        if ctx.stimulus == Stimulus::Care && !ctx.predator_near {
-            self.fear = self.fear.saturating_sub(self.trust / 5);
+        if ctx.stimulus.care() && !ctx.predator_near {
+            let trust = ctx
+                .stimulus
+                .citizen()
+                .map_or(self.trust, |id| self.trust_in(id));
+            self.fear = self.fear.saturating_sub(trust / 5);
         }
         if self.fear > bold + 10 {
             return Some(self.choose(
@@ -462,9 +563,9 @@ impl Animal {
             return Some(self.choose(Action::Drink, 0));
         }
         if self.hunger >= 35 {
-            if ctx.stimulus == Stimulus::Care && ctx.stock.feed > 0 && !fixed {
+            if ctx.stimulus.care() && ctx.stock.feed > 0 && !fixed {
                 ctx.stock.feed -= 1;
-                self.trust = self.trust.saturating_add(6).min(100);
+                self.respond_to_human(ctx.stimulus);
                 return Some(self.eat(Action::Feed));
             }
             if diet == Special && ctx.stock.specialist_food > 0 {
@@ -474,14 +575,19 @@ impl Animal {
             if let Some(p) = ctx.plant.filter(|p| !p.fallen) {
                 if diet == Pollinate && p.nectar > 0 {
                     p.nectar -= 1;
-                    if self.pollen.is_some_and(|(species, source, turn)| {
-                        species == p.species
-                            && source != p.id
-                            && self.turn.saturating_sub(turn) <= 16
-                    }) {
+                    if self
+                        .pollen
+                        .as_deref()
+                        .copied()
+                        .is_some_and(|(species, source, turn)| {
+                            species == p.species
+                                && source != p.id
+                                && self.turn.saturating_sub(turn) <= 16
+                        })
+                    {
                         p.pollinated = true
                     }
-                    self.pollen = Some((p.species, p.id, self.turn));
+                    **self.pollen.get_or_insert_default() = (p.species, p.id, self.turn);
                     return Some(self.eat(Action::VisitFlower));
                 }
                 if matches!(diet, Browse | Mixed) && p.biomass > 0 {
@@ -634,6 +740,28 @@ mod tests {
         assert_eq!(grass.biomass(), 9);
     }
     #[test]
+    fn trust_follows_the_caregiver_across_reload() {
+        let mut a = Animal::new(5, 3, 78).unwrap();
+        let mut stock = LocalStock {
+            feed: 2,
+            ..Default::default()
+        };
+        for id in [1, 2, 3] {
+            a.hunger = 50;
+            let mut scene = quiet(&mut stock);
+            scene.stimulus = Stimulus::CareBy(std::num::NonZeroU64::new(id).unwrap());
+            a.step(scene).unwrap();
+        }
+        let mut b: Animal = serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
+        assert_eq!(b.trust_in(1), 6);
+        assert_eq!(b.trust_in(3), 0);
+        let mut danger = quiet(&mut stock);
+        danger.stimulus = Stimulus::ThreatBy(std::num::NonZeroU64::new(1).unwrap());
+        assert_eq!(b.step(danger), Some(Action::Flee));
+        assert_eq!(b.trust_in(1), 0);
+        assert_eq!(b.trust_in(2), 6);
+    }
+    #[test]
     fn trust_needs_actual_food_and_threat_overrides_it() {
         let mut hen = Animal::new(1, 3, 78).unwrap();
         let mut stock = LocalStock {
@@ -687,12 +815,24 @@ pub struct Habitat {
     tick: u64,
     pub stock: LocalStock,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sociality {
+    Herd,
+    Territorial,
+    Solitary,
+}
+
 #[derive(Default, Debug)]
 pub struct Conditions {
     /// Predator FAU -> edible prey FAU, consumer FAU -> edible or visitable PLT.
     pub prey: std::collections::BTreeSet<(u16, u16)>,
     pub forage: std::collections::BTreeSet<(u16, u16)>,
     pub drinks: std::collections::BTreeSet<u16>,
+    /// Habitat suitability supplied by the seasonal climate layer, clamped to 20.
+    /// An absent entry makes no seasonal contribution.
+    pub seasonal: std::collections::BTreeMap<u16, u8>,
+    /// Explicit species policies. Unlisted species keep legacy group behavior.
+    pub social: std::collections::BTreeMap<u16, Sociality>,
     /// IDs of individual plants in bloom and animals experiencing local events.
     pub blooms: std::collections::BTreeSet<u64>,
     pub events: std::collections::BTreeMap<u64, Stimulus>,
@@ -775,6 +915,7 @@ impl Habitat {
             }
             let species = a.species;
             let stimulus = c.events.get(&a.id).copied().unwrap_or(Stimulus::Quiet);
+            let role = c.social.get(&species);
             let mut nearby_group = false;
             let mut predator_near = false;
             let mut prey = None;
@@ -783,7 +924,8 @@ impl Habitat {
                 if j == i || b.health == 0 {
                     continue;
                 }
-                nearby_group |= b.species == species;
+                nearby_group |= b.species == species
+                    && !matches!(role, Some(Sociality::Solitary | Sociality::Territorial));
                 predator_near |= c.prey.contains(&(b.species, species));
                 if c.prey.contains(&(species, b.species))
                     && prey.is_none_or(|(score, _)| priority(b.id) < score)
@@ -819,7 +961,16 @@ impl Habitat {
                 cornered: false,
                 drinks_fresh_water: c.drinks.contains(&species),
             })?;
-            if predator_near || stimulus == Stimulus::Threat {
+            if role == Some(&Sociality::Herd) && actor.health > 0 && !immobile(species) {
+                for peer in before
+                    .iter()
+                    .chain(after.iter())
+                    .filter(|b| b.health > 0 && b.species == species)
+                {
+                    actor.observe_companion(peer.id);
+                }
+            }
+            if predator_near || stimulus.threat() {
                 if let Some(place) = self.place {
                     actor.remember_threat(place);
                 }
@@ -894,8 +1045,27 @@ pub struct NeighborhoodStep {
 }
 
 impl Habitat {
+    /// A visible healthy herd member earns influence through repeated contact.
+    /// No assigned alpha, global pack lookup or following a dead animal.
+    pub fn herd_leader(&self, species: u16) -> Option<u64> {
+        self.animals
+            .iter()
+            .filter(|a| a.species == species && a.health >= 50 && !immobile(species))
+            .filter_map(|a| {
+                let support: u32 = self
+                    .animals
+                    .iter()
+                    .filter(|b| b.health > 0 && b.species == species)
+                    .map(|b| u32::from(b.familiarity(a.id)))
+                    .sum();
+                (support >= 10).then_some((support, a.health, a.temperament, a.id))
+            })
+            .max()
+            .map(|v| v.3)
+    }
+
     fn dangerous_for(&self, a: &Animal, c: &Conditions) -> bool {
-        c.events.get(&a.id) == Some(&Stimulus::Threat)
+        c.events.get(&a.id).is_some_and(|s| s.threat())
             || self
                 .animals
                 .iter()
@@ -909,6 +1079,20 @@ impl Habitat {
             .filter(|b| b.health > 0 && b.id != a.id && b.species == a.species)
             .count()
             .min(6) as u32;
+        let herd = match c.social.get(&a.species) {
+            Some(Sociality::Solitary | Sociality::Territorial) => 0,
+            Some(Sociality::Herd) => {
+                let closest = self
+                    .animals
+                    .iter()
+                    .filter(|b| b.health > 0 && b.species == a.species)
+                    .map(|b| a.familiarity(b.id))
+                    .max()
+                    .unwrap_or(0);
+                herd + u32::from(closest) / 2
+            }
+            None => herd,
+        };
         let water = a.thirst >= 45 && c.drinks.contains(&a.species) && self.stock.water > 0;
         let diet = feeding(a.species);
         let plant = || {
@@ -979,7 +1163,7 @@ pub fn step_neighborhood(
         neighbors[e.from].push(e);
     }
     let mut next = cells.to_vec();
-    let local = next
+    let mut local: Vec<Reactions> = next
         .iter_mut()
         .zip(environment)
         .map(|(h, (weather, c))| h.step(*weather, c))
@@ -1007,7 +1191,17 @@ pub fn step_neighborhood(
                 } else {
                     risk
                 };
-                site.attraction(a, c) as i32 - cost as i32
+                let competitors = if here.social.get(&a.species) == Some(&Sociality::Territorial) {
+                    site.animals
+                        .iter()
+                        .filter(|b| b.health > 0 && b.id != a.id && b.species == a.species)
+                        .count()
+                        .min(3) as i32
+                } else {
+                    0
+                };
+                let seasonal = c.seasonal.get(&a.species).copied().unwrap_or(0).min(20);
+                site.attraction(a, c) as i32 + i32::from(seasonal) - cost as i32 - 12 * competitors
             };
             let current = utility(h, here);
             let mut best = None;
@@ -1043,13 +1237,76 @@ pub fn step_neighborhood(
             }
         }
     }
+    // Only a leader's own independently chosen route can recruit followers.
+    // No chained moves, no overriding rest, urgent needs, or personal danger.
+    let mut followers = Vec::new();
+    let mut leaders = std::collections::BTreeMap::new();
+    let independent: std::collections::BTreeSet<_> =
+        proposals.iter().map(|(_, _, m)| m.animal).collect();
+    for (_, _, m) in &proposals {
+        let home = &next[m.from];
+        let leader = home.animal(m.animal)?;
+        let here = &environment[m.from].1;
+        if here.social.get(&leader.species) != Some(&Sociality::Herd)
+            || *leaders
+                .entry((m.from, leader.species))
+                .or_insert_with(|| home.herd_leader(leader.species))
+                != Some(leader.id)
+        {
+            continue;
+        }
+        for b in &home.animals {
+            if b.id == leader.id
+                || b.health == 0
+                || b.species != leader.species
+                || !matches!(b.action, Action::Follow | Action::Watch)
+                || b.familiarity(leader.id) < 10
+                || b.hunger.max(b.thirst) >= 45
+                || b.fatigue >= 80
+                || b.fear > 0
+                || next[m.to].dangerous_for(b, &environment[m.to].1)
+                || next[m.to]
+                    .place
+                    .is_some_and(|place| b.remembered_risk(place) > 0)
+                || independent.contains(&b.id)
+            {
+                continue;
+            }
+            followers.push((
+                Some(leader.id),
+                mix(b.id ^ home.tick),
+                Movement {
+                    from: m.from,
+                    to: m.to,
+                    animal: b.id,
+                    reason: Action::Follow,
+                },
+            ));
+        }
+    }
+    followers.sort_unstable_by_key(|(_, order, m)| (*order, m.animal));
     proposals.sort_unstable_by_key(|(routine, order, m)| (*routine, *order, m.animal));
     let mut movements = Vec::new();
-    for (_, _, m) in proposals {
+    // Reserve room for independent moves first. A blocked leader cannot
+    // recruit anyone into a different habitat.
+    for (leader, _, m) in proposals
+        .into_iter()
+        .map(|(_, order, m)| (None, order, m))
+        .chain(followers)
+    {
+        if leader.is_some_and(|id| next[m.to].animal(id).is_none()) {
+            continue;
+        }
         if next[m.to].animals.len() >= 64 {
             continue;
         }
-        let a = next[m.from].take_animal(m.animal)?;
+        let mut a = next[m.from].take_animal(m.animal)?;
+        if m.reason == Action::Follow {
+            a.choose(Action::Follow, 0);
+        }
+        if let Some(event) = local[m.from].animals.iter_mut().find(|v| v.0 == m.animal) {
+            event.1 = a.action;
+        }
         next[m.to].add_animal(a).ok()?;
         movements.push(m);
     }
@@ -1222,6 +1479,78 @@ mod neighborhood_tests {
         assert_eq!(h[1].stock.water, 1);
     }
 
+    #[test]
+    fn familiar_leader_guides_herd_but_never_overrides_hazard() {
+        let mut h = [Habitat::at(1), Habitat::at(2)];
+        let mut e = [env(), env()];
+        for (_, c) in &mut e {
+            c.social.insert(30, Sociality::Herd);
+        }
+        for id in 1..=3 {
+            h[0].add_animal(Animal::new(1, id, 30).unwrap()).unwrap();
+        }
+        assert_eq!(h[0].herd_leader(30), None);
+        for _ in 0..3 {
+            step_neighborhood(&mut h, &e, &[]).unwrap();
+        }
+        let leader = h[0].herd_leader(30).unwrap();
+        let follower = if leader == 1 { 2 } else { 1 };
+        let other = 6 - leader - follower;
+        for a in &mut h[0].animals {
+            a.hunger = 0;
+            a.thirst = if a.id == leader { 55 } else { 0 };
+            a.choose(Action::Watch, 2);
+            if a.id == other {
+                a.remember_threat(2);
+            }
+        }
+        h[1].stock.water = 1;
+        let mut crowded = h.clone();
+        for id in 100..163 {
+            crowded[1]
+                .add_animal(Animal::new(6, id, 31).unwrap())
+                .unwrap();
+        }
+        let arrivals = step_neighborhood(&mut crowded, &e, &[trail(0, 1)]).unwrap();
+        assert_eq!(arrivals.movements.len(), 1);
+        assert_eq!(arrivals.movements[0].animal, leader);
+        assert!(crowded[0].animal(follower).is_some());
+        let mut copy: [Habitat; 2] =
+            serde_json::from_slice(&serde_json::to_vec(&h).unwrap()).unwrap();
+        let r = step_neighborhood(&mut h, &e, &[trail(0, 1)]).unwrap();
+        assert_eq!(r, step_neighborhood(&mut copy, &e, &[trail(0, 1)]).unwrap());
+        assert_eq!(h, copy);
+        assert_eq!(h[1].animal(follower).unwrap().action(), Action::Follow);
+        assert!(h[0].animal(other).is_some());
+        assert!(h[1].animal(follower).unwrap().familiarity(leader) >= 10);
+        h[1].take_animal(leader).unwrap();
+        assert!(h[1].herd_leader(30).is_none());
+        h[1].stock.water = 100;
+        h[1].add_plant(Plant::new(1, 250, 100).unwrap()).unwrap();
+        e[1].1.forage.insert((30, 250));
+        for _ in 0..84 {
+            step_neighborhood(&mut h, &e, &[]).unwrap();
+        }
+        assert!(h[1].animal(follower).unwrap().health() > 0);
+        assert_eq!(h[1].animal(follower).unwrap().familiarity(leader), 0);
+    }
+    #[test]
+    fn territorial_and_seasonal_pressure_change_destinations() {
+        let mut h = [Habitat::at(1), Habitat::at(2), Habitat::at(3)];
+        let mut e = [env(), env(), env()];
+        for (_, c) in &mut e {
+            c.social.insert(30, Sociality::Territorial);
+        }
+        let mut a = Animal::new(7, 1, 30).unwrap();
+        a.choose(Action::Seek, 2);
+        h[0].add_animal(a).unwrap();
+        h[1].add_animal(Animal::new(7, 2, 30).unwrap()).unwrap();
+        e[1].1.seasonal.insert(30, 10);
+        e[2].1.seasonal.insert(30, 5);
+        let r = step_neighborhood(&mut h, &e, &[trail(0, 1), trail(0, 2)]).unwrap();
+        assert_eq!(r.movements[0].to, 2);
+        assert_eq!(h[2].animal(1).unwrap().familiarity(2), 0);
+    }
     #[test]
     fn invalid_or_duplicate_neighborhood_is_atomic() {
         let mut h = [Habitat::default(), Habitat::default()];
