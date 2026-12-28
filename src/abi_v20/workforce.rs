@@ -5,6 +5,7 @@ use crate::world_v3::population::{
         district::{
             careers::{profession, professions, Post},
             linked::RegionalWorld,
+            magic::Mode,
             Stores,
         },
         Assets, Stop,
@@ -25,6 +26,8 @@ pub struct Session(Option<RegionalWorld>);
 enum Request {
     Catalog,
     Start {
+        #[serde(default)]
+        mode: Mode,
         seed: String,
         region: u32,
         count: u32,
@@ -53,6 +56,7 @@ impl Session {
         match q {
             Request::Catalog => return Ok(json!({"ok":true,"roles":professions()})),
             Request::Start {
+                mode,
                 seed,
                 region,
                 count,
@@ -73,13 +77,10 @@ impl Session {
                     },
                 )
                 .map_err(|_| Stop::Limit)?;
-                self.0 = Some(RegionalWorld::activate(
-                    w,
-                    region,
-                    assets,
-                    stores.timber,
-                    stores.tools,
-                )?);
+                let mut active =
+                    RegionalWorld::activate(w, region, assets, stores.timber, stores.tools)?;
+                active.set_magic_mode(mode)?;
+                self.0 = Some(active);
                 return Ok(json!({"ok":true}));
             }
             Request::Load { hex } => {
@@ -102,7 +103,7 @@ impl Session {
             Request::Tick => {
                 let (r, _) = world.tick(1)?;
                 return Ok(
-                    json!({"ok":true,"day":r.day.to_string(),"shifts":r.professional_shifts,"care":r.care_visits,
+                    json!({"ok":true,"day":r.day.to_string(),"magic":world.district().magic(),"spells":r.spells,"shifts":r.professional_shifts,"care":r.care_visits,
  "workers":r.workers,"food":r.stores.food.to_string(),"water":r.stores.water.to_string(),
  "meals":r.meals,"drinks":r.drinks,"successions":r.successions}),
                 );
@@ -123,7 +124,7 @@ impl Session {
  "region":c.identity.region,"age":c.identity.age_years,"fatigue":c.fatigue,"job":job}));
                 }
                 return Ok(
-                    json!({"ok":true,"seed":world.world_seed().to_string(),"rows":rows,"count":d.residents().len(),"day":d.day().to_string(),"posts":d.workplaces()}),
+                    json!({"ok":true,"seed":world.world_seed().to_string(),"magic":d.magic(),"rows":rows,"count":d.residents().len(),"day":d.day().to_string(),"posts":d.workplaces()}),
                 );
             }
             Request::Save => {

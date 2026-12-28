@@ -60,6 +60,13 @@ impl RegionalWorld {
     pub fn population(&self) -> &Population {
         &self.ledger
     }
+    pub fn set_magic_mode(&mut self, mode: magic::Mode) -> Result<(), Stop> {
+        if self.local.elapsed != 0 || !self.local.workplaces().is_empty() {
+            return Err(Stop::Invalid);
+        }
+        self.local.workforce.magic = magic::Magic::new(mode);
+        Ok(())
+    }
     pub fn world_seed(&self) -> i64 {
         self.local.seed as i64
     }

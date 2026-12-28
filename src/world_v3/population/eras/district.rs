@@ -3,6 +3,7 @@
 //! This local scenario does not rewrite the steady-state projection.
 pub mod careers;
 pub mod linked;
+pub mod magic;
 use super::{Assets, Incarnation, Kind, Projection, Stop, LAST_DAY};
 use crate::{mind::Personality, world_v3::mix};
 use careers::{Phase, Workforce};
@@ -47,6 +48,7 @@ pub struct Stores {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Report {
+    pub spells: magic::Effects,
     pub day: u128,
     pub workers: [u64; 4],
     pub professional_shifts: u64,
@@ -308,6 +310,27 @@ impl District {
         }
         let [farm, well, shop, tree] = workers;
         let bonus = s.tools.min(farm);
+        let mut staff = [0u32; 9];
+        for job in self.workforce.contracts.values() {
+            let post = &self.workforce.posts[job.post as usize];
+            if post.open && job.phase == Phase::Working && (664..=672).contains(&post.profession) {
+                staff[usize::from(post.profession - 664)] += 1;
+            }
+        }
+        let patients = self
+            .residents
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| c.fatigue >= 46 && accepted[*i])
+            .count() as u64;
+        let spells = self.workforce.magic.advance(
+            day,
+            staff,
+            workers,
+            (s.water - farm).saturating_sub(n as u64),
+            patients.saturating_sub(care),
+        );
+        care += spells.healing;
         // Consume before exporting overflow. No u64 wrapping even after very long runs.
         let settle = |stock: u64, gain: u64, wanted: u64| {
             let total = u128::from(stock) + u128::from(gain);
@@ -316,10 +339,14 @@ impl District {
             let exported = remaining.saturating_sub(u128::from(u64::MAX));
             ((remaining - exported) as u64, used as u64, exported as u64)
         };
-        let (food, meals, extra_food) = settle(s.food, 4 * farm + bonus, n as u64);
-        let (water, drinks, extra_water) = settle(s.water - farm, 8 * well, n as u64);
+        let (food, meals, extra_food) = settle(s.food, 4 * farm + bonus + spells.food, n as u64);
+        let (water, drinks, extra_water) = settle(
+            s.water - farm - spells.brewed,
+            8 * well + spells.water,
+            n as u64,
+        );
         let (timber, _, extra_timber) = settle(s.timber - shop, 2 * tree, 0);
-        let (tools, _, extra_tools) = settle(s.tools - bonus, 2 * shop, 0);
+        let (tools, _, extra_tools) = settle(s.tools - bonus, 2 * shop + spells.tools, 0);
         let next = Stores {
             food,
             water,
@@ -395,6 +422,7 @@ impl District {
         }
         self.stores = next;
         Ok(Report {
+            spells,
             professional_shifts,
             care_visits,
             day,
@@ -415,7 +443,10 @@ struct Personal(Action, u8, u8, u8, u8, Action, Action, [u16; 4], [u8; 4]);
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Snapshot {
-    #[serde(default, skip_serializing_if = "Workforce::empty")]
+    #[serde(
+        default = "Workforce::legacy_save",
+        skip_serializing_if = "Workforce::empty"
+    )]
     workforce: Workforce,
     seed: u64,
     region: u32,

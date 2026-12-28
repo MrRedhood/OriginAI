@@ -62,12 +62,26 @@ pub struct Contract {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Workforce {
+    #[serde(default = "legacy", skip_serializing_if = "is_legacy")]
+    pub(super) magic: magic::Magic,
     pub(super) posts: Vec<Post>,
     pub(super) contracts: BTreeMap<usize, Contract>,
 }
+fn legacy() -> magic::Magic {
+    magic::Magic::new(magic::Mode::Realistic)
+}
+fn is_legacy(m: &magic::Magic) -> bool {
+    *m == legacy()
+}
 impl Workforce {
+    pub(super) fn legacy_save() -> Self {
+        Self {
+            magic: legacy(),
+            ..Self::default()
+        }
+    }
     pub(super) fn empty(&self) -> bool {
-        self.posts.is_empty() && self.contracts.is_empty()
+        is_legacy(&self.magic) && self.posts.is_empty() && self.contracts.is_empty()
     }
     fn validate_posts(posts: &[Post]) -> bool {
         if posts.len() > 4096 {
@@ -87,7 +101,10 @@ impl Workforce {
         })
     }
     pub(super) fn valid(&self, residents: &[Citizen]) -> bool {
-        if !Self::validate_posts(&self.posts) {
+        if !self.magic.valid()
+            || self.posts.iter().any(|p| !self.magic.allows(p.profession))
+            || !Self::validate_posts(&self.posts)
+        {
             return false;
         }
         let mut staff = vec![0usize; self.posts.len()];
@@ -212,7 +229,7 @@ impl Workforce {
                 if c.phase == Phase::Working {
                     c.shifts += 1;
                     shifts += 1;
-                    if profession(p.profession).unwrap().sector == "Care" {
+                    if p.profession < 664 && profession(p.profession).unwrap().sector == "Care" {
                         care += 1;
                     }
                 }
@@ -225,8 +242,14 @@ impl Workforce {
     }
 }
 impl District {
+    pub fn magic(&self) -> magic::Magic {
+        self.workforce.magic
+    }
     /// Post a vacancy, not a forced assignment. The same site can host multiple specialties.
     pub fn post(&mut self, post: Post) -> Result<(), Stop> {
+        if !self.workforce.magic.allows(post.profession) {
+            return Err(Stop::Invalid);
+        }
         self.workforce.posts.push(post);
         if !Workforce::validate_posts(&self.workforce.posts) {
             self.workforce.posts.pop();
