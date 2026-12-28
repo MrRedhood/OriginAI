@@ -4,7 +4,9 @@
 use crate::environment_v3::weather_for;
 use crate::environment_v3::{drought_days_for_terrain, weather_for_terrain, Weather};
 mod local_terrain_v1;
+mod movement_observe_v1;
 pub use local_terrain_v1::{LocalTerrainChunkV1, LocalTerrainContractV1, MAX_LOCAL_TERRAIN_BYTES};
+pub(crate) use movement_observe_v1::COMMITTED_MOVEMENT_V1_CELLS;
 mod aggregation_v4;
 mod cognition_v4;
 mod family_v5;
@@ -663,6 +665,8 @@ pub struct WorldV3 {
     cache: Cache,
     #[serde(skip, default)]
     route_cache: std::cell::RefCell<spatial_v4::RouteCache>,
+    #[serde(skip, default)]
+    movement_observer_v1: Option<movement_observe_v1::MovementObserverV1>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -812,6 +816,7 @@ impl WorldV3 {
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
             route_cache: Default::default(),
+            movement_observer_v1: None,
         }
     }
     fn ensure_boundary(&self) -> Result<(), V3Error> {
@@ -931,6 +936,7 @@ impl WorldV3 {
         self.disease_end_life_v9(id, event_day);
         self.pregnancy_lifecycle_v5(id, life, event_day);
         self.shrink_one_historical_record(id);
+        self.discard_movement_observation_v1(id);
         Ok(())
     }
     pub fn entity(&self, id: u64) -> Option<&Entity> {
@@ -1400,6 +1406,7 @@ impl WorldV3 {
             self.social_event_v4(aid.donor, aid.patient, day, SocialOutcome::Aid);
             self.social_event_v4(aid.patient, aid.donor, day, SocialOutcome::Aid);
         }
+        let mut observed_movement = self.begin_movement_observation_v1(id, day, old_position);
         let source = self.local_terrain_v1.as_ref();
         let e = self.entities.get_mut(&id).expect("validated patient");
         // Daily movement capacity accounts for health, fatigue, injuries and illness.
@@ -1447,6 +1454,9 @@ impl WorldV3 {
                 footpath_edges.push((e.position, p));
             }
             e.position = p;
+            if let Some(trace) = observed_movement.as_mut() {
+                trace.record(p);
+            }
             e.route.pop_front();
             allowance -= cost;
             moved = true;
@@ -1568,6 +1578,7 @@ impl WorldV3 {
         let gathered = std::array::from_fn(|i| self.gathered[i] - before_gathered[i]);
         let consumed = std::array::from_fn(|i| self.consumed[i] - before_consumed[i]);
         self.aggregate_actor_v4(id, day, worked || processed, gathered, consumed);
+        self.commit_movement_observation_v1(observed_movement);
         Ok(())
     }
     /// Queue additional full days; one work item is an actor update or day boundary.

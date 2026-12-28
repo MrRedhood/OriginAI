@@ -197,3 +197,14 @@ conversion to OriginFall's canonical named stock ledger. Keep explicit
 read-only namespaces and ownership, not automatic transfers. Evidence
 is in OriginFall docs/production/originai_local_coordinate_contract.md,
 originai_resource_view_contract.md and originai_district_calendar_contract.md.
+
+### ABI20 optional committed movement observation
+See [committed movement v1](committed-movement-v1.md). The subscription is
+one explicit living resident at an idle completed-day boundary; ID zero
+disarms. A caller-owned bounded versioned output reports the latest
+completed-day actual occupied sequence only, never acquired/inferred
+history or hidden motivation. Invalid/stale/pending queries leave the
+output unchanged. The observer is deliberately not serialized or hashed,
+and cannot alter movement, resource transfers, decisions or pending work.
+The UI may render time-compressed interpolation along consecutive
+observed centres only; the final authoritative endpoint remains exact.

@@ -347,3 +347,27 @@ release benchmark and 200-module traceability assertions. Android CI separate.
 See docs/planned-route-v1.md. A future separate optional transient observer
 may report actual committed positions, but queued route receipt must never
 be repurposed as traveled animation history.
+
+### 2026-12-29 OriginFall committed-movement presentation contract
+The optional additive ABI20 actual-movement observer records one living
+selected actor's latest completed-day sequence (start plus up to 12 actual
+cardinal movement assignments), not a planned route or inferred history.
+Existing Rust authoritative state, ABI layouts, exact compact saves and
+hashes remain unchanged. Pending reads return BUSY; save/load, selection
+change, disarm and death discard ephemeral observation. The actual C
+consumer observed Om day1 12 occupied cells including start, endpoint
+(-11,0), identical hash/save bytes observer off/on and work budgets1/512.
+Rust death and overflow regressions preserve authoritative state. The
+host frontend may animate actual sequential points only in a retained
+selected rig and only one visible completed-day transition; no simulation
+subcell movement, physical travel speed or private motivations exposed.
+See docs/committed-movement-v1.md. OriginFall remains a separately pinned
+consumer; native API compatibility and physical Android validation must
+not be overstated.
+Verified official host gate exit0: 321 Rust passed (291 library plus 30
+integration), two existing ignored, C++3/3, strict formatting/Clippy,
+all public header and C consumers, complete release benchmarks and
+200-module traceability. Exact host release SHA256
+29638bdc5457bd45c5d397815ac1622456893441a64c4a41d7e66f56b85ab3a7.
+New exported functions are additive; Android CI and actual consumer
+APK validation remain separate.

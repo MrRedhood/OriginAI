@@ -145,3 +145,10 @@ Android performance guarantee.
 See [native planned-route v1](docs/planned-route-v1.md): exact bounded
 existing queued route for a public NPC, read-only, no new saved state or
 movement authority. Planned cells are never a record of past travel.
+
+### Additive actual movement observer (v20)
+See [committed movement v1](docs/committed-movement-v1.md). One explicitly
+selected living resident's latest completed-day trace records only actual
+committed cardinal cell assignments (at most 13 cells including start).
+This transient presentation observation does not change save bytes, state
+hashes, queued plans, native authority or elapsed simulation time.

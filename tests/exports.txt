@@ -1440,6 +1440,7 @@ originai_v20_citizen_view
 originai_v20_clear_caches
 originai_v20_clear_science_agenda
 originai_v20_close
+originai_v20_committed_movement_v1
 originai_v20_community_culture
 originai_v20_conceptions
 originai_v20_condition
@@ -1509,6 +1510,7 @@ originai_v20_medical_aid_summary
 originai_v20_medical_donor
 originai_v20_medical_vitals
 originai_v20_migrate
+originai_v20_observe_movement_v1
 originai_v20_offer_barter
 originai_v20_offer_cargo
 originai_v20_offer_expedition

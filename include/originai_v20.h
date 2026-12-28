@@ -116,6 +116,27 @@ typedef struct {
     OriginAIRouteCellV1 cells[ORIGINAI_PLANNED_ROUTE_V1_MAX_CELLS];
 } OriginAIPlannedRouteV1;
 uint32_t originai_v20_planned_route_v1(OriginAIWorldV20*,uint64_t id,OriginAIPlannedRouteV1 *out);
+/* Optional ephemeral actual movement subscription, one living ID per world.
+ * Arm a living ID only when no days are pending; same ID is idempotent.
+ * ID zero disarms and discards at any time. Selecting another ID discards
+ * the previous receipt. Actual successful actor movement assignments only:
+ * start plus at most 12 cardinally adjacent occupied cells, never queued
+ * planned route or earlier history. Latest completed observed day only.
+ * Count 1 means observed no movement. BUSY while days are pending;
+ * INVALID if no matching completed observation, nonliving/missing actor or
+ * null output. Errors leave output unchanged. Unused cells are zero.
+ * Observation does not enter state hash or persistence; load has no watch
+ * or receipt. Caller owns fixed output; serialize access to world handle. */
+#define ORIGINAI_COMMITTED_MOVEMENT_V1 1
+#define ORIGINAI_COMMITTED_MOVEMENT_V1_MAX_CELLS 13u
+typedef struct {
+    uint64_t id;
+    uint32_t day,count;
+    OriginAIRouteCellV1 cells[ORIGINAI_COMMITTED_MOVEMENT_V1_MAX_CELLS];
+} OriginAICommittedMovementV1;
+uint32_t originai_v20_observe_movement_v1(OriginAIWorldV20*,uint64_t id);
+uint32_t originai_v20_committed_movement_v1(OriginAIWorldV20*,uint64_t id,OriginAICommittedMovementV1 *out);
+
 
 uint32_t originai_v20_offer_migration(OriginAIWorldV20 *world,uint64_t actor,uint64_t destination,uint32_t *reply);
 uint32_t originai_v20_post_supply(OriginAIWorldV20 *world,uint64_t actor,uint64_t settlement,uint32_t r,uint32_t amount,uint32_t priority,uint64_t *out);

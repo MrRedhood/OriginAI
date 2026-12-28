@@ -370,6 +370,27 @@ op!(originai_v20_planned_route_v1(id:u64,out:*mut PlannedRouteV1)|w|{
     let end=dest.unwrap_or(Position::ORIGIN);
     unsafe{put(out,PlannedRouteV1{id,day:w.completed_day(),count:count as u32,has_destination:u32::from(dest.is_some()),reserved:0,current_x:current.x,current_y:current.y,destination_x:end.x,destination_y:end.y,cells})}
 });
+/// Opt-in actual movement receipt; fixed-size, no historical state.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CommittedMovementReceiptV1 {
+    pub id: u64,
+    pub day: u32,
+    pub count: u32,
+    pub cells: [RouteCellV1; COMMITTED_MOVEMENT_V1_CELLS],
+}
+op!(originai_v20_observe_movement_v1(id:u64)|w|{
+    w.observe_movement_v1(id)
+});
+op!(originai_v20_committed_movement_v1(id:u64,out:*mut CommittedMovementReceiptV1)|w|{
+    check(out)?;
+    let trace=w.committed_movement_v1(id)?;
+    let mut cells=[RouteCellV1::default();COMMITTED_MOVEMENT_V1_CELLS];
+    for (i,p) in trace.cells.iter().take(trace.count).enumerate(){
+        cells[i]=RouteCellV1{x:p.x,y:p.y};
+    }
+    unsafe{put(out,CommittedMovementReceiptV1{id:trace.actor,day:trace.day,count:trace.count as u32,cells})}
+});
 #[cfg(test)]
 mod planned_route_v1_tests {
     use super::*;
