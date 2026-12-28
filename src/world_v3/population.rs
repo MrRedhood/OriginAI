@@ -5,7 +5,8 @@ use crate::mind::Personality;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const MAX_PEOPLE: u64 = 100_000_000_000_000;
+// Six archive key bytes. ID zero is reserved and distinct IDs must never alias.
+pub const MAX_PEOPLE: u64 = (1u64 << 48) - 1;
 const MAX_RUNS: usize = 65536;
 const MAX_EDITS: usize = 2048;
 const MAX_BYTES: usize = 32 * 1024 * 1024;
