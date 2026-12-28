@@ -587,6 +587,54 @@ typedef struct {
 } OriginAIOverviewCellV20;
 uint32_t originai_v20_overview(OriginAIWorldV20*,const OriginAIOverviewRequestV20*,
     OriginAIOverviewCellV20*,uint32_t capacity,uint32_t *day);
+/* Synthetic districts are independent scenarios, never OriginAIWorldV20 pointers.
+ * All calls require exclusive access. Buffers must be aligned, disjoint and valid.
+ * Wide fields are unsigned {low64,high64}. Facilities and jobs use
+ * {farms,wells,workshops,trees}. Stocks use {food,water,timber,tools}.
+ * The parent projection covers one region with "population" residents and
+ * "total" facilities. "first" is a 1-based resident slot. Select count 1..100000
+ * and local capacities no greater than total. Initial stores are scenario inputs.
+ * Starting years are projected analytically. Detailed ticks then advance one day.
+ * Output handles are caller-owned. Close exactly once. */
+typedef struct OriginAIDistrictV20 OriginAIDistrictV20;
+typedef struct {
+    uint64_t seed,years[2],population,first,total[4],local[4],stores[4];
+    uint32_t region,count;
+} OriginAIDistrictConfigV20;
+typedef struct {
+    uint64_t day[2],first,installed[4],online[4],stores[4];
+    uint32_t region,count;
+} OriginAIDistrictStatusV20;
+typedef struct {
+    uint64_t day[2],workers[4],stores[4],surplus[4],meals,drinks;
+    uint32_t successions,reserved;
+} OriginAIDistrictDayV20;
+/* Stable identity within a scenario is (region,slot,generation).
+ * Actions 0 grow, 1 draw, 2 build, 3 tend, 4 rest. Experience in work days.
+ * Personality order: curiosity, courage, sociability, empathy, cooperation,
+ * independence, ambition, patience, adaptability, risk tolerance, sensitivity, trust. */
+typedef struct {
+    uint64_t slot,generation[2];
+    uint32_t age,completions;
+    uint16_t experience[4];
+    uint8_t goal,commitment,intended,performed,hunger,thirst,fatigue,reserved;
+    uint8_t personality[12];
+    uint32_t region;
+} OriginAIDistrictPersonV20;
+uint32_t originai_v20_district_create(const OriginAIDistrictConfigV20*,OriginAIDistrictV20**);
+uint32_t originai_v20_district_status(const OriginAIDistrictV20*,OriginAIDistrictStatusV20*);
+/* Zero-based offset. Capacity 1..1024. Do not mutate the district between pages. */
+uint32_t originai_v20_district_read(const OriginAIDistrictV20*,uint32_t offset,OriginAIDistrictPersonV20*,uint32_t capacity,uint32_t *written);
+uint32_t originai_v20_district_tick(OriginAIDistrictV20*,uint32_t threads,OriginAIDistrictDayV20*);
+/* Supply counts of working facilities, bounded by installed counts. */
+uint32_t originai_v20_district_online(OriginAIDistrictV20*,const uint64_t values[4]);
+/* Caller authorizes completed delivery between distinct regions sharing seed
+ * and day. Caller owns scenario membership and must not replay a delivery. */
+uint32_t originai_v20_district_deliver(OriginAIDistrictV20 *from,OriginAIDistrictV20 *to,const uint64_t values[4]);
+/* Query size with NULL,0 then provide needed bytes, without ticking in between. */
+uint32_t originai_v20_district_save(const OriginAIDistrictV20*,uint8_t *out,uint32_t capacity,uint32_t *needed);
+uint32_t originai_v20_district_load(const uint8_t*,uint32_t len,OriginAIDistrictV20**);
+uint32_t originai_v20_district_close(OriginAIDistrictV20*);
 #ifdef __cplusplus
 }
 #endif

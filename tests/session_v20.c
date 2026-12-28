@@ -191,7 +191,66 @@ static int view_probe(void){
     CHECK(originai_v20_close(w)==0);
     return 0;
 }
+static int district_probe(void){
+    OriginAIDistrictConfigV20 c={
+        42,{UINT64_C(7766279631452241920),5},800,1,
+        {400,200,100,400},{400,200,100,400},{8000,0,1000,1000},7,800};
+    OriginAIDistrictV20 *a=NULL,*b=NULL,*copy=NULL;
+    OriginAIDistrictStatusV20 sa,sb;
+    OriginAIDistrictDayV20 report,replay;
+    OriginAIDistrictPersonV20 rows[2];
+    uint32_t written=0,len=0;
+    CHECK(originai_v20_district_create(&c,&a)==0);
+    c.region=8;
+    c.stores[1]=1500;
+    CHECK(originai_v20_district_create(&c,&b)==0);
+    CHECK(originai_v20_district_status(a,&sa)==0);
+    CHECK(sa.day[0]==UINT64_C(12340222202506903552) && sa.day[1]==1978 && sa.count==800);
+    CHECK(originai_v20_district_read(a,798,rows,2,&written)==0 && written==2);
+    CHECK(rows[1].slot==800 && rows[1].age==79 && rows[1].region==7);
+    CHECK(rows[1].generation[0]==UINT64_C(1250000000000000000));
+    CHECK(originai_v20_district_read(a,800,rows,2,&written)==0 && written==0);
+    CHECK(originai_v20_district_read(a,801,rows,2,&written)==1);
+    CHECK(originai_v20_district_tick(a,0,&report)==1);
+    CHECK(originai_v20_district_tick(a,1,NULL)==1);
+    uint64_t delivery[4]={10,0,1001,0};
+    CHECK(originai_v20_district_deliver(b,a,delivery)==1);
+    delivery[2]=5;
+    CHECK(originai_v20_district_deliver(b,b,delivery)==1);
+    CHECK(originai_v20_district_deliver(b,a,delivery)==0);
+    CHECK(originai_v20_district_status(a,&sa)==0 && originai_v20_district_status(b,&sb)==0);
+    CHECK(sa.stores[0]==8010 && sb.stores[0]==7990 && sa.stores[2]==1005 && sb.stores[2]==995);
+    uint64_t offline[4]={400,201,100,400};
+    CHECK(originai_v20_district_online(a,offline)==1);
+    offline[1]=0;
+    CHECK(originai_v20_district_online(a,offline)==0);
+    for(unsigned i=0;i<6;i++){
+        CHECK(originai_v20_district_tick(a,1,&report)==0 && !report.workers[1] && !report.drinks);
+    }
+    CHECK(originai_v20_district_deliver(b,a,delivery)==1);
+    CHECK(originai_v20_district_save(a,NULL,0,&len)==0 && len>40);
+    uint8_t *bytes=malloc(len);
+    CHECK(bytes!=NULL);
+    uint32_t needed=0;
+    CHECK(originai_v20_district_save(a,bytes,len-1,&needed)==4 && needed==len);
+    CHECK(originai_v20_district_save(a,bytes,len,&needed)==0);
+    bytes[5]^=1;
+    CHECK(originai_v20_district_load(bytes,len,&copy)==8 && copy==NULL);
+    bytes[5]^=1;
+    CHECK(originai_v20_district_load(bytes,len,&copy)==0);
+    free(bytes);
+    CHECK(originai_v20_district_status(copy,&sa)==0 && sa.online[1]==0 && sa.installed[1]==200);
+    CHECK(originai_v20_district_read(copy,20,rows,2,&written)==0 && rows[0].thirst==6);
+    CHECK(originai_v20_district_online(a,c.local)==0 && originai_v20_district_online(copy,c.local)==0);
+    CHECK(originai_v20_district_tick(a,1,&report)==0 && report.drinks==800 && report.workers[1]==200);
+    CHECK(originai_v20_district_tick(copy,2,&replay)==0 && memcmp(&report,&replay,sizeof report)==0);
+    CHECK(originai_v20_district_read(copy,20,rows,2,&written)==0 && rows[0].thirst==0);
+    CHECK(originai_v20_district_close(a)==0 && originai_v20_district_close(b)==0);
+    CHECK(originai_v20_district_close(copy)==0);
+    return 0;
+}
 int originai_v20_probe(void){
+    CHECK(district_probe()==0);
     CHECK(view_probe()==0);
     CHECK(landscape_probe()==0);
     CHECK(camp_probe() == 0);

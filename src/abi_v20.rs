@@ -1,5 +1,6 @@
 //! Version-20 opaque C ABI for actual human lifecycle and world progression.
 //! No API sets romantic feelings, consent, conception, pregnancy or parentage.
+pub mod district;
 use crate::{
     abi_v3::{ChunkV3, EntityV3, SettlementV3},
     abi_v4::{ExecutionV4, PopulationV4, ProgressV4},

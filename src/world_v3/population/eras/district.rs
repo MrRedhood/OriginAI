@@ -62,10 +62,17 @@ pub struct District {
     elapsed: u128,
     residents: Vec<Citizen>,
     assets: Assets,
+    online: Assets,
     stores: Stores,
 }
 fn counts(a: Assets) -> [u64; 4] {
     [a.farms, a.wells, a.workshops, a.trees]
+}
+fn within(a: Assets, limit: Assets) -> bool {
+    counts(a)
+        .into_iter()
+        .zip(counts(limit))
+        .all(|(n, m)| n <= m)
 }
 impl Projection {
     /// Select contiguous resident slots and a local subset of existing facilities.
@@ -108,6 +115,7 @@ impl Projection {
             elapsed: 0,
             residents,
             assets,
+            online: assets,
             stores,
         })
     }
@@ -139,12 +147,26 @@ impl Citizen {
     }
 
     fn decide(&self, day: u128, stock: Stores, n: u64, capacity: [u64; 4]) -> Action {
-        if self.identity.age_years < 18
-            || self.fatigue >= 70
-            || self.thirst >= 5
-            || self.hunger >= 8
-        {
+        if self.identity.age_years < 18 || self.fatigue >= 70 {
             return Action::Rest;
+        }
+        // Avoid a permanent starvation lock after a service outage. Only urgent
+        // survival work is available until the person recovers.
+        if self.thirst >= 5 {
+            return if capacity[1] > 0 {
+                Action::Draw
+            } else {
+                Action::Rest
+            };
+        }
+        if self.hunger >= 8 {
+            return if capacity[0] > 0 {
+                Action::Grow
+            } else if capacity[1] > 0 {
+                Action::Draw
+            } else {
+                Action::Rest
+            };
         }
         let t = &self.traits;
         let preferences = [t.patience, t.cooperation, t.ambition, t.curiosity];
@@ -181,6 +203,42 @@ impl Citizen {
     }
 }
 impl District {
+    pub fn facilities(&self) -> (Assets, Assets) {
+        (self.assets, self.online)
+    }
+    /// Adjust usable facilities without destroying installed capacity.
+    pub fn set_online(&mut self, online: Assets) -> Result<(), Stop> {
+        if !within(online, self.assets) {
+            return Err(Stop::Invalid);
+        }
+        self.online = online;
+        Ok(())
+    }
+    /// One delivery between distinct regions of the same seed and completed day.
+    /// Both balances are checked before either changes.
+    pub fn deliver(&mut self, to: &mut Self, amount: Stores) -> Result<(), Stop> {
+        if self.seed != to.seed
+            || self.day() != to.day()
+            || self.residents[0].identity.region == to.residents[0].identity.region
+            || amount == Stores::default()
+        {
+            return Err(Stop::Invalid);
+        }
+        let mut source = self.stores;
+        let mut dest = to.stores;
+        for (from, into, n) in [
+            (&mut source.food, &mut dest.food, amount.food),
+            (&mut source.water, &mut dest.water, amount.water),
+            (&mut source.timber, &mut dest.timber, amount.timber),
+            (&mut source.tools, &mut dest.tools, amount.tools),
+        ] {
+            *from = from.checked_sub(n).ok_or(Stop::Invalid)?;
+            *into = into.checked_add(n).ok_or(Stop::Limit)?;
+        }
+        self.stores = source;
+        to.stores = dest;
+        Ok(())
+    }
     pub fn residents(&self) -> &[Citizen] {
         &self.residents
     }
@@ -204,7 +262,7 @@ impl District {
         let day = self.day() + 1;
         let n = self.residents.len();
         let s = self.stores;
-        let mut capacity = counts(self.assets);
+        let mut capacity = counts(self.online);
         // Irrigation and timber are reserved exclusively from opening stocks.
         capacity[0] = capacity[0].min(s.water.saturating_sub(n as u64));
         capacity[2] = capacity[2].min(s.timber);
@@ -342,6 +400,8 @@ struct Snapshot {
     base_year: u128,
     elapsed: u128,
     assets: Assets,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    online: Option<Assets>,
     stores: Stores,
     people: Vec<Personal>,
 }
@@ -356,6 +416,7 @@ impl District {
             base_year: self.base_year,
             elapsed: self.elapsed,
             assets: self.assets,
+            online: (self.online != self.assets).then_some(self.online),
             stores: self.stores,
             people: self
                 .residents
@@ -392,7 +453,8 @@ impl District {
             return Err(Stop::Corrupt);
         }
         let s: Snapshot = serde_json::from_slice(&body[4..]).map_err(|_| Stop::Corrupt)?;
-        if s.people.is_empty()
+        if s.online.is_some_and(|o| !within(o, s.assets))
+            || s.people.is_empty()
             || s.people.len() > 100_000
             || s.first == 0
             || s.first > super::MAX_PEOPLE
@@ -467,6 +529,7 @@ impl District {
             elapsed: s.elapsed,
             residents,
             assets: s.assets,
+            online: s.online.unwrap_or(s.assets),
             stores: s.stores,
         })
     }
