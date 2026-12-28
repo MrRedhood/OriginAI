@@ -5,6 +5,7 @@ mod aggregation_v4;
 mod cognition_v4;
 mod family_v5;
 mod genetics_v5;
+pub mod landscape;
 pub mod living;
 pub mod population;
 pub use family_v5::CommitmentChoice;
@@ -630,6 +631,8 @@ pub struct WorldV3 {
     soil_v20: Option<SoilV20>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waste_v1: Option<waste::WastePolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    plots: Vec<landscape::Plot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     transport_v8: Option<TrailNetworkV8>,
     #[serde(skip, default)]
@@ -781,6 +784,7 @@ impl WorldV3 {
             proficiency_v19: None,
             soil_v20: None,
             waste_v1: None,
+            plots: Vec::new(),
             transport_v8: None,
             spatial_index: SpatialIndex::default(),
             cache: Cache::default(),
@@ -1387,7 +1391,8 @@ impl WorldV3 {
             };
             let cost = cost
                 .saturating_add(destination_weather.travel_penalty())
-                .saturating_add(flood_penalty);
+                .saturating_add(flood_penalty)
+                .saturating_add(landscape::penalty(&self.plots, p));
             if cost > allowance || e.health == 0 {
                 break;
             }
@@ -1498,6 +1503,7 @@ impl WorldV3 {
                     || soil_work
             } else {
                 self.processing_work_v6(id, day)?
+                    || (old_position == new_position && self.tend_plot(id, day))
             };
             let allowed = if self.minor_v5(id) || processed || expedition_day || cargo_day {
                 false
@@ -1582,6 +1588,7 @@ impl WorldV3 {
                         continue;
                     }
                     self.aggregate_ascension_v4(d);
+                    self.evolve_plots(d);
                     self.day = d;
                     self.pending_days = 0;
                     used += 1;
@@ -1614,6 +1621,7 @@ impl WorldV3 {
                     used += 1;
                     continue;
                 }
+                self.evolve_plots(c.day);
                 self.day = c.day;
                 self.pending_days -= 1;
                 self.cursor = None;
@@ -1664,7 +1672,8 @@ impl WorldV3 {
     }
     // Identity tombstones are retained: all issued IDs must be present.
     fn valid(&self) -> bool {
-        if self.next_id != self.entities.len() as u64 + 1
+        if !self.valid_plots()
+            || self.next_id != self.entities.len() as u64 + 1
             || (self.game_over() && self.cursor.is_none() && self.pending_days != 0)
             || self.cursor.as_ref().is_some_and(|c| {
                 c.after != 0
