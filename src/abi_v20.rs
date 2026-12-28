@@ -528,6 +528,204 @@ op!(originai_v20_abandon_task(actor:u64)|w|{w.abandon_task_v4(actor)});
 op!(originai_v20_chunk(x:i32,y:i32,out:*mut ChunkV3)|w|{
     check(out)?;let c=w.query_chunk(ChunkCoord{x,y})?;unsafe{put(out,ChunkV3{x,y,terrain:terrain(c.terrain),travel_cost:c.terrain.travel_cost().map_or(0,u32::from),capacity:c.capacity,available:c.available})}
 });
+/// Additive caller-owned receipt of the actual completed native day's weather
+/// at a checked native chunk. No cache refresh, future query, state or model changes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CompletedWeatherV20V1 {
+    pub schema: u32,
+    pub day: u32,
+    pub x: i32,
+    pub y: i32,
+    pub temperature_deci_c: i32,
+    pub rainfall_mm: u32,
+    pub wind_kmh: u32,
+    pub drought: u32,
+    pub storm: u32,
+    pub heat_exposure: u32,
+    pub cold_exposure: u32,
+}
+const _: [(); 44] = [(); std::mem::size_of::<CompletedWeatherV20V1>()];
+impl CompletedWeatherV20V1 {
+    fn new(x: i32, y: i32, day: u32, a: crate::environment_v3::Weather) -> Self {
+        Self {
+            schema: 1,
+            day,
+            x,
+            y,
+            temperature_deci_c: i32::from(a.temperature_deci_c),
+            rainfall_mm: u32::from(a.rainfall_mm),
+            wind_kmh: u32::from(a.wind_kmh),
+            drought: u32::from(a.drought),
+            storm: u32::from(a.storm),
+            heat_exposure: u32::from(a.heat_exposure),
+            cold_exposure: u32::from(a.cold_exposure),
+        }
+    }
+}
+op!(originai_v20_completed_weather_v1(chunk_x:i32,chunk_y:i32,out:*mut CompletedWeatherV20V1)|w|{
+    check(out)?;
+    if w.pending_days()!=0{return Err(V3Error::Busy)}
+    let x=chunk_x.checked_mul(CHUNK_SIDE).ok_or(V3Error::Invalid)?;
+    let y=chunk_y.checked_mul(CHUNK_SIDE).ok_or(V3Error::Invalid)?;
+    let day=w.completed_day();
+    // Exact existing environmental model, including checked mapped terrain class.
+    let a=w.weather_at(Position{x,y},day)?;
+    unsafe{put(out,CompletedWeatherV20V1::new(chunk_x,chunk_y,day,a))}
+});
+
+#[cfg(test)]
+mod completed_weather_tests {
+    use super::*;
+    fn receipt(w: &mut WorldV3, x: i32, y: i32) -> CompletedWeatherV20V1 {
+        let mut out = CompletedWeatherV20V1::default();
+        assert_eq!(
+            unsafe { originai_v20_completed_weather_v1(w, x, y, &mut out) },
+            OK
+        );
+        out
+    }
+    #[test]
+    fn completed_weather_exact_model_deterministic_no_cache_or_state_mutation() {
+        let mut w = WorldV3::canonical_v20(20261227);
+        let hash = w.hash().unwrap();
+        let compact = w.to_compact_v20().unwrap();
+        let loaded = w.loaded_chunks();
+        let modified = w.modified_chunks();
+        for (x, y) in [(0, 0), (-1, -1), (624999, -625000), (-2, 3)] {
+            let a = w
+                .weather_at(
+                    Position {
+                        x: x * CHUNK_SIDE,
+                        y: y * CHUNK_SIDE,
+                    },
+                    0,
+                )
+                .unwrap();
+            let expected = CompletedWeatherV20V1::new(x, y, 0, a);
+            assert_eq!(receipt(&mut w, x, y), expected);
+            assert_eq!(receipt(&mut w, x, y), expected);
+        }
+        assert_eq!(w.hash().unwrap(), hash);
+        assert_eq!(w.to_compact_v20().unwrap(), compact);
+        assert_eq!(w.loaded_chunks(), loaded);
+        assert_eq!(w.modified_chunks(), modified);
+        let sentinel = CompletedWeatherV20V1 {
+            schema: 99,
+            ..Default::default()
+        };
+        let mut out = sentinel;
+        for (x, y) in [(i32::MAX, 0), (i32::MIN, 0), (625000, 0), (-625001, 0)] {
+            assert_eq!(
+                unsafe { originai_v20_completed_weather_v1(&mut w, x, y, &mut out) },
+                INVALID
+            );
+            assert_eq!(out, sentinel);
+        }
+        assert_eq!(
+            unsafe { originai_v20_completed_weather_v1(&mut w, 0, 0, ptr::null_mut()) },
+            INVALID
+        );
+        let mut replay = WorldV3::from_compact_v20(&compact).unwrap();
+        w.advance(1, 1).unwrap();
+        assert!(w.pending_days() > 0);
+        let partial = w.hash().unwrap();
+        assert_eq!(
+            unsafe { originai_v20_completed_weather_v1(&mut w, 0, 0, &mut out) },
+            BUSY
+        );
+        assert_eq!(out, sentinel);
+        assert_eq!(w.hash().unwrap(), partial);
+        while w.pending_days() > 0 {
+            w.advance(0, 3).unwrap();
+        }
+        replay.advance(1, u32::MAX).unwrap();
+        let current = receipt(&mut w, 0, 0);
+        assert_eq!(current.day, 1);
+        assert_eq!(current, receipt(&mut replay, 0, 0));
+        assert_eq!(w.hash().unwrap(), replay.hash().unwrap());
+    }
+    #[test]
+    fn completed_weather_uses_actual_mapped_source_and_expansion_without_discovery() {
+        let old = LocalTerrainContractV1::parse(include_bytes!(
+            "../tests/fixtures/local_terrain_actual_v1.json"
+        ))
+        .unwrap();
+        let prior = old.source_hash().unwrap();
+        let next = LocalTerrainContractV1::parse_expansion_v2(include_bytes!(
+            "../tests/fixtures/local_terrain_actual_expanded_v2.json"
+        ))
+        .unwrap();
+        let mut w = WorldV3::canonical_local_terrain_v1(old).unwrap();
+        let origin = ChunkCoord { x: 0, y: 0 };
+        let expected =
+            crate::environment_v3::weather_for_terrain(20261227, origin, 0, Terrain::Forest);
+        assert_eq!(
+            receipt(&mut w, 0, 0),
+            CompletedWeatherV20V1::new(0, 0, 0, expected)
+        );
+        let mut default = WorldV3::canonical_v20(20261227);
+        let standard = receipt(&mut default, 0, 0);
+        assert_ne!(
+            standard.temperature_deci_c,
+            i32::from(expected.temperature_deci_c)
+        );
+        let hash = w.hash().unwrap();
+        let sentinel = CompletedWeatherV20V1 {
+            schema: 99,
+            ..Default::default()
+        };
+        let mut out = sentinel;
+        assert_eq!(
+            unsafe { originai_v20_completed_weather_v1(&mut w, 2, 0, &mut out) },
+            INVALID
+        );
+        assert_eq!(out, sentinel);
+        assert_eq!(w.hash().unwrap(), hash);
+        w.extend_local_terrain_v2(&prior, next).unwrap();
+        let expected = crate::environment_v3::weather_for_terrain(
+            20261227,
+            ChunkCoord { x: 2, y: 0 },
+            0,
+            Terrain::Forest,
+        );
+        let hash = w.hash().unwrap();
+        assert_eq!(
+            receipt(&mut w, 2, 0),
+            CompletedWeatherV20V1::new(2, 0, 0, expected)
+        );
+        let mut restored = WorldV3::from_compact_v20(&w.to_compact_v20().unwrap()).unwrap();
+        assert_eq!(receipt(&mut restored, 2, 0), receipt(&mut w, 2, 0));
+        assert_eq!(w.hash().unwrap(), hash);
+        assert_eq!(w.loaded_chunks(), 0);
+        assert_eq!(w.modified_chunks(), 0);
+        assert_eq!(
+            unsafe { originai_v20_completed_weather_v1(&mut w, 3, 0, &mut out) },
+            INVALID
+        );
+        let shore = LocalTerrainContractV1::parse(include_bytes!(
+            "../tests/fixtures/local_terrain_actual_expansion_shore_v1.json"
+        ))
+        .unwrap();
+        let prior = shore.source_hash().unwrap();
+        let expanded = LocalTerrainContractV1::parse_expansion_v2(include_bytes!(
+            "../tests/fixtures/local_terrain_actual_expansion_shore_v2.json"
+        ))
+        .unwrap();
+        let mut shore_world = WorldV3::canonical_local_terrain_v1(shore).unwrap();
+        shore_world
+            .extend_local_terrain_v2(&prior, expanded)
+            .unwrap();
+        let hash = shore_world.hash().unwrap();
+        assert_eq!(
+            unsafe { originai_v20_completed_weather_v1(&mut shore_world, -2, 0, &mut out) },
+            INVALID
+        );
+        assert_eq!(out, sentinel);
+        assert_eq!(shore_world.hash().unwrap(), hash);
+        assert_eq!(shore_world.loaded_chunks(), 0);
+    }
+}
 op!(originai_v20_settlement(id:u64,out:*mut SettlementV3)|w|{
     let s=w.settlement(id).ok_or(V3Error::Invalid)?;let p=s.position();let(kind,work,required)=s.project().map_or((0,0,0),|p|(match p.kind(){StructureKind::BasicShelter=>1,StructureKind::BasicStorage=>2},p.completed_work(),p.required_work()));
     unsafe{put(out,SettlementV3{id,x:p.x,y:p.y,member_count:s.members().count() as u32,capacity:s.capacity(),shelter:u32::from(s.has_shelter()),storage:u32::from(s.has_storage()),project_kind:kind,project_work:work,project_required:required,name_len:s.name().len() as u32,stock:RES.map(|r|s.stock(r)),name_utf8:named(s.name())?})}

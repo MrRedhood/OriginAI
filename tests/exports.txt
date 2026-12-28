@@ -1442,6 +1442,7 @@ originai_v20_clear_science_agenda
 originai_v20_close
 originai_v20_committed_movement_v1
 originai_v20_community_culture
+originai_v20_completed_weather_v1
 originai_v20_conceptions
 originai_v20_condition
 originai_v20_configure_record_limit

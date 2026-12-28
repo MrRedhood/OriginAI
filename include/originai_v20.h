@@ -149,6 +149,18 @@ uint32_t originai_v20_post_supply(OriginAIWorldV20 *world,uint64_t actor,uint64_
 uint32_t originai_v20_cancel_supply(OriginAIWorldV20 *world,uint64_t actor,uint64_t task);
 uint32_t originai_v20_abandon_task(OriginAIWorldV20 *world,uint64_t actor);
 uint32_t originai_v20_chunk(OriginAIWorldV20 *world,int32_t x,int32_t y,OriginAIChunkV20 *out);
+/* Additive actual completed-day weather for a checked native chunk.
+ * Caller-owned 44-byte receipt, schema 1; chunk x/y (not individual cells).
+ * BUSY during pending work, INVALID for unsupported/outside mapped terrain.
+ * No stock, discovery, cache, time or authoritative mutation. Existing model
+ * only: no inferred snowfall, wind direction, cloud or daylight information. */
+#define ORIGINAI_COMPLETED_WEATHER_V1 1
+typedef struct {
+    uint32_t schema,day;
+    int32_t x,y,temperature_deci_c;
+    uint32_t rainfall_mm,wind_kmh,drought,storm,heat_exposure,cold_exposure;
+} OriginAICompletedWeatherV20V1;
+uint32_t originai_v20_completed_weather_v1(OriginAIWorldV20 *world,int32_t chunk_x,int32_t chunk_y,OriginAICompletedWeatherV20V1 *out);
 uint32_t originai_v20_settlement(OriginAIWorldV20 *world,uint64_t id,OriginAISettlementV20 *out);
 uint32_t originai_v20_execution(OriginAIWorldV20 *world,OriginAIExecutionV20 *out);
 uint32_t originai_v20_set_workers(OriginAIWorldV20 *world,uint32_t count); /* only1 */
