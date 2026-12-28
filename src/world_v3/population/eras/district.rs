@@ -1,10 +1,12 @@
-//! One detailed year branched from an era census. Every resident plans from
+//! A continuous district branched from an era census. Every resident plans from
 //! the same opening stocks. Resolve scarce inputs before publishing any output.
 //! This local scenario does not rewrite the steady-state projection.
 use super::{Assets, Incarnation, Kind, Projection, Stop, LAST_DAY};
 use crate::{mind::Personality, world_v3::mix};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(usize)]
 pub enum Action {
     Grow,
@@ -27,10 +29,13 @@ pub struct Citizen {
     pub intended: Action,
     pub performed: Action,
     pub completions: u32,
+    /// Lifetime days successfully spent in each job, in JOBS order.
+    pub experience: [u16; 4],
     failures: [u8; 4],
     key: u64,
 }
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Stores {
     pub food: u64,
     pub water: u64,
@@ -41,6 +46,10 @@ pub struct Stores {
 pub struct Report {
     pub day: u128,
     pub workers: [u64; 4],
+    /// Residents who reached the model lifespan and were succeeded after work.
+    pub successions: u32,
+    /// Excess over local storage, available to transfer elsewhere.
+    pub surplus: Stores,
     pub meals: u64,
     pub drinks: u64,
     pub stores: Stores,
@@ -48,7 +57,9 @@ pub struct Report {
 #[derive(Debug, PartialEq, Eq)]
 pub struct District {
     start: u128,
-    elapsed: u16,
+    seed: u64,
+    base_year: u128,
+    elapsed: u128,
     residents: Vec<Citizen>,
     assets: Assets,
     stores: Stores,
@@ -88,30 +99,12 @@ impl Projection {
             let identity = self
                 .lookup(region, Kind::Resident, slot)
                 .ok_or(Stop::Invalid)?;
-            let g = identity.generation;
-            let key = mix(self.seed
-                ^ mix(slot)
-                ^ mix(u64::from(region).rotate_left(32))
-                ^ mix(g as u64)
-                ^ mix((g >> 64) as u64).rotate_left(11));
-            let traits = Personality::seeded(key, (key % 5 + 1) as u32);
-            residents.push(Citizen {
-                identity,
-                traits,
-                key,
-                goal: Action::Rest,
-                commitment: 0,
-                fatigue: 0,
-                hunger: 0,
-                thirst: 0,
-                intended: Action::Rest,
-                performed: Action::Rest,
-                completions: 0,
-                failures: [0; 4],
-            });
+            residents.push(Citizen::new(self.seed, identity));
         }
         Ok(District {
             start: self.day(),
+            seed: self.seed,
+            base_year: self.years,
             elapsed: 0,
             residents,
             assets,
@@ -120,6 +113,31 @@ impl Projection {
     }
 }
 impl Citizen {
+    fn new(seed: u64, identity: Incarnation) -> Self {
+        let g = identity.generation;
+        let key = mix(seed
+            ^ mix(identity.slot)
+            ^ mix(u64::from(identity.region).rotate_left(32))
+            ^ mix(g as u64).rotate_left(31)
+            ^ mix((g >> 64) as u64).rotate_left(11));
+        let traits = Personality::seeded(key, (key % 5 + 1) as u32);
+        Self {
+            identity,
+            traits,
+            key,
+            goal: Action::Rest,
+            commitment: 0,
+            fatigue: 0,
+            hunger: 0,
+            thirst: 0,
+            intended: Action::Rest,
+            performed: Action::Rest,
+            completions: 0,
+            experience: [0; 4],
+            failures: [0; 4],
+        }
+    }
+
     fn decide(&self, day: u128, stock: Stores, n: u64, capacity: [u64; 4]) -> Action {
         if self.identity.age_years < 18
             || self.fatigue >= 70
@@ -141,13 +159,19 @@ impl Citizen {
             if capacity[i] == 0 {
                 continue;
             }
-            let jitter = (mix(self.key ^ mix(day as u64) ^ mix(i as u64)) % 21) as i32;
+            let jitter = (mix(self.key
+                ^ mix(day as u64)
+                ^ mix((day >> 64) as u64).rotate_left(29)
+                ^ mix(i as u64))
+                % 21) as i32;
             let persistence = if self.goal == job && self.commitment > 0 {
                 35 + i32::from(t.independence) / 3
             } else {
                 0
             };
-            let score = i32::from(preferences[i]) + pressure[i] + persistence + jitter
+            // Skill builds confidence. Urgency and failed attempts can override habit.
+            let skill = i32::from(self.experience[i].min(480) / 16);
+            let score = i32::from(preferences[i]) + skill + pressure[i] + persistence + jitter
                 - 25 * i32::from(self.failures[i]);
             if score > best.0 {
                 best = (score, job)
@@ -164,7 +188,7 @@ impl District {
         self.stores
     }
     pub fn day(&self) -> u128 {
-        self.start + u128::from(self.elapsed)
+        self.start + self.elapsed
     }
     pub fn tick(&mut self) -> Result<Report, Stop> {
         self.tick_with_threads(1)
@@ -174,7 +198,7 @@ impl District {
         if !(1..=8).contains(&threads) {
             return Err(Stop::Invalid);
         }
-        if self.elapsed >= 365 || self.day() >= LAST_DAY {
+        if self.day() >= LAST_DAY {
             return Err(Stop::Limit);
         }
         let day = self.day() + 1;
@@ -217,16 +241,30 @@ impl District {
         }
         let [farm, well, shop, tree] = workers;
         let bonus = s.tools.min(farm);
-        let mut next = Stores {
-            food: s.food.checked_add(4 * farm + bonus).ok_or(Stop::Limit)?,
-            water: (s.water - farm).checked_add(8 * well).ok_or(Stop::Limit)?,
-            timber: (s.timber - shop).checked_add(2 * tree).ok_or(Stop::Limit)?,
-            tools: (s.tools - bonus).checked_add(2 * shop).ok_or(Stop::Limit)?,
+        // Consume before exporting overflow. No u64 wrapping even after very long runs.
+        let settle = |stock: u64, gain: u64, wanted: u64| {
+            let total = u128::from(stock) + u128::from(gain);
+            let used = total.min(u128::from(wanted));
+            let remaining = total - used;
+            let exported = remaining.saturating_sub(u128::from(u64::MAX));
+            ((remaining - exported) as u64, used as u64, exported as u64)
         };
-        let meals = next.food.min(n as u64);
-        let drinks = next.water.min(n as u64);
-        next.food -= meals;
-        next.water -= drinks;
+        let (food, meals, extra_food) = settle(s.food, 4 * farm + bonus, n as u64);
+        let (water, drinks, extra_water) = settle(s.water - farm, 8 * well, n as u64);
+        let (timber, _, extra_timber) = settle(s.timber - shop, 2 * tree, 0);
+        let (tools, _, extra_tools) = settle(s.tools - bonus, 2 * shop, 0);
+        let next = Stores {
+            food,
+            water,
+            timber,
+            tools,
+        };
+        let surplus = Stores {
+            food: extra_food,
+            water: extra_water,
+            timber: extra_timber,
+            tools: extra_tools,
+        };
         for k in 0..n {
             let i = (k + offset) % n;
             let c = &mut self.residents[i];
@@ -257,19 +295,179 @@ impl District {
                 }
                 c.commitment -= 1;
                 c.completions += 1;
+                c.experience[j] += 1;
                 c.fatigue += 9;
             } else {
                 c.fatigue = c.fatigue.saturating_sub(24);
             }
         }
         self.elapsed += 1;
+        let mut successions = 0;
+        if self.elapsed.is_multiple_of(365) {
+            for c in &mut self.residents {
+                c.identity.age_years += 1;
+                if c.identity.age_years == Kind::Resident.life() {
+                    let mut identity = c.identity;
+                    identity.age_years = 0;
+                    identity.generation += 1;
+                    *c = Citizen::new(self.seed, identity);
+                    successions += 1;
+                }
+            }
+        }
         self.stores = next;
         Ok(Report {
             day,
+            successions,
+            surplus,
             workers,
             meals,
             drinks,
             stores: next,
+        })
+    }
+}
+
+// Identity, personality and age are deterministic. Store only changing personal
+// state, then regenerate identity from slot and full epoch on restore.
+#[derive(Serialize, Deserialize)]
+struct Personal(Action, u8, u8, u8, u8, Action, Action, [u16; 4], [u8; 4]);
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    seed: u64,
+    region: u32,
+    first: u64,
+    start: u128,
+    base_year: u128,
+    elapsed: u128,
+    assets: Assets,
+    stores: Stores,
+    people: Vec<Personal>,
+}
+impl District {
+    pub fn save(&self) -> Result<Vec<u8>, Stop> {
+        let first = self.residents[0].identity;
+        let snapshot = Snapshot {
+            seed: self.seed,
+            region: first.region,
+            first: first.slot,
+            start: self.start,
+            base_year: self.base_year,
+            elapsed: self.elapsed,
+            assets: self.assets,
+            stores: self.stores,
+            people: self
+                .residents
+                .iter()
+                .map(|c| {
+                    Personal(
+                        c.goal,
+                        c.commitment,
+                        c.fatigue,
+                        c.hunger,
+                        c.thirst,
+                        c.intended,
+                        c.performed,
+                        c.experience,
+                        c.failures,
+                    )
+                })
+                .collect(),
+        };
+        let mut bytes = b"ODC1".to_vec();
+        serde_json::to_writer(&mut bytes, &snapshot).map_err(|_| Stop::Corrupt)?;
+        bytes.extend(Sha256::digest(&bytes));
+        if bytes.len() > super::MAX_BYTES {
+            return Err(Stop::Limit);
+        }
+        Ok(bytes)
+    }
+    pub fn load(bytes: &[u8]) -> Result<Self, Stop> {
+        if bytes.len() < 36 || bytes.len() > super::MAX_BYTES || !bytes.starts_with(b"ODC1") {
+            return Err(Stop::Corrupt);
+        }
+        let (body, digest) = bytes.split_at(bytes.len() - 32);
+        if &Sha256::digest(body)[..] != digest {
+            return Err(Stop::Corrupt);
+        }
+        let s: Snapshot = serde_json::from_slice(&body[4..]).map_err(|_| Stop::Corrupt)?;
+        if s.people.is_empty()
+            || s.people.len() > 100_000
+            || s.first == 0
+            || s.first > super::MAX_PEOPLE
+            || s.people.len() as u64 > super::MAX_PEOPLE - s.first + 1
+            || s.start >= LAST_DAY
+            || s.elapsed > LAST_DAY - s.start
+            || s.base_year > s.start / 365
+            || s.start - s.base_year * 365 > u128::from(super::MAX_DAY)
+            || counts(s.assets).into_iter().map(u128::from).sum::<u128>()
+                > u128::from(super::MAX_ASSETS)
+        {
+            return Err(Stop::Corrupt);
+        }
+        let mut residents = Vec::with_capacity(s.people.len());
+        let life = u128::from(Kind::Resident.life());
+        for (
+            i,
+            Personal(
+                goal,
+                commitment,
+                fatigue,
+                hunger,
+                thirst,
+                intended,
+                performed,
+                experience,
+                failures,
+            ),
+        ) in s.people.into_iter().enumerate()
+        {
+            let slot = s.first + i as u64;
+            let age = u128::from(slot - 1) % life + s.base_year + s.elapsed / 365;
+            let identity = Incarnation {
+                region: s.region,
+                slot,
+                kind: Kind::Resident,
+                generation: age / life,
+                age_years: (age % life) as u64,
+            };
+            let mut c = Citizen::new(s.seed, identity);
+            let completions = experience.iter().copied().map(u32::from).sum::<u32>();
+            let adult_days = if identity.age_years < 18 {
+                0
+            } else {
+                u128::from(identity.age_years - 18) * 365 + s.elapsed % 365
+            };
+            if u128::from(completions) > adult_days.min(s.elapsed)
+                || commitment > 5 + c.traits.patience / 5
+                || fatigue > 78
+                || failures.iter().any(|&f| f > 10)
+                || (goal == Action::Rest && commitment != 0)
+                || (performed != Action::Rest && performed != intended)
+            {
+                return Err(Stop::Corrupt);
+            }
+            c.goal = goal;
+            c.commitment = commitment;
+            c.fatigue = fatigue;
+            c.hunger = hunger;
+            c.thirst = thirst;
+            c.intended = intended;
+            c.performed = performed;
+            c.experience = experience;
+            c.completions = completions;
+            c.failures = failures;
+            residents.push(c)
+        }
+        Ok(Self {
+            start: s.start,
+            base_year: s.base_year,
+            seed: s.seed,
+            elapsed: s.elapsed,
+            residents,
+            assets: s.assets,
+            stores: s.stores,
         })
     }
 }
@@ -350,6 +548,100 @@ mod tests {
                 .filter(|c| c.performed != Action::Rest)
                 .count() as u64,
             r.workers.iter().sum::<u64>()
+        );
+    }
+}
+
+#[cfg(test)]
+mod continuity_tests {
+    use super::*;
+    use crate::world_v3::population::Population;
+    use std::collections::BTreeMap;
+    fn late() -> (Projection, District) {
+        let w = Population::synthetic(142, 800, 0).unwrap();
+        let a = Assets {
+            farms: 400,
+            wells: 200,
+            workshops: 200,
+            trees: 400,
+        };
+        let mut p = Projection::from_population(&w, BTreeMap::from([(0, a)])).unwrap();
+        p.advance_years(100_000_000_000_000_000_000).unwrap();
+        let d = p
+            .district(
+                0,
+                1,
+                80,
+                a,
+                Stores {
+                    food: 100000,
+                    water: 100000,
+                    timber: 100000,
+                    tools: 100000,
+                },
+            )
+            .unwrap();
+        (p, d)
+    }
+    #[test]
+    fn adults_keep_experience_and_successors_have_fresh_minds() {
+        let (mut p, mut x) = late();
+        for _ in 0..364 {
+            x.tick().unwrap();
+        }
+        let old = x.residents[79].clone();
+        let adult = x.residents[30].clone();
+        assert!(old.completions > 0 && adult.completions > 0);
+        let mut bytes = x.save().unwrap();
+        let mut y = District::load(&bytes).unwrap();
+        assert_eq!(x, y);
+        bytes[12] ^= 1;
+        assert_eq!(District::load(&bytes), Err(Stop::Corrupt));
+        let r = x.tick().unwrap();
+        assert_eq!(r, y.tick_with_threads(4).unwrap());
+        assert_eq!(r.successions, 1);
+        assert_eq!(x.residents[79].identity.age_years, 0);
+        assert_ne!(x.residents[79].key, old.key);
+        assert_eq!(x.residents[79].completions, 0);
+        assert!(x.residents[30].completions >= adult.completions);
+        assert_eq!(x.residents[30].key, adult.key);
+        for _ in 0..365 {
+            x.tick().unwrap();
+            y.tick().unwrap();
+        }
+        assert_eq!(x, y);
+        p.advance(2).unwrap();
+        for c in x.residents() {
+            assert_eq!(
+                Some(c.identity),
+                p.lookup(0, Kind::Resident, c.identity.slot)
+            );
+        }
+        assert_eq!(x, District::load(&x.save().unwrap()).unwrap());
+    }
+    #[test]
+    fn storage_caps_report_exports_without_wrapping() {
+        let (_, mut x) = late();
+        x.stores = Stores {
+            food: u64::MAX,
+            water: u64::MAX,
+            timber: u64::MAX,
+            tools: u64::MAX,
+        };
+        let r = x.tick().unwrap();
+        let [farm, well, shop, tree] = r.workers;
+        let max = u128::from(u64::MAX);
+        assert_eq!(
+            u128::from(r.stores.food) + u128::from(r.surplus.food) + u128::from(r.meals),
+            max + u128::from(5 * farm)
+        );
+        assert_eq!(
+            u128::from(r.stores.water) + u128::from(r.surplus.water) + u128::from(r.drinks + farm),
+            max + u128::from(8 * well)
+        );
+        assert_eq!(
+            u128::from(r.stores.timber) + u128::from(r.surplus.timber) + u128::from(shop),
+            max + u128::from(2 * tree)
         );
     }
 }
