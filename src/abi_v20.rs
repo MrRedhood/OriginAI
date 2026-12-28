@@ -277,7 +277,32 @@ pub unsafe extern "C" fn originai_v20_create_local_terrain_v1(
         unsafe { put(out, Box::into_raw(Box::new(w))) }
     })
 }
-/// Returns the immutable contract digest; Invalid for ordinary v20 worlds.
+/// One explicit, idle-only, receipt-checked local chart expansion.
+/// # Safety
+/// Live exclusive handle, prior readable for 64 bytes, bytes readable for len.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v20_extend_local_terrain_v2(
+    handle: *mut WorldV3,
+    prior: *const u8,
+    bytes: *const u8,
+    len: u32,
+) -> u32 {
+    guarded(|| {
+        check(prior)?;
+        check(bytes)?;
+        if len == 0 || len as usize > MAX_LOCAL_TERRAIN_BYTES {
+            return Err(V3Error::Capacity);
+        }
+        let w = unsafe { world(handle)? };
+        let prior = std::str::from_utf8(unsafe { std::slice::from_raw_parts(prior, 64) })
+            .map_err(|_| V3Error::Invalid)?;
+        let candidate = LocalTerrainContractV1::parse_expansion_v2(unsafe {
+            std::slice::from_raw_parts(bytes, len as usize)
+        })?;
+        w.extend_local_terrain_v2(prior, candidate)
+    })
+}
+/// Returns the current checked source digest (schema 1 or 2); Invalid for ordinary v20 worlds.
 /// # Safety
 /// Live exclusive v20 handle and writable 64-byte disjoint output.
 #[no_mangle]

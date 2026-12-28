@@ -5,6 +5,7 @@
 use super::*;
 
 pub const MAX_LOCAL_TERRAIN_CHUNKS: usize = 9;
+const EXPANDED_CHUNKS: usize = 25;
 pub const MAX_LOCAL_TERRAIN_BYTES: usize = 256 * 1024;
 const PER_CHUNK: usize = (CHUNK_SIDE * CHUNK_SIDE) as usize;
 const MAX_RADIUS: i32 = 1280;
@@ -35,8 +36,20 @@ pub struct LocalTerrainContractV1 {
     pub longitude_prad: i64,
     pub radius_cells: i32,
     pub sample_day: u32,
-    /// Strictly lexicographically ordered coordinates, at most nine chunks.
+    /// Strictly lexicographically ordered: at most nine schema-1 or exactly 25 schema-2 chunks.
     pub chunks: Vec<LocalTerrainChunkV1>,
+    /// Schema 2 only: exact schema-1 receipt identity. Omitted from v1 bytes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_parent"
+    )]
+    pub parent_sha256: Option<String>,
+}
+
+// Absence is the legacy encoding; explicit null was never a valid v1 field.
+fn present_parent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 /// Deliberate semantic crosswalk of only conservative obvious class families.
@@ -85,6 +98,12 @@ fn hash_text(s: &str) -> bool {
 }
 impl LocalTerrainContractV1 {
     pub fn parse(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::parse_schema(bytes, 1)
+    }
+    pub fn parse_expansion_v2(bytes: &[u8]) -> Result<Self, V3Error> {
+        Self::parse_schema(bytes, 2)
+    }
+    fn parse_schema(bytes: &[u8], schema: u32) -> Result<Self, V3Error> {
         if bytes.is_empty() || bytes.len() > MAX_LOCAL_TERRAIN_BYTES {
             return Err(V3Error::Capacity);
         }
@@ -93,13 +112,13 @@ impl LocalTerrainContractV1 {
             .native_seed_u64
             .parse::<u64>()
             .map_err(|_| V3Error::Invalid)?;
-        if !c.valid(seed) {
+        if c.schema != schema || !c.valid(seed) {
             return Err(V3Error::Invalid);
         }
         Ok(c)
     }
     pub(super) fn valid(&self, seed: u64) -> bool {
-        if self.schema != 1
+        if !matches!(self.schema, 1 | 2)
             || self.native_seed_u64 != seed.to_string()
             || !self
                 .planet_seed
@@ -117,7 +136,12 @@ impl LocalTerrainContractV1 {
             || !(-3_141_592_653_589..=3_141_592_653_589).contains(&self.longitude_prad)
             || !(1..=MAX_RADIUS).contains(&self.radius_cells)
             || self.chunks.is_empty()
-            || self.chunks.len() > MAX_LOCAL_TERRAIN_CHUNKS
+            || (self.schema == 1
+                && (self.parent_sha256.is_some() || self.chunks.len() > MAX_LOCAL_TERRAIN_CHUNKS))
+            || (self.schema == 2
+                && (self.chunks.len() != EXPANDED_CHUNKS
+                    || self.radius_cells != 192
+                    || !self.parent_sha256.as_deref().is_some_and(hash_text)))
         {
             return false;
         }
@@ -147,10 +171,53 @@ impl LocalTerrainContractV1 {
                 }
             }
         }
+        if self.schema == 2 {
+            // One exact 5×5 chart; never fill omitted, mixed or unsupported cells.
+            if self
+                .chunks
+                .iter()
+                .zip((-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))))
+                .any(|(c, (x, y))| (c.x, c.y) != (x, y))
+            {
+                return false;
+            }
+            let parent = self.parent_v1();
+            if !parent.full_dry_v1()
+                || !parent.valid(seed)
+                || parent.source_hash().ok().as_ref() != self.parent_sha256.as_ref()
+                || !self.chunks.iter().any(|c| {
+                    ((c.x.abs() == 2 && c.y.abs() <= 1) || (c.y.abs() == 2 && c.x.abs() <= 1))
+                        && c.classification.travel_cost().is_some()
+                })
+            {
+                return false;
+            }
+        }
         // Canonical arrival remains five founders at zero, never relocate.
         self.terrain(Position::ORIGIN.chunk())
             .travel_cost()
             .is_some()
+    }
+    fn full_dry_v1(&self) -> bool {
+        self.schema == 1
+            && self.radius_cells == 128
+            && self.chunks.len() == MAX_LOCAL_TERRAIN_CHUNKS
+            && self
+                .chunks
+                .iter()
+                .zip((-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))))
+                .all(|(c, (x, y))| {
+                    (c.x, c.y) == (x, y)
+                        && matches!(c.classification, Terrain::Forest | Terrain::Plains)
+                })
+    }
+    fn parent_v1(&self) -> Self {
+        let mut parent = self.clone();
+        parent.schema = 1;
+        parent.radius_cells = 128;
+        parent.parent_sha256 = None;
+        parent.chunks.retain(|c| c.x.abs() <= 1 && c.y.abs() <= 1);
+        parent
     }
     pub fn terrain(&self, coord: ChunkCoord) -> Terrain {
         self.chunks
@@ -177,13 +244,13 @@ impl WorldV3 {
         crate::environment_v3::weather_for_terrain(self.seed, c, day, self.terrain_at(c))
     }
     /// Additive v20 production configuration. No change to default
-    /// canonical_v20, no mutable terrain replacement after creation.
+    /// canonical_v20. Only the explicit schema-2 append may expand it.
     pub fn canonical_local_terrain_v1(contract: LocalTerrainContractV1) -> Result<Self, V3Error> {
         let seed = contract
             .native_seed_u64
             .parse::<u64>()
             .map_err(|_| V3Error::Invalid)?;
-        if !contract.valid(seed) {
+        if contract.schema != 1 || !contract.valid(seed) {
             return Err(V3Error::Invalid);
         }
         let mut world = Self::canonical_v20(seed);
@@ -194,6 +261,36 @@ impl WorldV3 {
             return Err(V3Error::BadSave);
         }
         Ok(world)
+    }
+    /// One explicit idle expansion of the original chart. No resource or
+    /// entity mutations; the existing nine raw receipts must match exactly.
+    pub fn extend_local_terrain_v2(
+        &mut self,
+        prior_digest: &str,
+        candidate: LocalTerrainContractV1,
+    ) -> Result<(), V3Error> {
+        if self.pending_days != 0 || self.cursor.is_some() {
+            return Err(V3Error::Busy);
+        }
+        let old = self.local_terrain_v1.as_ref().ok_or(V3Error::Invalid)?;
+        if !old.full_dry_v1()
+            || !hash_text(prior_digest)
+            || old.source_hash()? != prior_digest
+            || candidate.schema != 2
+            || candidate.parent_sha256.as_deref() != Some(prior_digest)
+            || !candidate.valid(self.seed)
+            || &candidate.parent_v1() != old
+        {
+            return Err(V3Error::Invalid);
+        }
+        let old = self.local_terrain_v1.replace(candidate);
+        if !self.valid() {
+            self.local_terrain_v1 = old;
+            return Err(V3Error::BadSave);
+        }
+        self.unload_cached_chunks();
+        self.clear_route_cache();
+        Ok(())
     }
     pub fn local_terrain_contract_v1(&self) -> Option<&LocalTerrainContractV1> {
         self.local_terrain_v1.as_ref()
@@ -209,6 +306,228 @@ mod tests {
         include_bytes!("../../tests/fixtures/local_terrain_actual_shoreline_v1.json");
     fn actual() -> LocalTerrainContractV1 {
         LocalTerrainContractV1::parse(ACTUAL).unwrap()
+    }
+    const EXPANDED: &[u8] =
+        include_bytes!("../../tests/fixtures/local_terrain_actual_expanded_v2.json");
+    #[test]
+    fn actual_expansion_preserves_all_authority_except_receipt() {
+        let prior = actual();
+        let next = LocalTerrainContractV1::parse_expansion_v2(EXPANDED).unwrap();
+        let digest = prior.source_hash().unwrap();
+        assert_eq!(
+            digest,
+            "512d384e9eacafe5633a82dbec17270d31c2ee7f8e1dfc5462c217b121b27342"
+        );
+        assert_eq!(
+            next.source_hash().unwrap(),
+            "f2d388323c922940ab6fcbba16f82e3c8ad9dacfc1490461faa14b1bd0155d94"
+        );
+        assert_eq!(next.parent_v1(), prior);
+        assert!(LocalTerrainContractV1::parse(EXPANDED).is_err());
+        assert!(WorldV3::canonical_local_terrain_v1(next.clone()).is_err());
+        let mut w = WorldV3::canonical_local_terrain_v1(prior.clone()).unwrap();
+        let origin = Position::ORIGIN.chunk();
+        let outer = ChunkCoord { x: 2, y: 0 };
+        w.gather(1, Resource::Wood, 7).unwrap();
+        assert!(w.query_chunk(outer).is_err());
+        assert_eq!(
+            w.offer_destination(1, Position { x: 64, y: 0 }),
+            Err(V3Error::NoRoute)
+        );
+        let pre = w.query_chunk(origin).unwrap();
+        let compact = w.to_compact_v20().unwrap();
+        let hash = w.hash().unwrap();
+        let mut invalid = next.clone();
+        invalid.chunks[12].samples[0] = if invalid.chunks[12].samples[0] == 1 {
+            2
+        } else {
+            1
+        };
+        assert_eq!(
+            w.extend_local_terrain_v2(&digest, invalid),
+            Err(V3Error::Invalid)
+        );
+        assert_eq!(
+            w.extend_local_terrain_v2(&"a".repeat(64), next.clone()),
+            Err(V3Error::Invalid)
+        );
+        assert_eq!(w.hash().unwrap(), hash);
+        assert_eq!(w.to_compact_v20().unwrap(), compact);
+        let mut other = w.clone();
+        other.advance(1, 1).unwrap();
+        assert!(other.pending_days() > 0);
+        let pending = other.hash().unwrap();
+        assert_eq!(
+            other.extend_local_terrain_v2(&digest, next.clone()),
+            Err(V3Error::Busy)
+        );
+        assert_eq!(other.hash().unwrap(), pending);
+        let mut before = serde_json::to_value(&w).unwrap();
+        before.as_object_mut().unwrap().remove("local_terrain_v1");
+        let modified = w.modified_chunks();
+        w.extend_local_terrain_v2(&digest, next.clone()).unwrap();
+        let mut after = serde_json::to_value(&w).unwrap();
+        after.as_object_mut().unwrap().remove("local_terrain_v1");
+        assert_eq!(before, after);
+        assert_eq!(w.modified_chunks(), modified);
+        assert_eq!(w.query_chunk(origin).unwrap(), pre);
+        assert_eq!(w.entity(1).unwrap().inventory(Resource::Wood), 7);
+        let new_chunk = w.query_chunk(outer).unwrap();
+        assert_eq!(new_chunk.terrain, Terrain::Forest);
+        assert_eq!(new_chunk.original, Terrain::Forest.capacities());
+        assert_eq!(w.modified_chunks(), modified);
+        let route = w.route(Position::ORIGIN, Position { x: 64, y: 0 }).unwrap();
+        assert_eq!(route.back(), Some(&Position { x: 64, y: 0 }));
+        assert!(route.iter().any(|p| p.chunk() == outer));
+        assert_eq!(
+            w.query_chunk(ChunkCoord { x: 3, y: 0 }),
+            Err(V3Error::Invalid)
+        );
+        let after_hash = w.hash().unwrap();
+        assert_eq!(
+            w.extend_local_terrain_v2(&digest, next),
+            Err(V3Error::Invalid)
+        );
+        assert_eq!(w.hash().unwrap(), after_hash);
+        let restored = WorldV3::from_compact_v20(&w.to_compact_v20().unwrap()).unwrap();
+        assert_eq!(restored.hash().unwrap(), after_hash);
+        let restored = WorldV3::from_json(&w.to_json().unwrap()).unwrap();
+        assert_eq!(restored.hash().unwrap(), after_hash);
+        assert_eq!(
+            WorldV3::from_compact_v20(&compact).unwrap().hash().unwrap(),
+            hash
+        );
+        assert!(w.valid());
+        let mut a = w.clone();
+        let mut b = restored;
+        a.advance(3, u32::MAX).unwrap();
+        b.advance(3, 1).unwrap();
+        while b.pending_days() > 0 {
+            b.advance(0, 3).unwrap();
+        }
+        assert_eq!(a.hash().unwrap(), b.hash().unwrap());
+        println!(
+            "NATIVE_LOCAL_EXPANSION old={} new={} before={} after={} replay={}",
+            digest,
+            w.local_terrain_contract_v1()
+                .unwrap()
+                .source_hash()
+                .unwrap(),
+            hash,
+            after_hash,
+            a.hash().unwrap()
+        );
+    }
+    #[test]
+    fn actual_expanded_freshwater_shore_is_blocked_without_stock() {
+        let old = LocalTerrainContractV1::parse(include_bytes!(
+            "../../tests/fixtures/local_terrain_actual_expansion_shore_v1.json"
+        ))
+        .unwrap();
+        let next = LocalTerrainContractV1::parse_expansion_v2(include_bytes!(
+            "../../tests/fixtures/local_terrain_actual_expansion_shore_v2.json"
+        ))
+        .unwrap();
+        let digest = old.source_hash().unwrap();
+        assert_eq!(
+            digest,
+            "95da40314a1d3c5165f6404c5344fbd77c92756627afd976d6b563759bb46b85"
+        );
+        assert_eq!(
+            next.source_hash().unwrap(),
+            "80af09002e1742ec5375476ddf763f33f58c049894b2b76e59c31d9bfab2e96f"
+        );
+        let blocked = next
+            .chunks
+            .iter()
+            .filter(|c| c.classification == Terrain::Unmapped)
+            .collect::<Vec<_>>();
+        assert_eq!(blocked.len(), 5);
+        let freshwater = blocked
+            .iter()
+            .flat_map(|c| &c.samples)
+            .filter(|s| **s / 16 == 2)
+            .count();
+        assert_eq!(freshwater, 2293);
+        let mut w = WorldV3::canonical_local_terrain_v1(old).unwrap();
+        w.extend_local_terrain_v2(&digest, next.clone()).unwrap();
+        let hash = w.hash().unwrap();
+        assert_eq!(w.modified_chunks(), 0);
+        for c in blocked {
+            let coord = ChunkCoord { x: c.x, y: c.y };
+            assert_eq!(w.query_chunk(coord), Err(V3Error::Invalid));
+            assert_eq!(
+                w.offer_destination(
+                    1,
+                    Position {
+                        x: c.x * 32,
+                        y: c.y * 32
+                    }
+                ),
+                Err(V3Error::NoRoute)
+            );
+        }
+        assert_eq!(w.modified_chunks(), 0);
+        assert_eq!(w.hash().unwrap(), hash);
+        assert_eq!(
+            w.query_chunk(ChunkCoord { x: 2, y: 0 }).unwrap().terrain,
+            Terrain::Forest
+        );
+        assert_eq!(
+            WorldV3::from_compact_v20(&w.to_compact_v20().unwrap())
+                .unwrap()
+                .hash()
+                .unwrap(),
+            hash
+        );
+        println!(
+            "ACTUAL_EXPANDED_SHORE freshwater_samples={} blocked=5 state={}",
+            freshwater, hash
+        );
+    }
+    #[test]
+    fn expansion_contract_rejects_wrong_shape_lineage_and_unsupported_grants() {
+        let next = LocalTerrainContractV1::parse_expansion_v2(EXPANDED).unwrap();
+        let mut bad = next.clone();
+        bad.chunks.pop();
+        assert!(!bad.valid(20261227));
+        let mut bad = next.clone();
+        bad.chunks[0] = bad.chunks[1].clone();
+        assert!(!bad.valid(20261227));
+        let mut bad = next.clone();
+        bad.atlas_sha256 = "a".repeat(64);
+        assert!(!bad.valid(20261227));
+        let mut bad = next.clone();
+        bad.parent_sha256 = Some("a".repeat(64));
+        assert!(!bad.valid(20261227));
+        let mut bad = next.clone();
+        bad.radius_cells = 128;
+        assert!(!bad.valid(20261227));
+        let mut bad = next.clone();
+        bad.chunks[0].samples[0] = 46;
+        assert!(!bad.valid(20261227));
+        let mut bad = next.clone();
+        for c in bad
+            .chunks
+            .iter_mut()
+            .filter(|c| c.x.abs() == 2 || c.y.abs() == 2)
+        {
+            c.samples.fill(4 * 16);
+            c.classification = Terrain::Unmapped;
+        }
+        assert!(!bad.valid(20261227));
+        let mut v1 = serde_json::to_value(actual()).unwrap();
+        v1.as_object_mut()
+            .unwrap()
+            .insert("parent_sha256".into(), serde_json::Value::Null);
+        assert!(LocalTerrainContractV1::parse(&serde_json::to_vec(&v1).unwrap()).is_err());
+        let mut standard = WorldV3::canonical_v20(20261227);
+        let hash = standard.hash().unwrap();
+        assert_eq!(
+            standard.extend_local_terrain_v2(&next.parent_v1().source_hash().unwrap(), next),
+            Err(V3Error::Invalid)
+        );
+        assert_eq!(standard.hash().unwrap(), hash);
     }
     #[test]
     fn actual_spherical_receipt_gates_native_capacity_and_unknown_chunks() {

@@ -152,3 +152,12 @@ selected living resident's latest completed-day trace records only actual
 committed cardinal cell assignments (at most 13 cells including start).
 This transient presentation observation does not change save bytes, state
 hashes, queued plans, native authority or elapsed simulation time.
+
+### Guarded mapped local expansion (additive ABI20)
+An explicitly initialized, fully verified dry 3×3 native chart can extend
+once at an idle completed-day boundary to a matching 5×5 receipt. The
+central nine source records and old receipt digest remain exact, absent
+or unsupported chunks remain inaccessible, and existing ownership and
+simulation work cannot change during extension. This is bounded local
+source integration, not whole-planet allocation. See
+[the schema-2 terrain contract](docs/native-local-terrain-expansion-v2.md).

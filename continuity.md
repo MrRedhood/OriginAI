@@ -371,3 +371,26 @@ all public header and C consumers, complete release benchmarks and
 29638bdc5457bd45c5d397815ac1622456893441a64c4a41d7e66f56b85ab3a7.
 New exported functions are additive; Android CI and actual consumer
 APK validation remain separate.
+
+### 2026-12-29 guarded local chart extension
+Additive v20 terrain schema2 accepts one explicit idle 3×3→5×5 source
+extension. Parent receipt reconstructed and exact hash checked on every
+new receipt/load; all existing central classes/samples/anchor/revisions
+unchanged. New valid dry classes use existing lazy native capacities
+only; existing owned stock, routes, day, settlements, pending work and
+Great Renewal status preserved. Mixed/unmapped/saline chunks are blocked,
+no fabricated subcell path or resource. Actual seed42891 fixed outer16
+forest receipt f2d388… and actual shoreline fixture five mixed chunks
+blocked (2,293 freshwater samples), eleven forest. Prior original v1
+compact byte identity independently reverified (2670 bytes, SHA
+cc645e837e6af9367a04928bc8300471869d43ac3b674415e81b2bed777bcfc5);
+old capable observer binary reads v1 and rejects schema2 explicitly.
+Actual new release SHA e0c5a897a6d6c2b35a0ef01e92a79cfed4b6fe5a85487fe3070dcd1326b660c4.
+Separate OriginFall mapped v2 checkpoint is required; no physical
+Android/full planet alignment claim. See docs/native-local-terrain-expansion-v2.md.
+Final official host gate exit0: 324 Rust passed (294 library, 30 integration),
+2 prior ignored, C++3/3, strict fmt/Clippy, exact 2065 exports and public
+headers, all native C consumers including real expansion, Python37, full
+release benchmarks and 200-module audit. Actual independent extension
+frontend 37/37 host checks is separate OriginFall evidence; Android
+native CI and game APK validation remain pending for this exact commit.

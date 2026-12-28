@@ -208,3 +208,8 @@ output unchanged. The observer is deliberately not serialized or hashed,
 and cannot alter movement, resource transfers, decisions or pending work.
 The UI may render time-compressed interpolation along consecutive
 observed centres only; the final authoritative endpoint remains exact.
+
+See [guarded local terrain expansion schema 2](native-local-terrain-expansion-v2.md)
+for the additive v20 idle-only 3×3→5×5 receipt contract. The matching actual
+central nine source rows and prior digest must remain exact; no whole-planet
+allocation or native import of independent game stock is implied.

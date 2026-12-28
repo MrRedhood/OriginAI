@@ -1485,6 +1485,7 @@ originai_v20_establish
 originai_v20_execution
 originai_v20_expedition
 originai_v20_expedition_count
+originai_v20_extend_local_terrain_v2
 originai_v20_family_event
 originai_v20_family_events
 originai_v20_footpath

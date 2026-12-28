@@ -59,6 +59,12 @@ uint32_t originai_v20_create(uint64_t seed,uint32_t mode,uint32_t count,OriginAI
  * out fresh/disjoint; source bytes readable for len; no callback ownership. */
 uint32_t originai_v20_create_local_terrain_v1(uint64_t seed,const uint8_t *bytes,uint32_t len,OriginAIWorldV20 **out);
 /* 64 non-NUL ASCII hex bytes; Invalid for normal procedural worlds. */
+/* One explicit idle-only expansion of a full dry 3x3 source to exactly 5x5.
+ * prior is 64 readable lowercase hex ASCII bytes; receipt <=256 KiB.
+ * Schema 2 contains parent_sha256 and the unchanged original nine records.
+ * Failures do not change authoritative state. Source hash getter returns current digest. */
+#define ORIGINAI_V20_HAS_LOCAL_TERRAIN_EXPANSION_V2 1
+uint32_t originai_v20_extend_local_terrain_v2(OriginAIWorldV20 *world,const uint8_t *prior,const uint8_t *bytes,uint32_t len);
 uint32_t originai_v20_local_terrain_hash_v1(OriginAIWorldV20 *world,uint8_t *out);
 
 uint32_t originai_v20_close(OriginAIWorldV20 *world);
