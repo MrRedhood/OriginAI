@@ -152,6 +152,15 @@ static int view_probe(void){
     CHECK(originai_v20_add_plots(w,&plot,1)==0);
     CHECK(originai_v20_purpose_continuity(w,1,2)==1);
     CHECK(originai_v20_purpose_continuity(w,1,1)==0);
+    OriginAIOverviewRequestV20 area={-1,-1,2,2,2,2};
+    OriginAIOverviewCellV20 cells[4]={0};
+    uint32_t day=99;
+    cells[0].trees=99;
+    CHECK(originai_v20_overview(w,&area,cells,3,&day)==4);
+    CHECK(cells[0].trees==99 && day==99);
+    CHECK(originai_v20_overview(w,&area,cells,4,&day)==0);
+    CHECK(day==0 && cells[0].trees==0 && cells[3].residents==5);
+    CHECK(cells[3].plots==1 && cells[3].trees==1 && cells[3].moisture_sum==50);
     OriginAIViewRequestV20 q={0,0,0,1,1};
     OriginAIViewRowV20 rows[2];
     OriginAIViewPageV20 page;
@@ -173,9 +182,12 @@ static int view_probe(void){
     OriginAIProgressV20 progress;
     CHECK(originai_v20_advance(w,1,1,&progress)==0);
     CHECK(originai_v20_view(w,&q,rows,2,&page)==3);
+    CHECK(originai_v20_overview(w,&area,cells,4,&day)==3 && day==0);
     CHECK(originai_v20_advance(w,0,1000,&progress)==0);
     q.x=0;
     CHECK(originai_v20_view(w,&q,rows,2,&page)==0 && page.day==1);
+    CHECK(originai_v20_overview(w,&area,cells,4,&day)==0 && day==1);
+    CHECK(cells[3].moisture_sum==rows[0].moisture);
     CHECK(originai_v20_close(w)==0);
     return 0;
 }

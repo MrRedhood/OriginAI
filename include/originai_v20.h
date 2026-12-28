@@ -564,6 +564,29 @@ uint32_t originai_v20_view(OriginAIWorldV20*,const OriginAIViewRequestV20*,
 /* Adult living humans only. Enable (1) or disable (0) progress-based review
  * of an individual's own purpose at an idle day boundary. */
 uint32_t originai_v20_purpose_continuity(OriginAIWorldV20*,uint64_t id,uint32_t enabled);
+/* Zoomed-out snapshot of the detailed world. Request a tile rectangle
+ * [x,x+width) by [y,y+height). Each grid dimension must be 1..64 and no
+ * greater than the corresponding tile dimension. Whole-world rectangle:
+ * {-20000000,-20000000,40000000,40000000,64,64}.
+ * Supply at least columns*rows cells, row-major, increasing y then x.
+ * Column = floor((tile_x-x)*columns/width), likewise for row.
+ * Empty cells are zeroed. Errors leave outputs unchanged. BUSY while advancing.
+ * Residents count living entities of all species, excluding synthetic ledger
+ * estimates. Plot sums cover registered plots only. canopy_sum uses the smaller
+ * of tree canopy and health (0..100). Stressed means health below 60.
+ * seedlings_pending counts viable seed cohorts. visits_today counts plots
+ * tended on the returned day. Cache between world edits and completed days. */
+typedef struct {
+    int32_t x,y;
+    uint32_t width,height,columns,rows;
+} OriginAIOverviewRequestV20;
+typedef struct {
+    uint32_t residents,settlements,plots,trees;
+    uint32_t seedlings_pending,stressed_trees,canopy_sum,moisture_sum;
+    uint32_t erosion_sum,debris_sum,visits_today;
+} OriginAIOverviewCellV20;
+uint32_t originai_v20_overview(OriginAIWorldV20*,const OriginAIOverviewRequestV20*,
+    OriginAIOverviewCellV20*,uint32_t capacity,uint32_t *day);
 #ifdef __cplusplus
 }
 #endif

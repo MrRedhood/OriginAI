@@ -422,6 +422,28 @@ impl SpatialIndex {
 }
 
 impl WorldV3 {
+    /// Occupied tiles only. No per-resident profile or empty terrain traversal.
+    pub(crate) fn occupied_tiles(&self) -> impl Iterator<Item = (Position, u32)> + '_ {
+        self.spatial_index.cells.iter().map(|(&key, ids)| {
+            (
+                Position {
+                    x: (key >> 32) as i32,
+                    y: key as u32 as i32,
+                },
+                ids.len() as u32,
+            )
+        })
+    }
+    pub(crate) fn settlement_tiles(&self) -> impl Iterator<Item = Position> + '_ {
+        self.settlements.values().map(|s| s.position())
+    }
+    pub(crate) fn require_idle_view(&self) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        if self.pending_days != 0 {
+            return Err(V3Error::Busy);
+        }
+        Ok(())
+    }
     /// Read a completed-day rectangle in row-major order, plot before residents.
     /// The continuation key encodes the next tile and minimum record ID.
     /// Record IDs are bounded by MAX_SYNTHETIC_RECORDS_V10 and fit in 32 bits.
@@ -432,9 +454,7 @@ impl WorldV3 {
         height: u32,
         start: u64,
     ) -> Result<impl Iterator<Item = (u64, Position, Option<&Entity>)> + '_, V3Error> {
-        if self.pending_days != 0 || self.cursor.is_some() {
-            return Err(V3Error::Busy);
-        }
+        self.require_idle_view()?;
         if !origin.valid()
             || !(1..=64).contains(&width)
             || !(1..=64).contains(&height)

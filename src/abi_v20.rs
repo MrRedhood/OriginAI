@@ -2203,3 +2203,174 @@ op!(originai_v20_view(request:*const ViewRequest20,rows:*mut ViewRow20,capacity:
 op!(originai_v20_purpose_continuity(id:u64,enabled:u32)|w|{
     match enabled{0=>w.set_purpose_continuity(id,false),1=>w.set_purpose_continuity(id,true),_=>Err(V3Error::Invalid)}
 });
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OverviewRequest20 {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub columns: u32,
+    pub rows: u32,
+}
+#[repr(C)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OverviewCell20 {
+    pub residents: u32,
+    pub settlements: u32,
+    pub plots: u32,
+    pub trees: u32,
+    pub seedlings_pending: u32,
+    pub stressed_trees: u32,
+    pub canopy_sum: u32,
+    pub moisture_sum: u32,
+    pub erosion_sum: u32,
+    pub debris_sum: u32,
+    pub visits_today: u32,
+}
+impl OverviewRequest20 {
+    fn size(self) -> Result<usize, V3Error> {
+        if !(1..=64).contains(&self.columns)
+            || !(1..=64).contains(&self.rows)
+            || self.width < self.columns
+            || self.height < self.rows
+            || !(Position {
+                x: self.x,
+                y: self.y,
+            })
+            .valid()
+            || i64::from(self.x) + i64::from(self.width) > i64::from(WORLD_LIMIT)
+            || i64::from(self.y) + i64::from(self.height) > i64::from(WORLD_LIMIT)
+        {
+            return Err(V3Error::Invalid);
+        }
+        Ok((self.columns * self.rows) as usize)
+    }
+    fn index(self, p: Position) -> Option<usize> {
+        let x = (p.x - self.x) as u32;
+        let y = (p.y - self.y) as u32;
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        // A valid rectangle is at most 40 million tiles wide. Scaling by 64 fits u32.
+        Some(
+            ((y * self.rows / self.height) * self.columns + x * self.columns / self.width) as usize,
+        )
+    }
+    fn collect(self, w: &WorldV3, capacity: u32) -> Result<Vec<OverviewCell20>, V3Error> {
+        w.require_idle_view()?;
+        let size = self.size()?;
+        if size > capacity as usize {
+            return Err(V3Error::Capacity);
+        }
+        let mut cells = vec![OverviewCell20::default(); size];
+        for (pos, n) in w.occupied_tiles() {
+            if let Some(i) = self.index(pos) {
+                cells[i].residents += n;
+            }
+        }
+        for pos in w.settlement_tiles() {
+            if let Some(i) = self.index(pos) {
+                cells[i].settlements += 1;
+            }
+        }
+        for p in w.plots() {
+            let Some(i) = self.index(p.position) else {
+                continue;
+            };
+            let c = &mut cells[i];
+            c.plots += 1;
+            c.moisture_sum += u32::from(p.moisture);
+            c.erosion_sum += u32::from(p.erosion);
+            c.debris_sum += u32::from(p.debris);
+            c.seedlings_pending += u32::from(p.seed.is_some());
+            c.visits_today += u32::from(p.last_visit.is_some_and(|v| v.day == w.completed_day()));
+            if let Some(t) = p.tree {
+                c.trees += 1;
+                c.stressed_trees += u32::from(t.health < 60);
+                c.canopy_sum += u32::from(t.canopy().min(t.health));
+            }
+        }
+        Ok(cells)
+    }
+}
+op!(originai_v20_overview(request:*const OverviewRequest20,out:*mut OverviewCell20,capacity:u32,day:*mut u32)|w|{
+ check(request)?;check(out)?;check(day)?;
+ let q=unsafe{*request};
+ let cells=q.collect(w,capacity)?;
+ unsafe{ptr::copy_nonoverlapping(cells.as_ptr(),out,cells.len());put(day,w.completed_day())}
+});
+
+#[cfg(test)]
+mod overview_tests {
+    use super::*;
+    #[test]
+    fn whole_map_matches_records_across_replay() {
+        let mut w = WorldV3::synthetic_region_v20(42, 300).unwrap();
+        let edge = WORLD_LIMIT - 1;
+        w.add_plots(&[
+            (
+                Position {
+                    x: -WORLD_LIMIT,
+                    y: -WORLD_LIMIT,
+                },
+                6,
+                Some(147),
+            ),
+            (Position { x: edge, y: edge }, 7, None),
+        ])
+        .unwrap();
+        let q = OverviewRequest20 {
+            x: -WORLD_LIMIT,
+            y: -WORLD_LIMIT,
+            width: (WORLD_LIMIT * 2) as u32,
+            height: (WORLD_LIMIT * 2) as u32,
+            columns: 64,
+            rows: 64,
+        };
+        assert_eq!(q.collect(&w, 4095), Err(V3Error::Capacity));
+        assert_eq!(
+            OverviewRequest20 {
+                width: u32::MAX,
+                ..q
+            }
+            .size(),
+            Err(V3Error::Invalid)
+        );
+        w.advance(2, 1).unwrap();
+        assert_eq!(q.collect(&w, 4096), Err(V3Error::Busy));
+        w.advance(0, 10000).unwrap();
+        let hash = w.hash().unwrap();
+        let cells = q.collect(&w, 4096).unwrap();
+        assert_eq!(cells[0].trees, 1);
+        assert_eq!(cells[4095].plots, 1);
+        let mut totals = vec![0u32; 4096];
+        for e in w.entities().filter(|e| e.life() == Life::Alive) {
+            totals[q.index(e.position()).unwrap()] += 1;
+        }
+        assert_eq!(
+            totals,
+            cells.iter().map(|c| c.residents).collect::<Vec<_>>()
+        );
+        assert_eq!(hash, w.hash().unwrap());
+        let restored = WorldV3::from_compact_v20(&w.to_compact_v20().unwrap()).unwrap();
+        assert_eq!(cells, q.collect(&restored, 4096).unwrap());
+    }
+    #[test]
+    fn uneven_bins_exclude_outside_tiles() {
+        let q = OverviewRequest20 {
+            x: -2,
+            y: -1,
+            width: 5,
+            height: 3,
+            columns: 2,
+            rows: 2,
+        };
+        assert_eq!(q.size(), Ok(4));
+        assert_eq!(q.index(Position::ORIGIN), Some(0));
+        assert_eq!(q.index(Position { x: 1, y: 1 }), Some(3));
+        assert_eq!(q.index(Position { x: -3, y: 1 }), None);
+        assert_eq!(q.index(Position { x: 3, y: -1 }), None);
+    }
+}
