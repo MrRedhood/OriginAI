@@ -1583,6 +1583,10 @@ originai_v20_waste_exposure
 originai_v20_withdraw
 originai_v20_withdraw_good
 originai_v20_work_profile
+originai_v20_workforce_close
+originai_v20_workforce_create
+originai_v20_workforce_free
+originai_v20_workforce_request
 originai_v3_advance
 originai_v3_chunk
 originai_v3_close

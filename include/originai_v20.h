@@ -635,6 +635,13 @@ uint32_t originai_v20_district_deliver(OriginAIDistrictV20 *from,OriginAIDistric
 uint32_t originai_v20_district_save(const OriginAIDistrictV20*,uint8_t *out,uint32_t capacity,uint32_t *needed);
 uint32_t originai_v20_district_load(const uint8_t*,uint32_t len,OriginAIDistrictV20**);
 uint32_t originai_v20_district_close(OriginAIDistrictV20*);
+/* Separate Godot workforce session. UTF-8 JSON. One exclusive owner per session.
+ * Free each response with the matching function, including error responses. */
+typedef struct OriginAIWorkforceV20 OriginAIWorkforceV20;
+OriginAIWorkforceV20 *originai_v20_workforce_create(void);
+char *originai_v20_workforce_request(OriginAIWorkforceV20*,const uint8_t*,uint32_t);
+void originai_v20_workforce_free(char*);
+void originai_v20_workforce_close(OriginAIWorkforceV20*);
 #ifdef __cplusplus
 }
 #endif

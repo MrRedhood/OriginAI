@@ -1,8 +1,11 @@
 //! A continuous district branched from an era census. Every resident plans from
 //! the same opening stocks. Resolve scarce inputs before publishing any output.
 //! This local scenario does not rewrite the steady-state projection.
+pub mod careers;
+pub mod linked;
 use super::{Assets, Incarnation, Kind, Projection, Stop, LAST_DAY};
 use crate::{mind::Personality, world_v3::mix};
+use careers::{Phase, Workforce};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -46,6 +49,8 @@ pub struct Stores {
 pub struct Report {
     pub day: u128,
     pub workers: [u64; 4],
+    pub professional_shifts: u64,
+    pub care_visits: u64,
     /// Residents who reached the model lifespan and were succeeded after work.
     pub successions: u32,
     /// Excess over local storage, available to transfer elsewhere.
@@ -56,6 +61,7 @@ pub struct Report {
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct District {
+    workforce: Workforce,
     start: u128,
     seed: u64,
     base_year: u128,
@@ -109,6 +115,7 @@ impl Projection {
             residents.push(Citizen::new(self.seed, identity));
         }
         Ok(District {
+            workforce: Workforce::default(),
             start: self.day(),
             seed: self.seed,
             base_year: self.years,
@@ -285,6 +292,8 @@ impl District {
                 Ok::<(), Stop>(())
             })?;
         }
+        let (professional_shifts, mut care) = self.workforce.plan(&self.residents, day, &mut plans);
+        let mut care_visits = 0;
         let mut workers = [0; 4];
         let mut accepted = vec![false; n];
         // Rotate ties so a low slot cannot monopolise a facility.
@@ -346,7 +355,12 @@ impl District {
                     *penalty = penalty.saturating_sub(1)
                 }
             }
-            if accepted[i] {
+            let phase = self.workforce.contracts.get(&i).map(|job| job.phase);
+            if matches!(phase, Some(Phase::Working)) {
+                c.fatigue += 8;
+            } else if matches!(phase, Some(Phase::Outbound | Phase::Returning)) {
+                c.fatigue = (c.fatigue + 2).min(78);
+            } else if accepted[i] {
                 if c.goal != plans[i] || c.commitment == 0 {
                     c.goal = plans[i];
                     c.commitment = 5 + c.traits.patience / 5;
@@ -358,23 +372,31 @@ impl District {
             } else {
                 c.fatigue = c.fatigue.saturating_sub(24);
             }
+            if care > 0 && c.fatigue >= 55 && phase != Some(Phase::Working) {
+                c.fatigue -= 8;
+                care -= 1;
+                care_visits += 1;
+            }
         }
         self.elapsed += 1;
         let mut successions = 0;
         if self.elapsed.is_multiple_of(365) {
-            for c in &mut self.residents {
+            for (i, c) in self.residents.iter_mut().enumerate() {
                 c.identity.age_years += 1;
                 if c.identity.age_years == Kind::Resident.life() {
                     let mut identity = c.identity;
                     identity.age_years = 0;
                     identity.generation += 1;
                     *c = Citizen::new(self.seed, identity);
+                    self.workforce.contracts.remove(&i);
                     successions += 1;
                 }
             }
         }
         self.stores = next;
         Ok(Report {
+            professional_shifts,
+            care_visits,
             day,
             successions,
             surplus,
@@ -393,6 +415,8 @@ struct Personal(Action, u8, u8, u8, u8, Action, Action, [u16; 4], [u8; 4]);
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Snapshot {
+    #[serde(default, skip_serializing_if = "Workforce::empty")]
+    workforce: Workforce,
     seed: u64,
     region: u32,
     first: u64,
@@ -409,6 +433,7 @@ impl District {
     pub fn save(&self) -> Result<Vec<u8>, Stop> {
         let first = self.residents[0].identity;
         let snapshot = Snapshot {
+            workforce: self.workforce.clone(),
             seed: self.seed,
             region: first.region,
             first: first.slot,
@@ -522,7 +547,11 @@ impl District {
             c.failures = failures;
             residents.push(c)
         }
+        if !s.workforce.valid(&residents) {
+            return Err(Stop::Corrupt);
+        }
         Ok(Self {
+            workforce: s.workforce,
             start: s.start,
             base_year: s.base_year,
             seed: s.seed,
