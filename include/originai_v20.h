@@ -513,8 +513,26 @@ typedef struct {
 } OriginAIWasteV20;
 uint32_t originai_v20_set_waste_pressure(OriginAIWorldV20*,uint32_t enabled);
 uint32_t originai_v20_waste_exposure(OriginAIWorldV20*,uint64_t settlement,OriginAIWasteV20*);
+/* Landscape extension. Coordinates are signed world tiles, profiles 1..54.
+ * plant is a native OriginFall PLT number or zero for bare ground.
+ * Batch addition is atomic at an idle day boundary, up to 8192 total plots.
+ * Query care codes: 0 none, 1 irrigation, 2 drainage, 3 erosion control.
+ * Absent trees, seeds and visits have zero fields. */
+typedef struct {
+    int32_t x,y;
+    uint32_t profile,plant;
+} OriginAIPlotInputV20;
+typedef struct {
+    uint64_t actor;
+    uint32_t visit_day,care,profile,plant,health,growth_days;
+    uint32_t moisture,runoff,erosion,debris,seed_plant,warm_days;
+} OriginAIPlotStateV20;
+uint32_t originai_v20_add_plots(OriginAIWorldV20*,const OriginAIPlotInputV20 *rows,uint32_t count);
+uint32_t originai_v20_plot(OriginAIWorldV20*,int32_t x,int32_t y,OriginAIPlotStateV20 *out);
+/* Stable UI name, including for old Child-/Synthetic- records. Supply 81 bytes.
+ * Capacity includes the terminating NUL. Written length excludes it. */
+uint32_t originai_v20_display_name(OriginAIWorldV20*,uint64_t id,uint8_t *out,uint32_t capacity,uint32_t *len);
 #ifdef __cplusplus
 }
 #endif
 #endif
-

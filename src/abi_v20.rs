@@ -2040,3 +2040,57 @@ op!(originai_v20_set_camp_reserves(enabled:u32)|w|{
 op!(originai_v20_camp_reserves(out:*mut u32)|w|{
     unsafe{put(out,u32::from(w.camp_reserves()))}
 });
+
+#[repr(C)]
+pub struct PlotInput20 {
+    pub x: i32,
+    pub y: i32,
+    pub profile: u32,
+    pub plant: u32,
+}
+#[repr(C)]
+pub struct PlotState20 {
+    pub actor: u64,
+    pub visit_day: u32,
+    pub care: u32,
+    pub profile: u32,
+    pub plant: u32,
+    pub health: u32,
+    pub growth_days: u32,
+    pub moisture: u32,
+    pub runoff: u32,
+    pub erosion: u32,
+    pub debris: u32,
+    pub seed_plant: u32,
+    pub warm_days: u32,
+}
+op!(originai_v20_add_plots(rows:*const PlotInput20,count:u32)|w|{
+ check(rows)?;
+ if count==0{return Err(V3Error::Invalid)}
+ if count as usize>landscape::MAX_PLOTS{return Err(V3Error::Capacity)}
+ let mut batch=Vec::with_capacity(count as usize);
+ for r in unsafe{std::slice::from_raw_parts(rows,count as usize)}{
+ let plant=u16::try_from(r.plant).map_err(|_|V3Error::Invalid)?;
+ let profile=u8::try_from(r.profile).map_err(|_|V3Error::Invalid)?;
+ batch.push((Position{x:r.x,y:r.y},profile,(plant!=0).then_some(plant)));
+ }
+ w.add_plots(&batch)
+});
+op!(originai_v20_plot(x:i32,y:i32,out:*mut PlotState20)|w|{
+ use landscape::Care;
+ let p=w.plot(Position{x,y}).ok_or(V3Error::Invalid)?;
+ unsafe{put(out,PlotState20{
+ actor:p.last_visit.map_or(0,|v|v.actor),visit_day:p.last_visit.map_or(0,|v|v.day),
+ care:p.last_visit.map_or(0,|v|match v.care{Care::Irrigate=>1,Care::Drain=>2,Care::Brace=>3}),
+ profile:p.profile.into(),plant:p.tree.map_or(0,|t|t.plant.into()),health:p.tree.map_or(0,|t|t.health.into()),growth_days:p.tree.map_or(0,|t|t.growth_days),
+ moisture:p.moisture.into(),runoff:p.runoff_store.into(),erosion:p.erosion.into(),debris:p.debris.into(),
+ seed_plant:p.seed.map_or(0,|s|s.plant.into()),warm_days:p.seed.map_or(0,|s|s.warm_days.into())
+ })}
+});
+op!(originai_v20_display_name(id:u64,out:*mut u8,capacity:u32,len:*mut u32)|w|{
+ check(len)?;
+ let name=w.display_name(id).ok_or(V3Error::Invalid)?;
+ if capacity as usize<=name.len(){return Err(V3Error::Capacity)}
+ check(out)?;
+ unsafe{ptr::copy_nonoverlapping(name.as_ptr(),out,name.len());out.add(name.len()).write(0);put(len,name.len() as u32)}
+});

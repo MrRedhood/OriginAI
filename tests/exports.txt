@@ -1406,6 +1406,7 @@ originai_v19_withdraw_good
 originai_v19_work_profile
 originai_v20_abandon_task
 originai_v20_active_pregnancy
+originai_v20_add_plots
 originai_v20_advance
 originai_v20_archive_count
 originai_v20_archive_observation
@@ -1460,6 +1461,7 @@ originai_v20_disease
 originai_v20_disease_event
 originai_v20_disease_events
 originai_v20_disease_population
+originai_v20_display_name
 originai_v20_ecology
 originai_v20_ecology_cells
 originai_v20_economy_totals
@@ -1506,6 +1508,7 @@ originai_v20_offer_travel
 originai_v20_parenthood_gate
 originai_v20_person_culture
 originai_v20_personal_goods
+originai_v20_plot
 originai_v20_policy_vote
 originai_v20_population
 originai_v20_post_supply

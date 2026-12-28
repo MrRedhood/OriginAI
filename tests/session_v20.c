@@ -124,7 +124,29 @@ static int camp_probe(void) {
     REPORT("CAMP_OK abi=%s hash=%.*s founded_day=%u\n", TEST_ABI, 64, (const char*)hash, site.founded_day);
     return 0;
 }
+static int landscape_probe(void){
+    OriginAIWorldV20 *w=NULL;
+    CHECK(originai_v20_create(9,1,5,&w)==0);
+    OriginAIPlotInputV20 rows[]={{0,0,6,147},{1,0,7,1}};
+    OriginAIPlotStateV20 p;
+    CHECK(originai_v20_add_plots(w,rows,2)==1);
+    CHECK(originai_v20_plot(w,0,0,&p)==1);
+    rows[1].plant=155;
+    CHECK(originai_v20_add_plots(w,rows,2)==0);
+    CHECK(originai_v20_plot(w,0,0,&p)==0 && p.plant==147 && p.health==100);
+    uint8_t name[81];
+    uint32_t len=0;
+    CHECK(originai_v20_display_name(w,1,name,1,&len)==4);
+    CHECK(originai_v20_display_name(w,1,name,sizeof name,&len)==0);
+    CHECK(strlen((char*)name)==len && len>0 && !strchr((char*)name,'-'));
+    OriginAIProgressV20 progress;
+    CHECK(originai_v20_advance(w,1,1000,&progress)==0);
+    CHECK(originai_v20_plot(w,1,0,&p)==0 && p.plant==155);
+    CHECK(originai_v20_close(w)==0);
+    return 0;
+}
 int originai_v20_probe(void){
+    CHECK(landscape_probe()==0);
     CHECK(camp_probe() == 0);
     CHECK(waste_probe() == 0);
     CHECK(originai_v20_version()==20);

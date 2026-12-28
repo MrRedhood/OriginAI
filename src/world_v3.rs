@@ -1863,6 +1863,47 @@ impl WorldV3 {
     }
 }
 
+// Five distinct syllable positions encode twenty bits. The odd multiplier is
+// invertible modulo 2^20, covering every supported lifetime record in a world.
+fn generated_name(seed: u64, id: u64) -> String {
+    const START: [&str; 16] = [
+        "An", "Ka", "Mi", "Jo", "Vi", "El", "Sa", "Ta", "No", "Ar", "Ya", "De", "Li", "Na", "Ro",
+        "Zu",
+    ];
+    const MID: [&str; 16] = [
+        "va", "ri", "la", "ne", "si", "ra", "ki", "na", "to", "mi", "vi", "ha", "da", "li", "yo",
+        "an",
+    ];
+    const END: [&str; 16] = [
+        "ri", "en", "in", "el", "ra", "av", "ya", "an", "as", "il", "na", "ar", "or", "is", "ai",
+        "un",
+    ];
+    let code = (id
+        .wrapping_mul(0x9e3779b1)
+        .wrapping_add(seed ^ (seed >> 20) ^ (seed >> 40) ^ (seed >> 60))) as usize;
+    format!(
+        "{}{} {}{}{}",
+        START[code & 15],
+        END[(code >> 4) & 15],
+        START[(code >> 8) & 15],
+        MID[(code >> 12) & 15],
+        END[(code >> 16) & 15]
+    )
+}
+impl WorldV3 {
+    /// Stable UI name for legacy and new citizens. Save identifiers stay unchanged.
+    pub fn display_name(&self, id: u64) -> Option<String> {
+        let e = self.entity(id)?;
+        Some(
+            if e.name.starts_with("Synthetic-") || e.name.starts_with("Child-") {
+                generated_name(self.seed, id)
+            } else {
+                e.name.clone()
+            },
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1988,3 +2029,25 @@ mod tests {
 
 #[cfg(test)]
 mod invariants;
+
+#[cfg(test)]
+mod generated_name_tests {
+    use super::*;
+    #[test]
+    fn unique_through_record_limit() {
+        let names: std::collections::HashSet<_> = (1..=MAX_SYNTHETIC_RECORDS_V10 as u64)
+            .map(|i| generated_name(u64::MAX, i))
+            .collect();
+        assert_eq!(names.len(), MAX_SYNTHETIC_RECORDS_V10);
+        let w = WorldV3::canonical_v20(2);
+        assert_eq!(w.display_name(1).unwrap(), w.entity(1).unwrap().name());
+        let w = WorldV3::synthetic_region_v20(5, 2).unwrap();
+        assert_eq!(
+            w.display_name(1),
+            WorldV3::from_compact_v20(&w.to_compact_v20().unwrap())
+                .unwrap()
+                .display_name(1)
+        );
+        assert!(!w.display_name(1).unwrap().contains('-'));
+    }
+}

@@ -2,6 +2,8 @@
 //! Profile order, costs and tree PLT subsets from OriginFall environment_profiles.json.
 use super::*;
 
+pub const MAX_PLOTS: usize = 8192;
+
 pub struct Province {
     pub name: &'static str,
     pub soil: &'static str,
@@ -110,6 +112,16 @@ pub struct Plot {
     pub debris: u8,
     pub tree: Option<Tree>,
     pub last_visit: Option<Visit>,
+    /// One viable seed cohort. Expires after 90 days without establishment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<Seed>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Seed {
+    pub plant: u16,
+    pub landed: u32,
+    pub warm_days: u8,
 }
 
 impl Plot {
@@ -131,6 +143,7 @@ impl Plot {
                 growth_days: 0,
             }),
             last_visit: None,
+            seed: None,
         })
     }
     fn wetland(&self) -> bool {
@@ -196,10 +209,42 @@ impl Plot {
             tree.growth_days = tree.growth_days.saturating_add(1);
         }
     }
+    fn germinate(&mut self, day: u32, w: Weather) {
+        let Some(seed) = self.seed.as_mut() else {
+            return;
+        };
+        if day.saturating_sub(seed.landed) >= 90 {
+            self.seed = None;
+            return;
+        }
+        if day <= seed.landed || self.tree.is_some() {
+            return;
+        }
+        if w.temperature_deci_c < 50
+            || self.moisture < 25
+            || (self.moisture > 90 && !matches!(seed.plant, 195 | 196))
+            || self.erosion > 60
+        {
+            seed.warm_days = seed.warm_days.saturating_sub(1);
+            return;
+        }
+        seed.warm_days += 1;
+        if seed.warm_days >= 7 {
+            self.tree = Some(Tree {
+                plant: seed.plant,
+                health: 75,
+                growth_days: 0,
+            });
+            self.seed = None;
+        }
+    }
     fn need(&self) -> Option<Care> {
         if self.erosion >= 15 && self.debris > 0 {
             Some(Care::Brace)
-        } else if self.tree.is_some() && self.moisture < 25 && self.runoff_store > 0 {
+        } else if (self.tree.is_some() || self.seed.is_some())
+            && self.moisture < 25
+            && self.runoff_store > 0
+        {
             Some(Care::Irrigate)
         } else if self.tree.is_some() && self.moisture > 90 && !self.wetland() {
             Some(Care::Drain)
@@ -235,7 +280,7 @@ impl WorldV3 {
         if self.spatial_version() != 20 {
             return Err(V3Error::Invalid);
         }
-        if self.plots.len() >= 64 {
+        if self.plots.len() >= MAX_PLOTS {
             return Err(V3Error::Capacity);
         }
         let i = self
@@ -246,13 +291,43 @@ impl WorldV3 {
         self.plots.insert(i, Plot::new(pos, profile, plant)?);
         Ok(())
     }
+    /// All-or-nothing import. Input order has no effect on simulation or saves.
+    pub fn add_plots(&mut self, rows: &[(Position, u8, Option<u16>)]) -> Result<(), V3Error> {
+        self.ensure_boundary()?;
+        if self.pending_days != 0 {
+            return Err(V3Error::Busy);
+        }
+        if self.spatial_version() != 20 || rows.is_empty() {
+            return Err(V3Error::Invalid);
+        }
+        if rows.len() > MAX_PLOTS - self.plots.len() {
+            return Err(V3Error::Capacity);
+        }
+        let mut merged = self.plots.clone();
+        merged.reserve(rows.len());
+        for &(pos, profile, plant) in rows {
+            merged.push(Plot::new(pos, profile, plant)?);
+        }
+        merged.sort_unstable_by_key(|p| p.position);
+        if merged.windows(2).any(|p| p[0].position == p[1].position) {
+            return Err(V3Error::Invalid);
+        }
+        self.plots = merged;
+        Ok(())
+    }
+    pub fn plot(&self, pos: Position) -> Option<&Plot> {
+        self.plots
+            .binary_search_by_key(&pos, |p| p.position)
+            .ok()
+            .map(|i| &self.plots[i])
+    }
     pub fn plots(&self) -> &[Plot] {
         &self.plots
     }
     pub(super) fn valid_plots(&self) -> bool {
         self.plots.is_empty()
             || (self.spatial_version() == 20
-                && self.plots.len() <= 64
+                && self.plots.len() <= MAX_PLOTS
                 && self.plots.windows(2).all(|w| w[0].position < w[1].position)
                 && self.plots.iter().all(|p| {
                     p.position.valid()
@@ -261,7 +336,15 @@ impl WorldV3 {
                         && p.runoff_store <= 60
                         && p.debris <= 30
                         && province(p.profile).is_some_and(|s| {
-                            p.tree.is_none_or(|t| {
+                            p.seed.is_none_or(|b| {
+                                p.tree.is_none()
+                                    && b.landed > 0
+                                    && b.landed <= self.day
+                                    && self.day - b.landed < 90
+                                    && b.warm_days < 7
+                                    && u32::from(b.warm_days) <= self.day - b.landed
+                                    && s.trees.contains(&b.plant)
+                            }) && p.tree.is_none_or(|t| {
                                 s.trees.contains(&t.plant)
                                     && (1..=100).contains(&t.health)
                                     && t.growth_days <= self.day
@@ -275,8 +358,55 @@ impl WorldV3 {
                 }))
     }
     pub(super) fn evolve_plots(&mut self, day: u32) {
+        let mut cached = None;
         for p in &mut self.plots {
-            p.evolve(weather_for(self.seed, p.position.chunk(), day))
+            let chunk = p.position.chunk();
+            let w = match cached {
+                Some((k, w)) if k == chunk => w,
+                _ => {
+                    let w = weather_for(self.seed, chunk, day);
+                    cached = Some((chunk, w));
+                    w
+                }
+            };
+            p.evolve(w);
+            p.germinate(day, w);
+        }
+        // Disperse only after every plot has advanced. New seeds cannot grow on arrival.
+        if day.is_multiple_of(30) {
+            self.disperse(day)
+        }
+    }
+    fn disperse(&mut self, day: u32) {
+        for i in 0..self.plots.len() {
+            let Some(tree) = self.plots[i].tree else {
+                continue;
+            };
+            if tree.health < 65 || tree.growth_days < 730 {
+                continue;
+            }
+            let pos = self.plots[i].position;
+            let mut neighbors = pos.neighbors();
+            neighbors.rotate_left(
+                ((self.seed ^ pos.x as u64 ^ pos.y as u64 ^ u64::from(day / 30)) % 4) as usize,
+            );
+            for n in neighbors {
+                let Ok(j) = self.plots.binary_search_by_key(&n, |p| p.position) else {
+                    continue;
+                };
+                let dest = &mut self.plots[j];
+                if dest.tree.is_none()
+                    && dest.seed.is_none()
+                    && province(dest.profile).unwrap().trees.contains(&tree.plant)
+                {
+                    dest.seed = Some(Seed {
+                        plant: tree.plant,
+                        landed: day,
+                        warm_days: 0,
+                    });
+                    break;
+                }
+            }
         }
     }
     pub(super) fn tend_plot(&mut self, id: u64, day: u32) -> bool {
@@ -367,12 +497,12 @@ mod tests {
             assert_eq!(w.add_plot(O, profile, tree), Err(V3Error::Invalid));
         }
         assert_eq!(before, w.hash().unwrap());
-        for x in (0..64).rev() {
+        for x in (0..MAX_PLOTS as i32).rev() {
             w.add_plot(Position { x, y: 0 }, 1 + (x % 54) as u8, None)
                 .unwrap();
         }
         assert_eq!(
-            w.add_plot(Position { x: 65, y: 0 }, 6, None),
+            w.add_plot(Position { x: 9000, y: 0 }, 6, None),
             Err(V3Error::Capacity)
         );
         assert!(w.valid());
@@ -484,5 +614,63 @@ mod tests {
             }
         }
         panic!("no volunteer through world scheduler")
+    }
+
+    #[test]
+    fn bulk_is_atomic_and_replays_at_capacity() {
+        let mut w = WorldV3::canonical_v20(7);
+        let mut rows: Vec<_> = (0..MAX_PLOTS as i32)
+            .map(|i| {
+                (
+                    Position {
+                        x: i / 128,
+                        y: i % 128,
+                    },
+                    6,
+                    Some(147),
+                )
+            })
+            .collect();
+        assert_eq!(w.add_plots(&[rows[0], rows[0]]), Err(V3Error::Invalid));
+        assert!(w.plots().is_empty());
+        let mut b = w.clone();
+        w.add_plots(&rows).unwrap();
+        rows.reverse();
+        b.add_plots(&rows).unwrap();
+        w.advance(3, 1000).unwrap();
+        b.advance(3, 1).unwrap();
+        let mut b = WorldV3::from_compact_v20(&b.to_compact_v20().unwrap()).unwrap();
+        while b.pending_days > 0 {
+            b.advance(0, 1).unwrap();
+        }
+        assert_eq!(w.day, 3);
+        assert_eq!(w.hash().unwrap(), b.hash().unwrap());
+    }
+    #[test]
+    fn native_seed_establishment_and_expiry() {
+        let mut w = WorldV3::canonical_v20(7);
+        let n = Position { x: 1, y: 0 };
+        w.add_plots(&[
+            (O, 6, Some(1)),
+            (n, 6, None),
+            (Position { x: 0, y: 1 }, 7, None),
+        ])
+        .unwrap();
+        w.disperse(30);
+        assert!(w.plot(n).unwrap().seed.is_none());
+        w.plots[0].tree.as_mut().unwrap().growth_days = 730;
+        w.disperse(750);
+        assert_eq!(w.plots.iter().filter(|p| p.seed.is_some()).count(), 1);
+        let mut p = w.plot(n).unwrap().clone();
+        let mut expired = p.clone();
+        expired.germinate(840, mild());
+        assert!(expired.seed.is_none() && expired.tree.is_none());
+        for day in 750..757 {
+            p.germinate(day, mild());
+        }
+        assert!(p.tree.is_none());
+        p.germinate(757, mild());
+        assert_eq!(p.tree.unwrap().plant, 1);
+        assert!(p.seed.is_none());
     }
 }
