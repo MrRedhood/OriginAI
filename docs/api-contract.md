@@ -178,3 +178,22 @@ The workforce Start JSON continues to accept previously valid
 Unknown values remain invalid. Legacy district magic migration validates
 old mode-specific capacities and prerequisites before clearing the mode and
 widening the rules; malformed legacy data is rejected.
+
+### Verified prospective game-side use
+
+OriginFall private main bf4f477cd46f24b839a0ffa440240325940d8e1d
+uses actual copied v20 citizen and resource snapshots in its tested
+**local presentation** adapter. The exact native host release executed
+in its existing synthetic workforce extension, including full-session
+attached calendar checkpoint v3 tests. This does not integrate the canonical
+native WorldV20 with the OriginFall planetary simulation. No public ABI
+layout or exports changed in this documentation-only follow-up.
+The host must maintain stable native world identity and pinned actual
+geography metadata. Native 100 m x/y cell centres can be projected locally;
+neither generator's terrain/area may be silently substituted. The actual
+25-chunk diagnostic found 12 wet/dry mismatches despite matching seed and
+dry local anchor. Native 6 raw +15 processed counts have no proven
+conversion to OriginFall's canonical named stock ledger. Keep explicit
+read-only namespaces and ownership, not automatic transfers. Evidence
+is in OriginFall docs/production/originai_local_coordinate_contract.md,
+originai_resource_view_contract.md and originai_district_calendar_contract.md.

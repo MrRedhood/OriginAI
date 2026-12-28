@@ -234,3 +234,53 @@ host nor emulator success resolves the separate coordinate/resource/time
 authority contracts, incomplete 200-module implementations, canonical
 blockers, missing visual age stages, or native game integration. Do not
 interpret this milestone as production v1.0.
+
+### 2026-12-28 native integration-readiness follow-up (Godot host)
+
+OriginAI native source unchanged from verified ad740b2; exact 146 source/build
+files recovered and rebuilt as a Linux release using Rust 1.101.0/CMake
+3.31.10. New verified private OriginFall main
+`bf4f477cd46f24b839a0ffa440240325940d8e1d`.
+
+- 126 original checked citizen visual primaries, including four human elders.
+  Previous 122 rows and five founder bindings unchanged. Actual Godot visual
+  gate 2,382 checks/0 failures; actual native 37-human fixture resolves all
+  37 including elder; 132 checks/0 failures. No biological or canonical
+  species mapping invented.
+- Local geographic presentation frame: actual 100 m integer native cell
+  centres mapped via OriginFall spherical geodesic in a bounded 128 km frame.
+  4,653 checks/0 failures; generated actual globe/atlas identity and camera
+  rebase tests, exact inverse. This is not a global native coordinate
+  reinterpretation or common terrain.
+- Real host v20 chunk/stock fixture: 25 actual native chunks selected from
+  103 bounded queries, 125 real spherical cell-centre samples. Same numeric
+  seed and dry anchor still mismatch wet/dry for 12 deliberately selected
+  native chunk observations (not a representative mismatch rate).
+  Actual native owned gather3/deposit2 preserved entity wood1/settlement
+  wood2, read-only receipt hash unchanged
+  37dcf7d67db03163ca3853cbbd50c79d939a829ca802c5ed3ac181f48a4aaf90.
+  Godot 103 checks/0 failures. Native 21-slot read-only resource projection
+  tested against actual 2,368-resource/476-recipe catalog (180 checks).
+  No conversion or stock cross-credit is authorized.
+- Existing **synthetic** district workforce (not canonical-world integration)
+  now binds explicit relative local/native days and owner revision, one
+  owner-only tick, checkpoint v3 chronology, late-start/foreign stale
+  rejection. Real Linux native GDExtension tests: workforce 717 professions,
+  magic 216 spells, complete session save/restore 18 checks/0 failures,
+  repeated exit0. Also 97 controlled chronology assertions, existing
+  save recovery55, live independent scene32, 365-day calendar replay,
+  strict runner selected four tests passed. Standalone v1/v2 saves remain
+  compatible; verifiable zero-offset attached legacy accepted; unprovable
+  late-start offsets rejected without reset.
+- Evidence lives in OriginFall docs/production and
+  world_generation/verification/integration, not copied native libraries.
+  Existing 200-module ledger is unchanged: these are integration boundaries,
+  not completion of every simulation module. Native engine code/ABI not
+  changed. Hosted CI still fails before steps; Linux/previous API24 shell
+  evidence distinct from a physical Android game or actual full integration.
+
+Next: design an explicit terrain authority shared by both runtimes (native
+chunk-only terrain cannot represent 100 m-scale narrow rivers), exact
+resource ID/unit authority and atomic transactions, canonical species/stages,
+clock and save ownership; continue dependency-ready implementation rather
+than silently equating native/separate world state. No founder canon changes.
