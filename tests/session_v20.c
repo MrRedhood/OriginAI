@@ -145,7 +145,42 @@ static int landscape_probe(void){
     CHECK(originai_v20_close(w)==0);
     return 0;
 }
+static int view_probe(void){
+    OriginAIWorldV20 *w=NULL;
+    CHECK(originai_v20_create(11,0,5,&w)==0);
+    OriginAIPlotInputV20 plot={0,0,6,147};
+    CHECK(originai_v20_add_plots(w,&plot,1)==0);
+    CHECK(originai_v20_purpose_continuity(w,1,2)==1);
+    CHECK(originai_v20_purpose_continuity(w,1,1)==0);
+    OriginAIViewRequestV20 q={0,0,0,1,1};
+    OriginAIViewRowV20 rows[2];
+    OriginAIViewPageV20 page;
+    CHECK(originai_v20_view(w,&q,rows,0,&page)==1);
+    CHECK(originai_v20_view(w,NULL,rows,2,&page)==1);
+    for(uint32_t i=0;i<3;i++){
+        CHECK(originai_v20_view(w,&q,rows,2,&page)==0);
+        CHECK(page.count==2 && page.day==0);
+        CHECK(rows[0].id==2*i && rows[1].id==2*i+1);
+        CHECK((page.next!=0)==(i<2));
+        if(i==0){
+            CHECK(rows[0].plant==147 && rows[0].profile==6);
+            CHECK(rows[1].age==18 && rows[1].continuity==1);
+        }
+        q.cursor=page.next;
+    }
+    q.x=-1;
+    CHECK(originai_v20_view(w,&q,rows,2,&page)==0 && !page.count && !page.next);
+    OriginAIProgressV20 progress;
+    CHECK(originai_v20_advance(w,1,1,&progress)==0);
+    CHECK(originai_v20_view(w,&q,rows,2,&page)==3);
+    CHECK(originai_v20_advance(w,0,1000,&progress)==0);
+    q.x=0;
+    CHECK(originai_v20_view(w,&q,rows,2,&page)==0 && page.day==1);
+    CHECK(originai_v20_close(w)==0);
+    return 0;
+}
 int originai_v20_probe(void){
+    CHECK(view_probe()==0);
     CHECK(landscape_probe()==0);
     CHECK(camp_probe() == 0);
     CHECK(waste_probe() == 0);

@@ -532,6 +532,38 @@ uint32_t originai_v20_plot(OriginAIWorldV20*,int32_t x,int32_t y,OriginAIPlotSta
 /* Stable UI name, including for old Child-/Synthetic- records. Supply 81 bytes.
  * Capacity includes the terminating NUL. Written length excludes it. */
 uint32_t originai_v20_display_name(OriginAIWorldV20*,uint64_t id,uint8_t *out,uint32_t capacity,uint32_t *len);
+/* Completed-day view. Rectangles start at (x,y), grow toward positive
+ * coordinates and have width and height in 1..64. Start with cursor=0.
+ * Reuse page.next until zero, keeping the rectangle and world unchanged.
+ * Supply disjoint storage for 1..1024 rows. Only page.count rows are written.
+ * Returns BUSY while days are pending. Tiles sort by y then x. A registered
+ * plot (id=0) precedes living residents in ID order. Empty tiles are omitted.
+ * health represents tree health on a plot, personal health on a resident.
+ * goal and purpose: 0 none, 1 food, 2 water, 3 recover, 4 shelter, 5 explore,
+ * 6 supplies, 7 study, 8 social, 9 help, 10 contribute, 11 travel, 12 rest.
+ * status: 0 none, 1 active, 2 completed, 3 postponed, 4 abandoned.
+ * progress, required and review_day refer to the long-term purpose. */
+typedef struct {
+    uint64_t cursor;
+    int32_t x,y;
+    uint32_t width,height;
+} OriginAIViewRequestV20;
+typedef struct {
+    uint64_t next;
+    uint32_t count,day;
+} OriginAIViewPageV20;
+typedef struct {
+    uint64_t id;
+    int32_t x,y;
+    uint32_t profile,plant,growth_days,moisture,erosion,debris;
+    uint32_t health,species,detail,age,fatigue;
+    uint32_t goal,status,purpose,progress,required,review_day,continuity;
+} OriginAIViewRowV20;
+uint32_t originai_v20_view(OriginAIWorldV20*,const OriginAIViewRequestV20*,
+    OriginAIViewRowV20*,uint32_t capacity,OriginAIViewPageV20*);
+/* Adult living humans only. Enable (1) or disable (0) progress-based review
+ * of an individual's own purpose at an idle day boundary. */
+uint32_t originai_v20_purpose_continuity(OriginAIWorldV20*,uint64_t id,uint32_t enabled);
 #ifdef __cplusplus
 }
 #endif

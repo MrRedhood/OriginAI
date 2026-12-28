@@ -422,6 +422,55 @@ impl SpatialIndex {
 }
 
 impl WorldV3 {
+    /// Read a completed-day rectangle in row-major order, plot before residents.
+    /// The continuation key encodes the next tile and minimum record ID.
+    /// Record IDs are bounded by MAX_SYNTHETIC_RECORDS_V10 and fit in 32 bits.
+    pub(crate) fn visible_records(
+        &self,
+        origin: Position,
+        width: u32,
+        height: u32,
+        start: u64,
+    ) -> Result<impl Iterator<Item = (u64, Position, Option<&Entity>)> + '_, V3Error> {
+        if self.pending_days != 0 || self.cursor.is_some() {
+            return Err(V3Error::Busy);
+        }
+        if !origin.valid()
+            || !(1..=64).contains(&width)
+            || !(1..=64).contains(&height)
+            || !(Position {
+                x: origin.x + width as i32 - 1,
+                y: origin.y + height as i32 - 1,
+            })
+            .valid()
+            || start >> 32 >= u64::from(width * height)
+            || start as u32 > MAX_SYNTHETIC_RECORDS_V10 as u32 + 1
+        {
+            return Err(V3Error::Invalid);
+        }
+        let first = (start >> 32) as u32;
+        Ok((first..width * height).flat_map(move |tile| {
+            let pos = Position {
+                x: origin.x + (tile % width) as i32,
+                y: origin.y + (tile / width) as i32,
+            };
+            let min = if tile == first {
+                start as u32 as u64
+            } else {
+                0
+            };
+            let base = u64::from(tile) << 32;
+            let terrain = (min == 0 && self.plot(pos).is_some()).then_some((base, pos, None));
+            let living = self
+                .spatial_index
+                .cells
+                .get(&cell_key(pos))
+                .into_iter()
+                .flat_map(move |ids| ids.range(min..))
+                .map(move |&id| (base | id, pos, Some(&self.entities[&id])));
+            terrain.into_iter().chain(living)
+        }))
+    }
     pub fn lod_config(&self) -> LodConfig {
         self.lod_config
     }
@@ -666,6 +715,55 @@ impl WorldV3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn visible_pages_match_living_entities_across_save_and_movement() {
+        let mut w = WorldV3::synthetic_region_v20(29, 150).unwrap();
+        let pos = Position { x: -5, y: -5 };
+        w.add_plot(pos, 6, Some(1)).unwrap();
+        w.advance(3, 1).unwrap();
+        assert!(matches!(
+            w.visible_records(pos, 10, 10, 0),
+            Err(V3Error::Busy)
+        ));
+        w.advance(0, 10000).unwrap();
+        let w = WorldV3::from_compact_v20(&w.to_compact_v20().unwrap()).unwrap();
+        let before = w.hash().unwrap();
+        let mut expected = vec![(pos, 0)];
+        for e in w.entities().filter(|e| e.life() == Life::Alive) {
+            let p = e.position();
+            if (-5..5).contains(&p.x) && (-5..5).contains(&p.y) {
+                expected.push((p, e.id()));
+            }
+        }
+        expected.sort_by_key(|(p, id)| (p.y, p.x, *id));
+        let mut actual = Vec::new();
+        let mut cursor = 0;
+        loop {
+            let old = cursor;
+            for (k, p, e) in w.visible_records(pos, 10, 10, cursor).unwrap().take(3) {
+                actual.push((p, e.map_or(0, Entity::id)));
+                cursor = k + 1;
+            }
+            if old == cursor {
+                break;
+            }
+        }
+        assert_eq!(actual, expected);
+        assert_eq!(before, w.hash().unwrap());
+        assert!(w.visible_records(pos, 65, 1, 0).is_err());
+        assert!(w.visible_records(pos, 1, 1, 1 << 32).is_err());
+        assert!(w
+            .visible_records(
+                Position {
+                    x: WORLD_LIMIT - 1,
+                    y: 0
+                },
+                2,
+                1,
+                0
+            )
+            .is_err());
+    }
     #[test]
     fn only_local_teaching_and_individual_facts() {
         let mut w = WorldV3::canonical(7);

@@ -1519,6 +1519,7 @@ originai_v20_proficiency_summary
 originai_v20_propose_policy
 originai_v20_propose_survey_research
 originai_v20_propose_welcome_treaty
+originai_v20_purpose_continuity
 originai_v20_ration_event
 originai_v20_ration_settlement
 originai_v20_ration_summary
@@ -1567,6 +1568,7 @@ originai_v20_treaty_count
 originai_v20_treaty_vote
 originai_v20_utilities
 originai_v20_version
+originai_v20_view
 originai_v20_waste_exposure
 originai_v20_withdraw
 originai_v20_withdraw_good

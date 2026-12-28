@@ -2094,3 +2094,112 @@ op!(originai_v20_display_name(id:u64,out:*mut u8,capacity:u32,len:*mut u32)|w|{
  check(out)?;
  unsafe{ptr::copy_nonoverlapping(name.as_ptr(),out,name.len());out.add(name.len()).write(0);put(len,name.len() as u32)}
 });
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ViewRequest20 {
+    pub cursor: u64,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+#[repr(C)]
+pub struct ViewPage20 {
+    pub next: u64,
+    pub count: u32,
+    pub day: u32,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct ViewRow20 {
+    pub id: u64,
+    pub x: i32,
+    pub y: i32,
+    pub profile: u32,
+    pub plant: u32,
+    pub growth_days: u32,
+    pub moisture: u32,
+    pub erosion: u32,
+    pub debris: u32,
+    pub health: u32,
+    pub species: u32,
+    pub detail: u32,
+    pub age: u32,
+    pub fatigue: u32,
+    pub goal: u32,
+    pub status: u32,
+    pub purpose: u32,
+    pub progress: u32,
+    pub required: u32,
+    pub review_day: u32,
+    pub continuity: u32,
+}
+impl ViewRow20 {
+    fn record(w: &WorldV3, pos: Position, entity: Option<&Entity>) -> Self {
+        let mut row = Self {
+            x: pos.x,
+            y: pos.y,
+            ..Self::default()
+        };
+        if let Some(e) = entity {
+            row.id = e.id();
+            (row.species, row.detail) = match e.species() {
+                SpeciesId::Human => (1, 0),
+                SpeciesId::SyntheticOther(n) => (2, n),
+            };
+            row.health = e.health().into();
+            row.age = e.age_years();
+            row.fatigue = e.fatigue().into();
+            if let Some(c) = e.cognition_v4() {
+                row.continuity = c.purpose_checkpoint.is_some().into();
+                if let Some(plan) = c.plan {
+                    row.goal = plan.goal as u32 + 1;
+                    row.status = match plan.status {
+                        PlanStatus::Active => 1,
+                        PlanStatus::Completed => 2,
+                        PlanStatus::Postponed => 3,
+                        PlanStatus::Abandoned => 4,
+                    };
+                }
+                if let Some(p) = c.purpose {
+                    row.purpose = p.goal as u32 + 1;
+                    row.progress = p.progress.into();
+                    row.required = p.required.into();
+                    row.review_day = p.review_day;
+                }
+            }
+        } else if let Some(p) = w.plot(pos) {
+            row.profile = p.profile.into();
+            row.moisture = p.moisture.into();
+            row.erosion = p.erosion.into();
+            row.debris = p.debris.into();
+            if let Some(t) = p.tree {
+                row.plant = t.plant.into();
+                row.growth_days = t.growth_days;
+                row.health = t.health.into();
+            }
+        }
+        row
+    }
+}
+op!(originai_v20_view(request:*const ViewRequest20,rows:*mut ViewRow20,capacity:u32,page:*mut ViewPage20)|w|{
+    check(request)?;
+    check(rows)?;
+    check(page)?;
+    if !(1..=1024).contains(&capacity){return Err(V3Error::Invalid)}
+    let q=unsafe{*request};
+    let mut records=w.visible_records(Position{x:q.x,y:q.y},q.width,q.height,q.cursor)?;
+    let mut count=0;
+    let mut next=0;
+    for (key,pos,e) in records.by_ref().take(capacity as usize){
+        unsafe{rows.add(count).write(ViewRow20::record(w,pos,e))};
+        count+=1;
+        next=key+1;
+    }
+    if records.next().is_none(){next=0;}
+    unsafe{put(page,ViewPage20{next,count:count as u32,day:w.completed_day()})}
+});
+op!(originai_v20_purpose_continuity(id:u64,enabled:u32)|w|{
+    match enabled{0=>w.set_purpose_continuity(id,false),1=>w.set_purpose_continuity(id,true),_=>Err(V3Error::Invalid)}
+});
