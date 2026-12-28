@@ -315,6 +315,9 @@ pub struct Animal {
     focus: u8,
     turn: u64,
     pollen: Option<(u16, u64, u64)>,
+    // Stable place ID and personal observation turn, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dangers: Vec<(u64, u64)>,
 }
 /// The caller selects nearby, diet-compatible objects. Never search the world
 /// for prey or mutate stock on a different tile. Feed must come from the host.
@@ -349,7 +352,35 @@ impl Animal {
             focus: 0,
             turn: 0,
             pollen: None,
+            dangers: Vec::new(),
         })
+    }
+    /// A personal, decaying travel cost. No global knowledge or permanent ban.
+    pub fn remembered_risk(&self, place: u64) -> u32 {
+        self.dangers
+            .iter()
+            .find(|(id, _)| *id == place)
+            .map_or(0, |(_, seen)| {
+                let remaining = 30u64.saturating_sub(self.turn.saturating_sub(*seen));
+                let caution = 4 - (self.temperament % 3) as u32;
+                remaining as u32 * caution
+            })
+    }
+    fn remember_threat(&mut self, place: u64) {
+        self.dangers.retain(|(id, _)| *id != place);
+        if self.dangers.len() >= 4 {
+            self.dangers.remove(0);
+        }
+        self.dangers.push((place, self.turn));
+    }
+    fn memory_valid(&self) -> bool {
+        self.dangers.len() <= 4
+            && self.dangers.iter().enumerate().all(|(i, (id, seen))| {
+                *seen <= self.turn
+                    && !self.dangers[..i]
+                        .iter()
+                        .any(|(other, t)| other == id || t > seen)
+            })
     }
     pub fn action(&self) -> Action {
         self.action
@@ -386,6 +417,8 @@ impl Animal {
             return Some(Action::Dead);
         }
         self.turn = self.turn.checked_add(1)?;
+        self.dangers
+            .retain(|(_, seen)| self.turn.saturating_sub(*seen) < 30);
         let variation = mix(self.temperament ^ self.turn);
         let bold = (self.temperament % 70) as u8;
         let fixed = immobile(self.species);
@@ -647,6 +680,8 @@ mod tests {
 /// vetted diet links, crossings and locality. Asset IDs do not imply proximity.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Habitat {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<u64>,
     animals: Vec<Animal>,
     plants: Vec<Plant>,
     tick: u64,
@@ -668,6 +703,17 @@ pub struct Reactions {
     pub plants: Vec<(u64, PlantResponse)>,
 }
 impl Habitat {
+    /// Use a stable map key across streaming and reload. Anonymous legacy
+    /// habitats retain their old behavior and never record a slot as a place.
+    pub fn at(place: u64) -> Self {
+        Self {
+            place: Some(place),
+            ..Self::default()
+        }
+    }
+    pub fn place(&self) -> Option<u64> {
+        self.place
+    }
     pub fn add_animal(&mut self, a: Animal) -> Result<(), Animal> {
         if self.animals.len() >= 64 || self.animals.iter().any(|v| v.id == a.id) {
             return Err(a);
@@ -702,10 +748,9 @@ impl Habitat {
             || self.plants.len() > 128
             || self.animals.windows(2).any(|v| v[0].id >= v[1].id)
             || self.plants.windows(2).any(|v| v[0].id >= v[1].id)
-            || self
-                .animals
-                .iter()
-                .any(|a| a.turn == u64::MAX || a.id == 0 || feeding(a.species).is_none())
+            || self.animals.iter().any(|a| {
+                a.turn == u64::MAX || !a.memory_valid() || a.id == 0 || feeding(a.species).is_none()
+            })
             || self
                 .plants
                 .iter()
@@ -774,6 +819,11 @@ impl Habitat {
                 cornered: false,
                 drinks_fresh_water: c.drinks.contains(&species),
             })?;
+            if predator_near || stimulus == Stimulus::Threat {
+                if let Some(place) = self.place {
+                    actor.remember_threat(place);
+                }
+            }
         }
         Some(Reactions {
             plants,
@@ -903,10 +953,12 @@ pub fn step_neighborhood(
     {
         return None;
     }
+    let mut places = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();
     let mut plants = std::collections::BTreeSet::new();
     for h in cells.iter() {
-        if h.animals.len() > 64
+        if h.place.is_some_and(|id| !places.insert(id))
+            || h.animals.len() > 64
             || h.plants.len() > 128
             || h.animals.iter().any(|a| !ids.insert(a.id))
             || h.plants.iter().any(|p| !plants.insert(p.id))
@@ -947,7 +999,17 @@ pub fn step_neighborhood(
             if fleeing && !h.dangerous_for(a, here) {
                 continue;
             }
-            let current = h.attraction(a, here);
+            let utility = |site: &Habitat, c: &Conditions| {
+                let risk = site.place.map_or(0, |place| a.remembered_risk(place));
+                // Severe need outweighs old memories but never an observed predator.
+                let cost = if a.thirst.max(a.hunger) >= 85 {
+                    risk / 4
+                } else {
+                    risk
+                };
+                site.attraction(a, c) as i32 - cost as i32
+            };
+            let current = utility(h, here);
             let mut best = None;
             for edge in &neighbors[i] {
                 let to = edge.to;
@@ -959,13 +1021,13 @@ pub fn step_neighborhood(
                 {
                     continue;
                 }
-                let score = dest.attraction(a, c);
+                let score = utility(dest, c);
                 if !fleeing && score <= current {
                     continue;
                 }
                 let rank = (
                     score,
-                    mix(a.temperament ^ (to as u64).rotate_left(13) ^ a.turn),
+                    mix(a.temperament ^ dest.place.unwrap_or(to as u64).rotate_left(13) ^ a.turn),
                     to,
                 );
                 best = Some(best.map_or(rank, |old| std::cmp::max(old, rank)));
@@ -1094,6 +1156,72 @@ mod neighborhood_tests {
         assert_eq!(h[0].animal(1).unwrap().turn, 1);
         assert_eq!(h[2].animal(2).unwrap().turn, 1);
     }
+    #[test]
+    fn fear_is_personal_and_follows_place_across_reload_and_reordering() {
+        let mut h = [Habitat::at(41), Habitat::at(7), Habitat::at(99)];
+        h[0].add_animal(Animal::new(5, 1, 30).unwrap()).unwrap();
+        h[0].add_animal(Animal::new(5, 2, 6).unwrap()).unwrap();
+        let e = [env(), env(), env()];
+        step_neighborhood(&mut h, &e, &[trail(0, 1)]).unwrap();
+        let initial = h[1].animal(1).unwrap().remembered_risk(41);
+        assert!(initial > 0);
+        h[0].take_animal(2).unwrap();
+        assert_eq!(Animal::new(5, 3, 30).unwrap().remembered_risk(41), 0);
+        h.swap(0, 2);
+        let mut h: [Habitat; 3] = serde_json::from_slice(&serde_json::to_vec(&h).unwrap()).unwrap();
+        let a = &mut h[1].animals[0];
+        a.fear = 0;
+        a.thirst = 55;
+        h[0].stock.water = 1;
+        h[2].stock.water = 1;
+        let r = step_neighborhood(&mut h, &e, &[trail(1, 2), trail(1, 0)]).unwrap();
+        assert_eq!(r.movements[0].to, 0);
+        assert!(h[0].animal(1).unwrap().remembered_risk(41) < initial);
+        for _ in 0..30 {
+            step_neighborhood(&mut h, &e, &[]).unwrap();
+        }
+        assert_eq!(h[0].animal(1).unwrap().remembered_risk(41), 0);
+    }
+    #[test]
+    fn bounded_danger_history_refreshes_and_invalid_places_do_not_advance() {
+        let mut a = Animal::new(2, 7, 30).unwrap();
+        for id in [1, 2, 3, 4, 1, 5] {
+            a.remember_threat(id);
+        }
+        assert_eq!(a.dangers.len(), 4);
+        assert_eq!(a.remembered_risk(2), 0);
+        assert!(a.remembered_risk(1) > 0);
+        let mut h = [Habitat::at(0), Habitat::at(0)];
+        h[0].add_animal(a).unwrap();
+        let before = h.clone();
+        assert!(step_neighborhood(&mut h, &[env(), env()], &[]).is_none());
+        assert_eq!(h, before);
+    }
+    #[test]
+    fn severe_thirst_overrides_memory_but_not_visible_danger() {
+        let mut h = [Habitat::at(4), Habitat::at(8)];
+        let mut deer = Animal::new(1, 1, 30).unwrap();
+        deer.remember_threat(8);
+        deer.thirst = 50;
+        h[0].add_animal(deer).unwrap();
+        h[1].stock.water = 1;
+        let e = [env(), env()];
+        assert!(step_neighborhood(&mut h, &e, &[trail(0, 1)])
+            .unwrap()
+            .movements
+            .is_empty());
+        h[0].animals[0].thirst = 85;
+        h[1].add_animal(Animal::new(2, 9, 6).unwrap()).unwrap();
+        assert!(step_neighborhood(&mut h, &e, &[trail(0, 1)])
+            .unwrap()
+            .movements
+            .is_empty());
+        h[1].take_animal(9).unwrap();
+        let result = step_neighborhood(&mut h, &e, &[trail(0, 1)]).unwrap();
+        assert_eq!(result.movements[0].to, 1);
+        assert_eq!(h[1].stock.water, 1);
+    }
+
     #[test]
     fn invalid_or_duplicate_neighborhood_is_atomic() {
         let mut h = [Habitat::default(), Habitat::default()];
