@@ -66,7 +66,7 @@ fn run(args: &[String]) -> Result<(), String> {
         match (cmd, params) {
             ("advance", [days]) => println!(
                 "Shortfalls [food, water] {:?}",
-                a.advance(num(days)?).map_err(err)?
+                a.advance_days(num(days)?).map_err(err)?
             ),
             ("migrate", [first, last, region]) => a
                 .migrate(num(first)?, num(last)?, num(region)?)

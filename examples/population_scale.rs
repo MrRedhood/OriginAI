@@ -121,7 +121,7 @@ fn simulate(n: u64) {
     assert_eq!(restored.world().census().living, n + births - DEATHS);
     assert_eq!(restored.world().census().deceased, DEATHS);
     assert_eq!(restored.world().issued(), n + births);
-    assert_eq!(restored.profile(1).unwrap().died_day, Some(DAYS));
+    assert_eq!(restored.profile(1).unwrap().died_day, Some(u64::from(DAYS)));
     if births > 0 {
         assert_eq!(restored.profile(n + births).unwrap().age_days, 0);
     }
@@ -145,6 +145,7 @@ fn main() {
         100_000_000_000_001,
         125_000_000_000_000,
         250_000_000_000_000,
+        10_000_000_000_000_001,
         MAX_PEOPLE,
     ] {
         simulate(n)

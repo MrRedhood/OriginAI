@@ -5,8 +5,10 @@ use crate::mind::Personality;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-// Six archive key bytes. ID zero is reserved and distinct IDs must never alias.
-pub const MAX_PEOPLE: u64 = (1u64 << 48) - 1;
+pub mod eras;
+// Seven archive key bytes. Reserve headroom for bulk arithmetic.
+pub const MAX_PEOPLE: u64 = 16_000_000_000_000_000;
+pub const MAX_DAY: u64 = 10_000_000_000_000;
 const MAX_RUNS: usize = 65536;
 const MAX_EDITS: usize = 2048;
 const MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -25,8 +27,8 @@ type Result<T> = std::result::Result<T, PopulationError>;
 struct Run {
     end: u64,
     region: u32,
-    born: Option<u32>,
-    died: Option<u32>,
+    born: Option<u64>,
+    died: Option<u64>,
 }
 impl Run {
     fn same(&self, other: &Self) -> bool {
@@ -56,7 +58,7 @@ pub struct Profile {
     pub region: u32,
     pub born_day: i64,
     pub age_days: u64,
-    pub died_day: Option<u32>,
+    pub died_day: Option<u64>,
     pub personality: Personality,
     pub record: PersonalRecord,
 }
@@ -76,7 +78,7 @@ pub struct Stock {
 pub struct Population {
     version: u8,
     seed: u64,
-    day: u32,
+    day: u64,
     runs: Vec<Run>,
     records: BTreeMap<u64, PersonalRecord>,
     stock: BTreeMap<u32, Stock>,
@@ -87,7 +89,7 @@ pub struct Population {
 struct Snapshot {
     version: u8,
     seed: u64,
-    day: u32,
+    day: u64,
     runs: Vec<Run>,
     records: Vec<(u64, PersonalRecord)>,
     stock: Vec<(u32, Stock)>,
@@ -111,7 +113,7 @@ impl Population {
             stock: BTreeMap::new(),
         })
     }
-    pub fn day(&self) -> u32 {
+    pub fn day(&self) -> u64 {
         self.day
     }
     pub fn issued(&self) -> u64 {
@@ -131,9 +133,9 @@ impl Population {
         let key = super::mix(self.seed ^ super::mix(id));
         let born_day = r
             .born
-            .map(i64::from)
+            .map(|day| day as i64)
             .unwrap_or_else(|| -((key % (80 * 365)) as i64));
-        let age_days = (i64::from(r.died.unwrap_or(self.day)) - born_day) as u64;
+        let age_days = (r.died.unwrap_or(self.day) as i64 - born_day) as u64;
         Some(Profile {
             id,
             region: r.region,
@@ -271,7 +273,14 @@ impl Population {
     }
     // Aggregate daily demand only. Shortfalls are explicit, never inferred deaths.
     pub fn advance(&mut self, days: u32) -> Result<BTreeMap<u32, [u128; 2]>> {
-        let end = self.day.checked_add(days).ok_or(Capacity)?;
+        self.advance_days(days.into())
+    }
+    pub fn advance_days(&mut self, days: u64) -> Result<BTreeMap<u32, [u128; 2]>> {
+        let end = self
+            .day
+            .checked_add(days)
+            .filter(|&d| d <= MAX_DAY)
+            .ok_or(Capacity)?;
         let mut shortage = BTreeMap::new();
         for (region, n) in self.census().regions {
             let demand = u128::from(n) * u128::from(days);
@@ -315,6 +324,7 @@ impl Population {
         }
         let s: Snapshot = serde_json::from_slice(bytes).map_err(|_| Corrupt)?;
         if s.version != 1
+            || s.day > MAX_DAY
             || s.runs.is_empty()
             || s.runs.len() > MAX_RUNS
             || s.records.len() > MAX_EDITS
@@ -439,6 +449,7 @@ mod tests {
         assert!(Population::load(&serde_json::to_vec(&s).unwrap()).is_err());
         let d = w.advance(u32::MAX).unwrap();
         assert_eq!(d[&1][0], u128::from(MAX_PEOPLE - 2) * u128::from(u32::MAX));
+        w.advance_days(MAX_DAY - u64::from(u32::MAX)).unwrap();
         assert_eq!(w.advance(1), Err(Capacity));
     }
     #[test]
@@ -462,7 +473,7 @@ mod tests {
         assert_eq!(w.births(0, 1), Err(Invalid));
     }
 }
-// A six-level persistent radix tree indexes all 48 low bits of a person ID.
+// Seven levels index 56 bits. OPA1 used six levels. Upgrade lazily on edit.
 // Immutable files are shared between saves. Only the path of an edit changes.
 // Keep the block directory alongside the checkpoint. Do not remove old blocks
 // while any earlier checkpoint may still refer to them.
@@ -482,6 +493,7 @@ pub struct Archive {
     world: Population,
     directory: PathBuf,
     root: Option<Key>,
+    legacy: bool,
 }
 impl Archive {
     pub fn new(world: Population, directory: impl AsRef<Path>) -> Result<Self> {
@@ -491,6 +503,7 @@ impl Archive {
             world,
             directory,
             root: None,
+            legacy: false,
         })
     }
     pub fn world(&self) -> &Population {
@@ -498,6 +511,9 @@ impl Archive {
     }
     pub fn advance(&mut self, days: u32) -> Result<BTreeMap<u32, [u128; 2]>> {
         self.world.advance(days)
+    }
+    pub fn advance_days(&mut self, days: u64) -> Result<BTreeMap<u32, [u128; 2]>> {
+        self.world.advance_days(days)
     }
     pub fn migrate(&mut self, first: u64, last: u64, region: u32) -> Result<()> {
         self.world.migrate(first, last, region)
@@ -577,7 +593,11 @@ impl Archive {
     pub fn profile(&self, id: u64) -> Result<Profile> {
         let mut p = self.world.profile(id).ok_or(Invalid)?;
         let mut link = self.root;
-        for byte in &id.to_be_bytes()[2..] {
+        if self.legacy && id >= 1 << 48 {
+            return Ok(p);
+        }
+        let start = if self.legacy { 2 } else { 1 };
+        for byte in &id.to_be_bytes()[start..] {
             let Some(k) = link else { return Ok(p) };
             link = self.branch(k)?.get(byte).copied();
         }
@@ -594,12 +614,18 @@ impl Archive {
         if !record.valid() || self.world.lookup(id).is_none_or(|r| r.died.is_some()) {
             return Err(Invalid);
         }
-        let mut stack = Vec::with_capacity(6);
+        let mut stack = Vec::with_capacity(7);
         let mut link = self.root;
-        for &byte in &id.to_be_bytes()[2..] {
-            let b = match link {
-                Some(k) => self.branch(k)?,
-                None => Branch::new(),
+        for &byte in &id.to_be_bytes()[1..] {
+            let b = if self.legacy && stack.is_empty() {
+                self.root
+                    .map(|k| Branch::from([(0, k)]))
+                    .unwrap_or_default()
+            } else {
+                match link {
+                    Some(k) => self.branch(k)?,
+                    None => Branch::new(),
+                }
             };
             link = b.get(&byte).copied();
             stack.push((byte, b));
@@ -611,11 +637,12 @@ impl Archive {
         }
         // No new root becomes visible on a failed write.
         self.root = Some(key);
+        self.legacy = false;
         self.world.records.remove(&id);
         Ok(())
     }
     pub fn checkpoint(&self) -> Result<Vec<u8>> {
-        let mut data = b"OPA1".to_vec();
+        let mut data = if self.legacy { b"OPA1" } else { b"OPA2" }.to_vec();
         if let Some(root) = self.root {
             data.push(1);
             data.extend(root)
@@ -628,7 +655,10 @@ impl Archive {
         Ok(data)
     }
     pub fn restore(data: &[u8], directory: impl AsRef<Path>) -> Result<Self> {
-        if data.len() < 37 || data.len() > MAX_BYTES + 69 || !data.starts_with(b"OPA1") {
+        if data.len() < 37
+            || data.len() > MAX_BYTES + 69
+            || !(data.starts_with(b"OPA1") || data.starts_with(b"OPA2"))
+        {
             return Err(Corrupt);
         }
         let (body, sum) = data.split_at(data.len() - 32);
@@ -646,6 +676,7 @@ impl Archive {
             a.branch(k)?;
         }
         a.root = root;
+        a.legacy = data.starts_with(b"OPA1");
         Ok(a)
     }
 }
@@ -664,7 +695,7 @@ mod archive_tests {
         ));
         std::fs::create_dir(&dir).unwrap();
         let mut a = Archive::new(Population::synthetic(77, MAX_PEOPLE, 1).unwrap(), &dir).unwrap();
-        for id in [1, 2, 257, 1 + (1u64 << 32), MAX_PEOPLE] {
+        for id in [1, 2, 257, 1 + (1u64 << 32), 1 + (1u64 << 48), MAX_PEOPLE] {
             let mut r = a.profile(id).unwrap().record;
             r.name = format!("Person {id}");
             a.edit(id, r).unwrap();
@@ -680,7 +711,7 @@ mod archive_tests {
         let c = Archive::restore(&second, &dir).unwrap();
         assert_eq!(b.profile(1).unwrap().record.name, "Person 1");
         assert_eq!(c.profile(1).unwrap().record.name, "Edited");
-        for id in [2, 257, 1 + (1u64 << 32), MAX_PEOPLE] {
+        for id in [2, 257, 1 + (1u64 << 32), 1 + (1u64 << 48), MAX_PEOPLE] {
             assert_eq!(c.profile(id).unwrap().record.name, format!("Person {id}"));
         }
         second[5] ^= 1;
