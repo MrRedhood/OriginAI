@@ -7,7 +7,41 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-pub const MAX_ASSETS: u64 = 64_000_000_000_000_000;
+pub mod district;
+pub const MAX_ASSETS: u64 = 10_000_000_000_000_000_000;
+pub const MAX_YEARS: u128 = 1_000_000_000_000_000_000_000;
+pub const LAST_DAY: u128 = MAX_YEARS * 365;
+/// Exact person-day demand. Product of elapsed days and population can exceed u128.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Demand {
+    pub high: u128,
+    pub low: u64,
+}
+impl Demand {
+    const BASE: u128 = 1_000_000_000_000_000_000;
+    fn new(people: u64, days: u128) -> Self {
+        let n = u128::from(people);
+        let tail = n * (days % Self::BASE);
+        Self {
+            high: n * (days / Self::BASE) + tail / Self::BASE,
+            low: (tail % Self::BASE) as u64,
+        }
+    }
+    pub fn as_u128(self) -> Option<u128> {
+        self.high
+            .checked_mul(Self::BASE)?
+            .checked_add(self.low.into())
+    }
+}
+impl std::fmt::Display for Demand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.high == 0 {
+            write!(f, "{}", self.low)
+        } else {
+            write!(f, "{}{:018}", self.high, self.low)
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Assets {
@@ -41,7 +75,7 @@ pub struct Incarnation {
     pub region: u32,
     pub kind: Kind,
     pub slot: u64,
-    pub generation: u64,
+    pub generation: u128,
     pub age_years: u64,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -60,8 +94,8 @@ pub struct Totals {
     pub births: u128,
     pub deaths: u128,
     pub replacements: u128,
-    pub food_used: u128,
-    pub water_used: u128,
+    pub food_used: Demand,
+    pub water_used: Demand,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
@@ -85,36 +119,42 @@ impl Region {
     }
     // Slot i starts aged i mod lifespan. Count all renewals, including the
     // incomplete tail of an age distribution, without enumerating individual slots.
-    fn renewals(&self, k: Kind, years: u64) -> u128 {
+    fn renewals(&self, k: Kind, years: u128) -> u128 {
         let n = self.count(k);
         let life = k.life();
-        let r = years % life;
-        u128::from(n) * u128::from(years / life)
+        let r = (years % u128::from(life)) as u64;
+        // Even the shortest asset life (30 years) keeps all renewals below u128::MAX.
+        u128::from(n) * (years / u128::from(life))
             + u128::from(n / life) * u128::from(r)
             + u128::from((n % life + r).saturating_sub(life))
     }
-    fn support(&self, years: u64) -> Result<(), Stop> {
+    fn support(&self, years: u128) -> Result<(), Stop> {
         if years == 0 {
             return Ok(());
         }
         let a = self.assets;
-        // One farm feeds four people and one well supplies eight every day.
-        let shortage = |capacity: u64| {
-            u128::from(self.people.saturating_sub(capacity)) * 365 * u128::from(years)
+        // Compare reserve duration to avoid overflowing demand on failing regions.
+        let exhausted = |capacity: u128, stock: u64| {
+            let deficit = u128::from(self.people).saturating_sub(capacity);
+            deficit != 0 && years > u128::from(stock) / (365 * deficit)
         };
-        if shortage(a.farms * 4) > u128::from(self.food) {
+        if exhausted(u128::from(a.farms) * 4, self.food) {
             return Err(Stop::Food(self.id));
         }
-        if shortage(a.wells * 8) > u128::from(self.water) {
+        if exhausted(u128::from(a.wells) * 8, self.water) {
             return Err(Stop::Water(self.id));
         }
-        // Conservative annual work budget. Each workshop services up to 16
-        // replacements per year, one worker and one renewable timber unit each.
-        let demand: u64 = ASSETS
-            .iter()
-            .map(|&k| self.count(k).div_ceil(k.life()))
+        // Trees reseed naturally. Only constructed assets consume workshop labour.
+        let demand: u64 = [Kind::Farm, Kind::Well, Kind::Workshop]
+            .into_iter()
+            .map(|k| self.count(k).div_ceil(k.life()))
             .sum();
-        if demand > (a.workshops * 16).min(self.people).min(a.trees / 4) {
+        if demand
+            > a.workshops
+                .saturating_mul(16)
+                .min(self.people)
+                .min(a.trees / 4)
+        {
             return Err(Stop::Maintenance(self.id));
         }
         Ok(())
@@ -122,8 +162,9 @@ impl Region {
 }
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Projection {
+    seed: u64,
     start_day: u64,
-    years: u64,
+    years: u128,
     regions: Vec<Region>,
 }
 impl Projection {
@@ -147,6 +188,7 @@ impl Projection {
         }
         let p = Self {
             start_day: w.day(),
+            seed: w.seed,
             years: 0,
             regions,
         };
@@ -155,7 +197,7 @@ impl Projection {
     }
     fn validate(&self) -> Result<(), Stop> {
         if self.start_day > MAX_DAY
-            || self.years > (MAX_DAY - self.start_day) / 365
+            || self.years > (LAST_DAY - u128::from(self.start_day)) / 365
             || self.regions.is_empty()
             || self.regions.len() > MAX_RUNS
             || self.regions.windows(2).any(|p| p[0].id >= p[1].id)
@@ -179,11 +221,14 @@ impl Projection {
         }
         Ok(())
     }
-    pub fn day(&self) -> u64 {
-        self.start_day + self.years * 365
+    pub fn day(&self) -> u128 {
+        u128::from(self.start_day) + self.years * 365
     }
     pub fn advance(&mut self, years: u64) -> Result<(), Stop> {
-        if years > (MAX_DAY - self.day()) / 365 {
+        self.advance_years(years.into())
+    }
+    pub fn advance_years(&mut self, years: u128) -> Result<(), Stop> {
+        if years > (LAST_DAY - self.day()) / 365 {
             return Err(Stop::Limit);
         }
         let next = self.years + years;
@@ -198,13 +243,13 @@ impl Projection {
         if slot == 0 || slot > r.count(kind) {
             return None;
         }
-        let age = (slot - 1) % kind.life() + self.years;
+        let age = u128::from((slot - 1) % kind.life()) + self.years;
         Some(Incarnation {
             region,
             kind,
             slot,
-            generation: age / kind.life(),
-            age_years: age % kind.life(),
+            generation: age / u128::from(kind.life()),
+            age_years: (age % u128::from(kind.life())) as u64,
         })
     }
     pub fn totals(&self) -> Totals {
@@ -218,12 +263,12 @@ impl Projection {
             }
         }
         t.deaths = t.births;
-        t.food_used = u128::from(t.people) * 365 * u128::from(self.years);
+        t.food_used = Demand::new(t.people, 365 * self.years);
         t.water_used = t.food_used;
         t
     }
     pub fn save(&self) -> Result<Vec<u8>, Stop> {
-        let mut bytes = b"OEP1".to_vec();
+        let mut bytes = b"OEP2".to_vec();
         bytes.extend(serde_json::to_vec(self).map_err(|_| Stop::Corrupt)?);
         let digest = Sha256::digest(&bytes);
         bytes.extend(digest);
@@ -233,7 +278,10 @@ impl Projection {
         Ok(bytes)
     }
     pub fn load(bytes: &[u8]) -> Result<Self, Stop> {
-        if bytes.len() < 36 || bytes.len() > MAX_BYTES || !bytes.starts_with(b"OEP1") {
+        if bytes.len() < 36
+            || bytes.len() > MAX_BYTES
+            || !(bytes.starts_with(b"OEP1") || bytes.starts_with(b"OEP2"))
+        {
             return Err(Stop::Corrupt);
         }
         let (body, sum) = bytes.split_at(bytes.len() - 32);
@@ -243,16 +291,20 @@ impl Projection {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Saved {
+            #[serde(default)]
+            seed: u64,
             start_day: u64,
-            years: u64,
+            years: u128,
             regions: Vec<Region>,
         }
         let Saved {
+            seed,
             start_day,
             years,
             regions,
         } = serde_json::from_slice(&body[4..]).map_err(|_| Stop::Corrupt)?;
         let p = Self {
+            seed,
             start_day,
             years,
             regions,
@@ -313,11 +365,11 @@ mod tests {
         let (w, a) = fixture();
         let mut p = Projection::from_population(&w, BTreeMap::from([(1, a)])).unwrap();
         for years in [1, 39, 40, 41, 79, 80, 81, 121, 369] {
-            p.advance(years - p.years).unwrap();
+            p.advance_years(years - p.years).unwrap();
             for k in ASSETS.into_iter().chain([Kind::Resident]) {
                 let r = &p.regions[0];
                 let count: u128 = (1..=r.count(k))
-                    .map(|i| u128::from(p.lookup(1, k, i).unwrap().generation))
+                    .map(|i| p.lookup(1, k, i).unwrap().generation)
                     .sum();
                 assert_eq!(count, r.renewals(k, years));
             }
@@ -338,6 +390,39 @@ mod tests {
             b.lookup(1, Kind::Resident, 1).unwrap().generation,
             125_000_000
         );
-        assert_eq!(b.advance(u64::MAX), Err(Stop::Limit));
+        assert_eq!(b.advance_years(u128::MAX), Err(Stop::Limit));
+    }
+}
+
+#[cfg(test)]
+mod extremes {
+    use super::*;
+    #[test]
+    fn horizon_and_asset_ceiling() {
+        let w = Population::synthetic(8, MAX_PEOPLE, 0).unwrap();
+        let mut a = Assets {
+            farms: MAX_PEOPLE,
+            wells: MAX_PEOPLE,
+            workshops: MAX_PEOPLE,
+            trees: MAX_ASSETS - 3 * MAX_PEOPLE,
+        };
+        let mut p = Projection::from_population(&w, BTreeMap::from([(0, a)])).unwrap();
+        a.trees += 1;
+        assert_eq!(
+            Projection::from_population(&w, BTreeMap::from([(0, a)])),
+            Err(Stop::Limit)
+        );
+        p.advance_years(MAX_YEARS).unwrap();
+        let totals = p.totals();
+        assert_eq!(totals.assets, MAX_ASSETS);
+        assert_eq!(
+            totals.food_used.to_string(),
+            format!("584{}", "0".repeat(37))
+        );
+        assert!(totals.food_used.as_u128().is_none());
+        assert_eq!(p.day(), LAST_DAY);
+        let bytes = p.save().unwrap();
+        assert_eq!(p.advance_years(1), Err(Stop::Limit));
+        assert_eq!(p, Projection::load(&bytes).unwrap());
     }
 }

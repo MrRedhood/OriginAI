@@ -33,23 +33,29 @@ fn simulate(n: u64, years: u64) {
     }
     let bytes = steps.save().unwrap();
     assert_eq!(direct, Projection::load(&bytes).unwrap());
-    assert_eq!(direct.day(), years * 365);
+    assert_eq!(direct.day(), u128::from(years) * 365);
     let totals = direct.totals();
     assert_eq!(totals.people, n);
     assert_eq!(totals.assets, count);
     assert_eq!(totals.births, u128::from(n) * u128::from(years / 80));
     assert_eq!(totals.births, totals.deaths);
-    assert_eq!(totals.food_used, u128::from(n) * u128::from(years) * 365);
+    assert_eq!(
+        totals.food_used.as_u128().unwrap(),
+        u128::from(n) * u128::from(years) * 365
+    );
     for id in 0..1024 {
         let tree = direct.lookup(id, Kind::Tree, assets[&id].trees).unwrap();
-        assert!(tree.age_years < 120 && tree.generation >= years / 120);
+        assert!(tree.age_years < 120 && tree.generation >= u128::from(years) / 120);
     }
     assets.get_mut(&1023).unwrap().wells = 0;
     let mut broken = Projection::from_population(&w, assets).unwrap();
     assert_eq!(broken.advance(years), Err(Stop::Water(1023)));
     assert_eq!(broken.day(), 0);
     let d = w.advance_days(years * 365).unwrap();
-    assert_eq!(d.values().map(|s| s[0]).sum::<u128>(), totals.food_used);
+    assert_eq!(
+        d.values().map(|s| s[0]).sum::<u128>(),
+        totals.food_used.as_u128().unwrap()
+    );
     let mut w = Population::load(&w.save().unwrap()).unwrap();
     w.deaths(n, n).unwrap();
     assert_eq!(w.profile(n).unwrap().died_day, Some(years * 365));
