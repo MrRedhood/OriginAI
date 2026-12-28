@@ -5,7 +5,7 @@ use crate::world_v3::population::{
         district::{
             careers::{profession, professions, Post},
             linked::RegionalWorld,
-            magic::Mode,
+            magic::spells,
             Stores,
         },
         Assets, Stop,
@@ -25,9 +25,8 @@ pub struct Session(Option<RegionalWorld>);
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Catalog,
+    Spellbook,
     Start {
-        #[serde(default)]
-        mode: Mode,
         seed: String,
         region: u32,
         count: u32,
@@ -54,9 +53,14 @@ enum Request {
 impl Session {
     fn execute(&mut self, q: Request) -> Result<Value, Stop> {
         match q {
+            Request::Spellbook => {
+                let m = self.0.as_ref().ok_or(Stop::Invalid)?.district().magic();
+                return Ok(
+                    json!({"ok":true,"spells":spells(),"known":spells().iter().filter(|s|m.unlocked(s)).map(|s|s.id).collect::<Vec<_>>() }),
+                );
+            }
             Request::Catalog => return Ok(json!({"ok":true,"roles":professions()})),
             Request::Start {
-                mode,
                 seed,
                 region,
                 count,
@@ -77,9 +81,9 @@ impl Session {
                     },
                 )
                 .map_err(|_| Stop::Limit)?;
-                let mut active =
+                let active =
                     RegionalWorld::activate(w, region, assets, stores.timber, stores.tools)?;
-                active.set_magic_mode(mode)?;
+
                 self.0 = Some(active);
                 return Ok(json!({"ok":true}));
             }

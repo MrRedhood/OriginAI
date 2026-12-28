@@ -1,24 +1,64 @@
-//! District magic. Only shifts at open, staffed sites count. Research and newly
-//! charged reserves become usable the following day. No per-frame random rolls.
+//! District research and spell resolution. Staff count comes from completed, open
+//! sites after commuting. New knowledge and mana become available next day.
 use super::*;
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+pub struct Spell {
+    pub id: u16,
+    pub name: &'static str,
+    pub role: u16,
+    pub effect: &'static str,
+    pub research: u16,
+    pub technology: u16,
+    pub cost: u16,
+    pub power: u16,
+    pub interval: u8,
+}
+pub fn spells() -> &'static [Spell] {
+    static TABLE: OnceLock<Vec<Spell>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        include_str!("spells.psv")
+            .lines()
+            .map(|line| {
+                let f: Vec<_> = line.split('|').collect();
+                let n = |i: usize| f[i].parse::<u16>().unwrap();
+                Spell {
+                    id: n(0),
+                    name: f[1],
+                    role: n(2),
+                    effect: f[3],
+                    research: n(4),
+                    technology: n(5),
+                    cost: n(6),
+                    power: n(7),
+                    interval: f[8].parse().unwrap(),
+                }
+            })
+            .collect()
+    })
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Mode {
+pub(super) enum Legacy {
     Realistic,
-    #[default]
     LowFantasy,
     HighFantasy,
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, default)]
 pub struct Magic {
-    pub mode: Mode,
+    #[serde(rename = "mode", skip_serializing)]
+    pub(super) old: Option<Legacy>,
     pub research: u16,
+    pub technology: u16,
     pub mana: u16,
     pub strain: u16,
     pub ward_days: u16,
     pub spirits: u16,
     pub elixirs: u16,
+    pub rift: u16,
+    pub cooldown: [[u8; 27]; 2],
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Effects {
@@ -26,133 +66,148 @@ pub struct Effects {
     pub food: u64,
     pub water: u64,
     pub tools: u64,
+    pub timber: u64,
     pub brewed: u64,
     pub spent: u16,
     pub surge: bool,
     pub summoned: u16,
     pub wards: u16,
+    pub damage: u16,
+    pub casts: [[u16; 27]; 2],
+}
+#[derive(Default)]
+pub(super) struct Shifts {
+    pub casters: [[u32; 27]; 2],
+    pub scientists: u32,
 }
 impl Magic {
-    pub fn new(mode: Mode) -> Self {
-        Self {
-            mode,
-            ..Self::default()
-        }
-    }
-    pub fn threshold(self) -> u16 {
-        if self.mode == Mode::HighFantasy {
-            4
-        } else {
-            16
-        }
-    }
     pub fn allows(self, id: u16) -> bool {
-        id < 664
-            || (self.mode != Mode::Realistic && (id <= 665 || self.research >= self.threshold()))
-    }
-    fn cap(self) -> u16 {
-        if self.mode == Mode::HighFantasy {
-            240
-        } else {
-            60
+        if id < 664 {
+            return true;
         }
+        spells()
+            .get(usize::from(id - 664) * 4)
+            .is_some_and(|s| self.unlocked(s))
+    }
+    pub fn unlocked(&self, s: &Spell) -> bool {
+        self.research >= s.research && self.technology >= s.technology
     }
     pub(super) fn valid(self) -> bool {
-        self.research <= self.threshold()
-            && self.mana <= self.cap()
+        self.research <= 224
+            && self.technology <= 80
+            && self.mana <= 240
             && self.strain < 60
-            && self.ward_days <= 7
+            && self.ward_days <= 8
             && self.spirits <= 8
             && self.elixirs <= 32
-            && (self.allows(666)
-                || self
-                    == Self {
-                        research: self.research,
-                        ..Self::new(self.mode)
-                    }
-                    && (self.mode != Mode::Realistic || self.research == 0))
-    }
-    fn spend(&mut self, cost: u16, e: &mut Effects) -> bool {
-        if self.mana < cost {
-            return false;
-        }
-        self.mana -= cost;
-        e.spent += cost;
-        true
+            && self.rift <= 120
+            && self.cooldown.iter().flatten().all(|&c| c <= 5)
     }
     pub(super) fn advance(
         &mut self,
         day: u128,
-        staff: [u32; 9],
+        staff: Shifts,
         workers: [u64; 4],
         spare_water: u64,
         patients: u64,
     ) -> Effects {
         let mut e = Effects::default();
-        if self.mode == Mode::Realistic {
-            return e;
-        }
-        let [scholar, observer, healer, druid, water, smith, guard, keeper, brewer] = staff;
-        if !self.allows(666) {
-            self.research =
-                (u32::from(self.research) + scholar + observer).min(self.threshold().into()) as u16;
-            return e;
-        }
+        let mut study = 0u16;
+        let mut charge = 0u16;
+        let mut tech = staff.scientists.min(80) as u16;
+        let mut tended = false;
+        let mut protected = false;
         self.strain = self.strain.saturating_sub(3);
-        if guard == 0 {
-            self.ward_days = 0
-        }
-        if guard > 0 && self.ward_days == 0 && self.strain >= 12 && self.spend(5, &mut e) {
-            self.ward_days = 7;
-            e.wards = 1;
-        }
-        for _ in 0..u64::from(healer).min(patients) {
-            if self.elixirs > 0 {
-                self.elixirs -= 1
-            } else if !self.spend(3, &mut e) {
+        // One coordinated cast per profession. Rotate priority when supplies are scarce.
+        for k in 0..54 {
+            let i = ((day % 54) as usize + k) % 54;
+            let count = staff.casters[i / 27][i % 27].min(8) as u16;
+            let cd = &mut self.cooldown[i / 27][i % 27];
+            if count > 0 {
+                match spells()[4 * i].effect {
+                    "spirit" => tended = true,
+                    "ward" => protected = true,
+                    _ => (),
+                }
+            }
+            if *cd > 0 {
+                *cd -= 1;
+                continue;
+            }
+            if count == 0 {
+                continue;
+            }
+            for s in spells()[4 * i..4 * i + 4].iter().rev() {
+                if !self.unlocked(s) {
+                    continue;
+                }
+                let power = s.power + count - 1;
+                let p = u64::from(power);
+                let dose = s.effect == "heal" && self.elixirs > 0;
+                let cost = if dose { 0 } else { s.cost };
+                if cost > self.mana {
+                    continue;
+                }
+                match s.effect {
+                    "study" if self.research < 224 => study += power,
+                    "study" if self.mana + charge < 240 => charge += power,
+                    "mana" if self.mana + charge < 240 => charge += power * 3,
+                    "tech" if self.technology < 80 => tech += power,
+                    "tech" if self.mana + charge < 240 => charge += power,
+                    "food" if workers[0] > 0 => e.food += p.min(workers[0] * 4),
+                    "water" => e.water += p * 2,
+                    "tools" if workers[2] > 0 => e.tools += p.min(workers[2] * 2),
+                    "wood" if workers[3] > 0 => e.timber += p.min(workers[3] * 2),
+                    "brew" if e.brewed < spare_water && self.elixirs < 32 => {
+                        let n = p
+                            .min(spare_water - e.brewed)
+                            .min((32 - self.elixirs).into());
+                        self.elixirs += n as u16;
+                        e.brewed += n;
+                    }
+                    "heal" if e.healing < patients => {
+                        e.healing += p.min(patients - e.healing);
+                        if dose {
+                            self.elixirs -= 1
+                        }
+                    }
+                    "ward" if self.ward_days == 0 && (self.strain >= 12 || self.rift > 0) => {
+                        self.ward_days = power.min(8);
+                        e.wards += 1
+                    }
+                    "cleanse" if self.strain > 0 => {
+                        self.strain = self.strain.saturating_sub(power * 2)
+                    }
+                    "spirit" if workers[3] > 0 && self.spirits < 8 => {
+                        let n = power.min(8 - self.spirits);
+                        self.spirits += n;
+                        e.summoned += n
+                    }
+                    "strike" if self.rift > 0 => {
+                        let hit = self.rift.min(power * 3);
+                        self.rift -= hit;
+                        e.damage += hit
+                    }
+                    _ => continue,
+                }
+                self.mana -= cost;
+                e.spent += cost;
+                self.cooldown[i / 27][i % 27] = s.interval - 1;
+                e.casts[i / 27][i % 27] = s.id;
                 break;
             }
-            e.healing += 1;
         }
-        // Rotate non-emergency priorities so scarce mana does not always go to crops.
-        for k in 0..5 {
-            match (day + k) % 5 {
-                0 => {
-                    while e.food / 3 < workers[0].min(druid.into()) && self.spend(3, &mut e) {
-                        e.food += 3
-                    }
-                }
-                1 => {
-                    while e.water / 4 < u64::from(water) && self.spend(4, &mut e) {
-                        e.water += 4
-                    }
-                }
-                2 => {
-                    while e.tools < workers[2].min(smith.into()) && self.spend(4, &mut e) {
-                        e.tools += 1
-                    }
-                }
-                3 => {
-                    if keeper > 0 && workers[3] > 0 && self.spirits < 8 && self.spend(6, &mut e) {
-                        self.spirits += 1;
-                        e.summoned = 1
-                    }
-                }
-                _ => {
-                    while e.brewed < spare_water.min(brewer.into())
-                        && self.elixirs < 32
-                        && self.spend(2, &mut e)
-                    {
-                        self.elixirs += 1;
-                        e.brewed += 1
-                    }
-                }
-            }
+        if !protected {
+            self.ward_days = 0
         }
-        if keeper == 0 || workers[3] == 0 {
+        if !tended || workers[3] == 0 {
             self.spirits = self.spirits.saturating_sub(1)
+        } else if self.rift > 0 {
+            let hit = self.rift.min(self.spirits);
+            self.rift -= hit;
+            e.damage += hit
         } else {
-            e.food += workers[3].min(self.spirits.into());
+            e.food += workers[3].min(self.spirits.into())
         }
         self.strain += if self.ward_days > 0 {
             e.spent / 4
@@ -160,17 +215,19 @@ impl Magic {
             e.spent
         };
         self.ward_days = self.ward_days.saturating_sub(1);
-        let rate = if self.mode == Mode::HighFantasy {
-            12
-        } else {
-            4
-        };
-        self.mana = (u32::from(self.mana) + observer * rate).min(self.cap().into()) as u16;
+        self.research = (self.research + study).min(224);
+        self.technology = (self.technology + tech).min(80);
+        self.mana = (self.mana + charge).min(240);
         if self.strain >= 60 {
             e.surge = true;
             self.mana /= 2;
             self.spirits = 0;
-            self.strain = 0
+            self.strain = 0;
+            self.rift = (self.rift + 30).min(120);
+        }
+        if self.rift > 0 {
+            self.mana = self.mana.saturating_sub(self.rift.div_ceil(10));
+            self.rift -= 1
         }
         e
     }
@@ -179,36 +236,39 @@ impl Magic {
 mod tests {
     use super::*;
     #[test]
-    fn discovery_budget_and_all_spells() {
-        let mut m = Magic::default();
-        let mut staff = [2; 9];
-        staff[0] = 16;
-        assert_eq!(m.advance(1, staff, [2; 4], 2, 2), Effects::default());
-        assert!(m.allows(672));
-        for d in 2..10 {
-            m.advance(d, [0, 2, 0, 0, 0, 0, 0, 0, 0], [0; 4], 0, 0);
+    fn every_spell_can_cast() {
+        let mut names = std::collections::BTreeSet::new();
+        assert_eq!(spells().len(), 216);
+        for (i, s) in spells().iter().enumerate() {
+            assert!(names.insert(s.name));
+            assert_eq!(usize::from(s.id), i + 1);
+            assert_eq!(usize::from(s.role), 664 + i / 4);
+            let mut m = Magic {
+                research: s.research,
+                technology: s.technology,
+                mana: 80,
+                strain: 18,
+                rift: 20,
+                ..Magic::default()
+            };
+
+            let mut shifts = Shifts::default();
+            shifts.casters[i / 4 / 27][i / 4 % 27] = 1;
+            let e = m.advance(1, shifts, [8; 4], 8, 8);
+            assert_eq!(e.casts[i / 4 / 27][i / 4 % 27], s.id, "{}", s.name);
+            assert!(m.valid());
         }
-        assert_eq!(m.mana, 60);
-        m.strain = 20;
-        let e = m.advance(10, staff, [2; 4], 1, 2);
-        assert_eq!(
-            (e.healing, e.food, e.water, e.tools, e.brewed, e.summoned, e.wards),
-            (2, 7, 8, 2, 1, 1, 1)
-        );
-        assert_eq!(m.mana, 60 - e.spent + 8);
-        assert!(m.valid());
-        assert_eq!(m.advance(11, [0; 9], [2; 4], 1, 2), Effects::default());
-        assert_eq!(m.spirits, 0);
     }
     #[test]
-    fn mode_and_overload() {
-        let mut m = Magic::new(Mode::Realistic);
-        assert!(!m.allows(664));
-        assert_eq!(m.advance(1, [1; 9], [1; 4], 1, 1), Effects::default());
-        let mut h = Magic::new(Mode::HighFantasy);
-        h.advance(1, [4; 9], [0; 4], 0, 0);
-        h.advance(2, [0, 20, 0, 0, 0, 0, 0, 0, 0], [0; 4], 0, 0);
-        let e = h.advance(3, [0, 0, 0, 0, 20, 0, 0, 0, 0], [0; 4], 0, 0);
-        assert!(e.surge && h.mana == 80 && h.valid());
+    fn no_free_casts() {
+        let mut m = Magic::default();
+        assert!(m.allows(664) && !m.allows(668));
+        let mut shifts = Shifts::default();
+        shifts.casters[0][4] = 4;
+        assert_eq!(m.advance(1, shifts, [5; 4], 8, 8), Effects::default());
+        assert_eq!(
+            m.advance(2, Shifts::default(), [5; 4], 8, 8),
+            Effects::default()
+        );
     }
 }

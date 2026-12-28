@@ -310,11 +310,16 @@ impl District {
         }
         let [farm, well, shop, tree] = workers;
         let bonus = s.tools.min(farm);
-        let mut staff = [0u32; 9];
+        let mut staff = magic::Shifts::default();
         for job in self.workforce.contracts.values() {
             let post = &self.workforce.posts[job.post as usize];
-            if post.open && job.phase == Phase::Working && (664..=672).contains(&post.profession) {
-                staff[usize::from(post.profession - 664)] += 1;
+            if post.open && job.phase == Phase::Working {
+                if (664..=717).contains(&post.profession) {
+                    let index = usize::from(post.profession - 664);
+                    staff.casters[index / 27][index % 27] += 1;
+                } else if (567..=579).contains(&post.profession) {
+                    staff.scientists += 1
+                }
             }
         }
         let patients = self
@@ -323,6 +328,7 @@ impl District {
             .enumerate()
             .filter(|(i, c)| c.fatigue >= 46 && accepted[*i])
             .count() as u64;
+        let technology = self.workforce.magic.technology;
         let spells = self.workforce.magic.advance(
             day,
             staff,
@@ -339,14 +345,22 @@ impl District {
             let exported = remaining.saturating_sub(u128::from(u64::MAX));
             ((remaining - exported) as u64, used as u64, exported as u64)
         };
-        let (food, meals, extra_food) = settle(s.food, 4 * farm + bonus + spells.food, n as u64);
-        let (water, drinks, extra_water) = settle(
-            s.water - farm - spells.brewed,
-            8 * well + spells.water,
+        let (food, meals, extra_food) = settle(
+            s.food,
+            (4 + u64::from(technology >= 48)) * farm + bonus + spells.food,
             n as u64,
         );
-        let (timber, _, extra_timber) = settle(s.timber - shop, 2 * tree, 0);
-        let (tools, _, extra_tools) = settle(s.tools - bonus, 2 * shop + spells.tools, 0);
+        let (water, drinks, extra_water) = settle(
+            s.water - farm - spells.brewed,
+            (8 + u64::from(technology >= 24)) * well + spells.water,
+            n as u64,
+        );
+        let (timber, _, extra_timber) = settle(s.timber - shop, 2 * tree + spells.timber, 0);
+        let (tools, _, extra_tools) = settle(
+            s.tools - bonus,
+            (2 + u64::from(technology >= 80)) * shop + spells.tools,
+            0,
+        );
         let next = Stores {
             food,
             water,
@@ -508,7 +522,7 @@ impl District {
         if &Sha256::digest(body)[..] != digest {
             return Err(Stop::Corrupt);
         }
-        let s: Snapshot = serde_json::from_slice(&body[4..]).map_err(|_| Stop::Corrupt)?;
+        let mut s: Snapshot = serde_json::from_slice(&body[4..]).map_err(|_| Stop::Corrupt)?;
         if s.online.is_some_and(|o| !within(o, s.assets))
             || s.people.is_empty()
             || s.people.len() > 100_000
@@ -578,6 +592,7 @@ impl District {
             c.failures = failures;
             residents.push(c)
         }
+        s.workforce.migrate()?;
         if !s.workforce.valid(&residents) {
             return Err(Stop::Corrupt);
         }

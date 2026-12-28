@@ -564,15 +564,15 @@
 564|Education administrator|Teach|PBL-000046,PBL-000047,BLD-000865
 565|Tutor|Teach|PBL-000046,PBL-000047,BLD-000865
 566|Dean|Teach|PBL-000047
-567|Physicist|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
-568|Chemist|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
-569|Materials scientist|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
-570|Mathematician|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
-571|Statistician|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
+567|Physicist|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
+568|Chemist|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
+569|Materials scientist|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
+570|Mathematician|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
+571|Statistician|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
 572|Quantum engineer|Research|PBL-000054
 573|Nanotechnology researcher|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
-574|Laboratory manager|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
-575|Research engineer|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181
+574|Laboratory manager|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
+575|Research engineer|Research|PBL-000047,PBL-000054,BLD-007166,BLD-007181,BLD-910015
 576|Astronomer|Research|PBL-000052
 577|Astrophysicist|Research|PBL-000052
 578|Satellite engineer|Research|BLD-006991
@@ -661,12 +661,57 @@
 661|Fictional draft animal handler|Nature|PBL-000204
 662|Exotic animal keeper|Nature|PBL-000171,PBL-000172,PBL-000204,PBL-000062
 663|Fantasy wildlife researcher|Nature|PBL-000062
-664|Arcane scholar|Research|PBL-000047,BLD-003066
-665|Ley astronomer|Research|PBL-000052
-666|Restoration mage|Care|BLD-000811,PBL-000039
-667|Harvest druid|Grow|BLD-000041
-668|Water conjurer|Water|BLD-000033,BLD-000080
-669|Rune smith|Build|PBL-000189
-670|Ward keeper|Rescue|PBL-000164
-671|Spirit warden|Nature|PBL-000164
-672|Elixir brewer|Research|BLD-000841,PBL-000077
+664|Arcane scholar|Arcane|BLD-910001
+665|Ley astronomer|Arcane|BLD-910002
+666|Restoration mage|Arcane|BLD-910003
+667|Harvest druid|Arcane|BLD-910004
+668|Water conjurer|Arcane|BLD-910005
+669|Rune smith|Arcane|BLD-910006
+670|Ward keeper|Arcane|BLD-910007
+671|Spirit warden|Arcane|BLD-910008
+672|Elixir brewer|Arcane|BLD-910009
+673|Spell archivist|Arcane|BLD-910001
+674|Glyph translator|Arcane|BLD-910001
+675|Arcane lecturer|Arcane|BLD-910001
+676|Aether collector|Arcane|BLD-910002
+677|Moon diviner|Arcane|BLD-910002
+678|Crystal attuner|Arcane|BLD-910002
+679|Dream healer|Arcane|BLD-910003
+680|Soul mender|Arcane|BLD-910003
+681|Vitality chanter|Arcane|BLD-910003
+682|Seed whisperer|Arcane|BLD-910004
+683|Fungal mystic|Arcane|BLD-910004
+684|Orchard enchanter|Arcane|BLD-910004
+685|Rain caller|Arcane|BLD-910005
+686|Ice shaper|Arcane|BLD-910005
+687|Tide binder|Arcane|BLD-910005
+688|Flame artificer|Arcane|BLD-910006
+689|Metal singer|Arcane|BLD-910006
+690|Gem engraver|Arcane|BLD-910006
+691|Barrier architect|Arcane|BLD-910007
+692|Curse breaker|Arcane|BLD-910007
+693|Storm dampener|Arcane|BLD-910007
+694|Familiar keeper|Arcane|BLD-910008
+695|Dryad envoy|Arcane|BLD-910008
+696|Beast empath|Arcane|BLD-910008
+697|Herbal alchemist|Arcane|BLD-910009
+698|Potion distiller|Arcane|BLD-910009
+699|Mist apothecary|Arcane|BLD-910009
+700|Arcane engineer|Arcane|BLD-910010
+701|Golem mechanic|Arcane|BLD-910010
+702|Clockwork mage|Arcane|BLD-910010
+703|Magnetic enchanter|Arcane|BLD-910010
+704|Battle mage|Arcane|BLD-910011
+705|Frost sentinel|Arcane|BLD-910011
+706|Lightning adept|Arcane|BLD-910011
+707|Shield knight|Arcane|BLD-910011
+708|Rift watcher|Arcane|BLD-910012
+709|Void hunter|Arcane|BLD-910012
+710|Planar researcher|Arcane|BLD-910012
+711|Stone sculptor|Arcane|BLD-910013
+712|Root weaver|Arcane|BLD-910013
+713|Forest conjurer|Arcane|BLD-910013
+714|Sun priest|Arcane|BLD-910014
+715|Sanctuary oracle|Arcane|BLD-910014
+716|Purification adept|Arcane|BLD-910014
+717|Radiant guardian|Arcane|BLD-910014

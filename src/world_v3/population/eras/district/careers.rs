@@ -68,12 +68,52 @@ pub struct Workforce {
     pub(super) contracts: BTreeMap<usize, Contract>,
 }
 fn legacy() -> magic::Magic {
-    magic::Magic::new(magic::Mode::Realistic)
+    magic::Magic::default()
 }
 fn is_legacy(m: &magic::Magic) -> bool {
     *m == legacy()
 }
 impl Workforce {
+    pub(super) fn migrate(&mut self) -> Result<(), Stop> {
+        let Some(old) = self.magic.old.take() else {
+            return Ok(());
+        };
+        if old == magic::Legacy::HighFantasy && self.magic.research == 4 {
+            self.magic.research = 16
+        }
+        // Pre-campus jobs cannot stay in ordinary buildings. Preserve other post indices via remapping.
+        if self.posts.len() > 4096 {
+            return Err(Stop::Corrupt);
+        }
+        let mut map = Vec::new();
+        let mut n = 0;
+        for p in &self.posts {
+            if (664..=672).contains(&p.profession) {
+                map.push(None)
+            } else {
+                map.push(Some(n));
+                n += 1u16;
+            }
+        }
+        if self
+            .contracts
+            .values()
+            .any(|c| usize::from(c.post) >= map.len())
+        {
+            return Err(Stop::Corrupt);
+        }
+        self.contracts.retain(|_, c| {
+            if let Some(j) = map[usize::from(c.post)] {
+                c.post = j;
+                true
+            } else {
+                false
+            }
+        });
+        self.posts.retain(|p| !(664..=672).contains(&p.profession));
+        Ok(())
+    }
+
     pub(super) fn legacy_save() -> Self {
         Self {
             magic: legacy(),
@@ -170,7 +210,7 @@ impl Workforce {
                     let aptitude = match role.sector {
                         "Care" | "Teach" => t.empathy,
                         "Grow" | "Food" => t.patience,
-                        "Research" | "Digital" => t.curiosity,
+                        "Research" | "Digital" | "Arcane" => t.curiosity,
                         "Build" | "Power" => t.ambition,
                         "Trade" | "Culture" => t.sociability,
                         "Rescue" => t.courage,
@@ -320,6 +360,43 @@ mod tests {
             meters: 1000,
             open: true,
         }
+    }
+    #[test]
+    fn old_magic_posts_retire_without_losing_ordinary_posts() {
+        let mut w = Workforce::default();
+        w.magic.old = Some(magic::Legacy::HighFantasy);
+        w.magic.research = 4;
+        w.posts.push(Post {
+            profession: 664,
+            definition: "PBL-000047".into(),
+            ..post()
+        });
+        w.posts.push(post());
+        w.contracts.insert(
+            0,
+            Contract {
+                post: 0,
+                progress: 0,
+                phase: Phase::Home,
+                shifts: 0,
+                tenure: 0,
+            },
+        );
+        w.contracts.insert(
+            1,
+            Contract {
+                post: 1,
+                progress: 0,
+                phase: Phase::Home,
+                shifts: 0,
+                tenure: 0,
+            },
+        );
+        w.migrate().unwrap();
+        assert_eq!(w.magic.research, 16);
+        assert_eq!(w.posts, vec![post()]);
+        assert_eq!(w.contracts.len(), 1);
+        assert_eq!(w.contracts[&1].post, 0);
     }
     #[test]
     fn roster() {
