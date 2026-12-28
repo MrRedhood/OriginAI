@@ -11,6 +11,22 @@ Current development stays on private main. The historical sections below record 
 - **Blocked or deferred.** No attached physical low-memory Android device. Early founder death at the Ascension, long-term founder diversity and unspecified species parameters need canon. The proposed additional 100 modules lack an approved deduplicated catalog. Legacy progressed worlds keep their own readers where ownership cannot be reconstructed.
 - **Next work.** Extend conservation audits to personally held and transported waste, then address bounded cohort survival and memory ceilings. Keep exact individual identity, daily survival and resource accounting until equivalence is proven. One worker and a 100,000 live limit remain. The current model cannot run a million-person aggregate world.
 
+### Canonical camp reserve calibration
+
+- The optional camp-reserves policy now contributes a bounded local reserve
+  deficit to the original utility scorer, preserving the existing voluntary
+  founding decision and resource ledger. No new public ABI or save field.
+- In 12 matched canonical five-founder, zero-supply host scenarios, the older
+  enabled policy produced no camps in 365 days. The calibrated enabled policy
+  produced 24 camps, first founded on day 3–19, with all five humans still
+  living in every scenario. Disabled-policy hashes remained identical; enabled
+  compact mid-step replay was exact across all 12 seeds.
+- The 1,000-person synthetic seed-12345 fixture now first establishes a camp
+  on day 3 rather than day 6. The native C consumer retains exact day/hash
+  assertions with the new measured hash. These are local host observations,
+  not a physical Android or general long-run survival guarantee.
+- See [testing](docs/testing.md) for measured hashes and caveats.
+
 ### Follow-up to ce05a81
 
 - Verified locally on the updated tree with 259 regular Rust tests plus the 100,000-person regression. The new optional camp reserves policy enables independent gathering for a viable camp. The seed 12345 settlement formed on day 29 with no supplied inventory or direct gathering commands. Control had zero. The previous ABI20 release fixture remains default-off.

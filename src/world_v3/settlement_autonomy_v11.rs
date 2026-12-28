@@ -311,24 +311,69 @@ impl WorldV3 {
             && weather.exposure_damage(false) < 4
     }
 
+    // A voluntary camp reserve is a feasible local activity, not a forced
+    // purpose or permission. The ordinary survival loop remains authoritative.
+    fn can_prepare_camp(&self, actor: u64, day: u32) -> bool {
+        let a = &self.entities[&actor];
+        self.camp_reserves()
+            && a.life == Life::Alive
+            && a.species == SpeciesId::Human
+            && !self.minor_v5(actor)
+            && !self.memberships.contains_key(&actor)
+            && a.destination.is_none()
+            && !self.migrating_v4(actor)
+            && !self.barter_engaged_v10(actor)
+            && a.health >= 65
+            && a.fatigue <= 60
+            && a.hunger == 0
+            && a.thirst == 0
+            && !a.medical.needs_treatment()
+            && self.camp_conditions(a, day)
+    }
+
+    // Visible reserve deficit for the native utility scorer. The personal
+    // stock of the scarcer resource, not the sum of both inventories, matters.
+    // Only already-known accessible local stock may motivate a camp reserve.
+    // A healthy actor can still independently choose another activity.
+    pub(super) fn camp_reserve_pressure(&self, actor: u64, day: u32) -> u8 {
+        if !self.can_prepare_camp(actor, day) {
+            return 0;
+        }
+        let a = &self.entities[&actor];
+        let target = reserve_target(actor, day);
+        let food = a.inventory(Resource::Food);
+        let water = a.inventory(Resource::Water);
+        let scarce = if water < food {
+            Resource::Water
+        } else {
+            Resource::Food
+        };
+        let missing = target.saturating_sub(food.min(water));
+        if missing == 0 || self.inventory_space_v6(actor) < 2 {
+            return 0;
+        }
+        // Current modified chunk stocks come from real past harvests. A
+        // conservative bound leaves a local buffer for daily subsistence and
+        // the unchanged founding site's >=12 units per resource requirement.
+        let Some(chunk) = self.chunks.get(&a.position.chunk().key()) else {
+            return 0;
+        };
+        if chunk.available[scarce.index()] < u64::from(missing) + 12
+            || chunk.available[Resource::Food.index()] < 12
+            || chunk.available[Resource::Water.index()] < 12
+        {
+            return 0;
+        }
+        // Bounded preference bonus (0–100); strong when one reserve remains
+        // nearly empty, diminishes as the actor approaches their target.
+        (100 * missing / target) as u8
+    }
+
     // Two alternating gathering days and a later site decision must be
     // possible after subsistence. Keep the current-cell reserve bounded.
     pub(super) fn supplies_batch(&self, actor: u64, r: Resource, day: u32) -> u32 {
         let a = &self.entities[&actor];
-        if !self.camp_reserves()
-            || a.species != SpeciesId::Human
-            || self.minor_v5(actor)
-            || self.memberships.contains_key(&actor)
-            || a.destination.is_some()
-            || self.migrating_v4(actor)
-            || self.barter_engaged_v10(actor)
-            || a.health < 65
-            || a.fatigue > 60
-            || a.hunger > 0
-            || a.thirst > 0
-            || a.medical.needs_treatment()
-            || !self.camp_conditions(a, day)
-        {
+        if !self.can_prepare_camp(actor, day) {
             return 1;
         }
         reserve_target(actor, day)
@@ -722,6 +767,36 @@ mod provisioning {
         }
         assert_eq!(days_to_review(6, 1), 7);
         assert_eq!(days_to_review(6, 7), 1);
+    }
+
+    #[test]
+    fn canonical_founders_prepare_and_establish_camp_without_starting_supplies() {
+        for seed in [12345, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] {
+            let mut w = WorldV3::canonical_v20(seed);
+            assert_eq!(w.get_living_humans(), 5);
+            assert_eq!(w.settlements().count(), 0);
+            assert!(w
+                .entities()
+                .all(|e| e.inventory(Resource::Food) == 0 && e.inventory(Resource::Water) == 0));
+            w.set_settlement_autonomy_v11(true).unwrap();
+            w.set_camp_reserves(true).unwrap();
+            assert_eq!(w.camp_reserve_pressure(1, 0), 0);
+            let mut split = w.clone();
+            w.advance(30, u32::MAX).unwrap();
+            assert!(w.settlements().count() > 0, "seed {seed}: no camp");
+            assert!(w.settlements().all(|s| w
+                .settlement_lifecycle_v11(s.id())
+                .unwrap()
+                .record
+                .autonomous_founder));
+            assert!(w.valid());
+            split.advance(30, 3).unwrap();
+            let mut replay = WorldV3::from_compact_v20(&split.to_compact_v20().unwrap()).unwrap();
+            while replay.pending_days() > 0 {
+                replay.advance(0, 31).unwrap();
+            }
+            assert_eq!(w.hash().unwrap(), replay.hash().unwrap(), "seed {seed}");
+        }
     }
 
     #[test]

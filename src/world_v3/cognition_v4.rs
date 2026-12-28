@@ -310,6 +310,7 @@ struct Context {
     tenure: u8,
     purpose: u8,
     noise: u8,
+    camp_reserve_pressure: u8,
     eligible: [u8; 12],
 }
 #[repr(C)]
@@ -324,7 +325,7 @@ unsafe extern "C" {
 }
 fn choose(x: Context) -> Option<(SpatialGoal, SpatialGoal, i32, i32)> {
     let eligible = x.eligible;
-    // SAFETY: fixed 53 copied bytes, four i32 results; native function noexcept.
+    // SAFETY: fixed 54 copied bytes, four i32 results; native function noexcept.
     let r = unsafe { originai_spatial_utility_v4(x) };
     let goal = *GOALS.get(usize::try_from(r.goal).ok()?)?;
     let alt = *GOALS.get(usize::try_from(r.runner_up).ok()?)?;
@@ -644,6 +645,7 @@ impl WorldV3 {
             tenure: old.map_or(0, |p| day.saturating_sub(p.start_day).min(30) as u8),
             purpose: purpose.map_or(12, |p| p.goal as u8),
             noise: (mix(self.seed ^ actor.rotate_left(9) ^ u64::from(day)) % 12) as u8,
+            camp_reserve_pressure: self.camp_reserve_pressure(actor, day),
             eligible,
         };
         // Invalid native results are not authoritative; safe Rust recovery fallback.
@@ -1298,6 +1300,7 @@ mod tests {
                 tenure: 0,
                 purpose: 12,
                 noise: 11,
+                camp_reserve_pressure: 0,
                 eligible: [1; 12],
             }
         }

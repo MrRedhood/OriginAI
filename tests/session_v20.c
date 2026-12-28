@@ -114,10 +114,10 @@ static int camp_probe(void) {
         CHECK(originai_v20_advance(w, 0, 843, &p) == 0 && p.core.work_used);
     }
     CHECK(originai_v20_settlement_lifecycle(w, 1, &site) == 0);
-    CHECK(site.autonomous_founder && site.founded_present && site.founded_day == 6);
+    CHECK(site.autonomous_founder && site.founded_present && site.founded_day == 3);
     uint8_t hash[64];
     CHECK(originai_v20_hash(w, hash) == 0);
-    CHECK(!memcmp(hash, "8b823ef4de8236033208b7c6c37f1796a3d96bedf27898ba50b95ab6acee8595", 64));
+    CHECK(!memcmp(hash, "59dcd9654111579e31c1628168fd04ef0083e4245638f5aa9dbf3342e5e8e55e", 64));
     CHECK(originai_v20_set_settlement_autonomy(w, 0) == 0);
     CHECK(originai_v20_camp_reserves(w, &enabled) == 0 && !enabled);
     CHECK(originai_v20_close(w) == 0);

@@ -22,6 +22,16 @@ int main() {
     CHECK(originai_spatial_utility_v4(c).goal==Recover);
     c=base(); c.home=c.shelter=1; c.danger=85;
     CHECK(originai_spatial_utility_v4(c).goal==Shelter);
+    // A viable reserve deficit competes with ordinary activities, while
+    // emergency needs remain dominant.
+    c=base(); c.food=10; c.water=1; c.camp_reserve_pressure=90; c.eligible[Travel]=0;
+    CHECK(originai_spatial_utility_v4(c).goal==Supplies);
+    c.water=0;
+    CHECK(originai_spatial_utility_v4(c).goal==Water);
+    c=base(); c.health=25; c.camp_reserve_pressure=100;
+    CHECK(originai_spatial_utility_v4(c).goal==Recover);
+    c=base(); c.camp_reserve_pressure=101;
+    CHECK(originai_spatial_utility_v4(c).goal==-1);
     c=base(); c.traits[0]=101;
     CHECK(originai_spatial_utility_v4(c).goal==-1);
     c=base(); c.eligible[Explore]=2;

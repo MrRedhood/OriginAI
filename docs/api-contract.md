@@ -154,7 +154,7 @@ The CLI flag `--waste-pressure 0|1` applies at spatial20 creation. JSON and OAI2
 
 `originai_v20_set_camp_reserves(world, enabled)` accepts 0 or 1 with no pending days. Enabling requires settlement autonomy. `originai_v20_camp_reserves(world, out)` copies the setting. Disabling settlement autonomy also clears provisioning. Older saves default to off. The optional serialized field is omitted when off. Builds predating the extension cannot read enabled saves.
 
-Use `--settlement-autonomy 1 --camp-reserves 1` on spatial20 creation. The command permits larger voluntary Supplies batches. It never instructs a specific person to found a settlement.
+Use `--settlement-autonomy 1 --camp-reserves 1` on spatial20 creation. The command permits larger voluntary Supplies batches. When a healthy, nontravelling, unaffiliated adult has recent local food and water observations, sufficient reachable stock and inventory room, the native utility scorer considers the bounded deficit of the scarcer personal reserve. This motivates meaningful reserves before daily consumption; the existing emergency, personality, skill and activity scores remain authoritative. The existing site conditions, individual traits and deterministic voluntary founding decision are unchanged. The option never instructs a specific person to found a settlement, changes starting supplies, or promises that a camp will be founded. The public ABI and save representation are unchanged; enabled worlds may make different future decisions under the corrected preference policy.
 
 ### ABI20 citizen presentation page
 

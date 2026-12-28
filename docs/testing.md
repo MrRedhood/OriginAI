@@ -198,3 +198,34 @@ LeakSanitizer in this environment failed due to ptrace restriction, so
 local leak verification is unavailable and hosted leak checks remain
 required. Actual Android and physical-device results are not inferred
 from host checks.
+
+
+### ABI20 camp preference calibration (host verification)
+
+An empty-supply canonical regression exposed that automatic daily subsistence
+kept inventories at zero at day boundaries while Study/Social repeatedly
+outscored Supplies. The optional camp reserves policy now accounts for the
+scarcer reserve's deficit rather than relying solely on the original general
+Supplies utility. Existing consent, site assessment, spacing, calendar,
+resource transactions, founding thresholds and save layout are unchanged.
+
+Matched exact C ABI host scenarios (seeds 12345 and 1–11, canonical five
+founders, no initial supplies, no external gathering or founding calls):
+after 365 days the prior policy formed no camps; the corrected optional
+policy formed 24 camps across all 12 worlds, first camp day 3–19. Each world
+retained five living humans. All compact saves reloaded with identical
+hashes. Twelve disabled-policy trajectories retained exact old state hashes;
+twelve enabled trajectories replayed identically after a partial-day save
+(budget 3, then repeated budget 31). These matched finite scenarios do not
+guarantee founding or survival for arbitrary seeds.
+
+An explicit synthetic shared world of 1,000 adults, seed 12345, 30 days,
+retained 1,000 living humans in both runs. Prior camp policy: 12 sites and
+hash `8b823ef4de8236033208b7c6c37f1796a3d96bedf27898ba50b95ab6acee8595`.
+Corrected camp policy: 74 sites, first independently founded on day 3, hash
+`59dcd9654111579e31c1628168fd04ef0083e4245638f5aa9dbf3342e5e8e55e`.
+The C consumer's exact enabled-policy fixture asserts the new recorded
+day and hash, not merely a range or a successful status. The new Rust
+canonical regression tests all 12 seeds plus partial-day compact replay.
+These are host-only functional measurements, not Android performance or
+general large-world settlement balance.
