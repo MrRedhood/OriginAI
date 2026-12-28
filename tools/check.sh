@@ -56,6 +56,9 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v19.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v19
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v20.c -Ltarget/release -loriginai -o build/session_v20
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v20
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tools/integration/citizen_snapshot_fixture.c -Ltarget/release -loriginai -o build/citizen_snapshot_fixture
+LD_LIBRARY_PATH="$PWD/target/release" build/citizen_snapshot_fixture > reports/citizen-view.json
+python3 -c 'import json; d=json.load(open("reports/citizen-view.json")); assert d["schema"]==1 and [len(s["rows"]) for s in d["scenes"]]==[5,32]'
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/transactions_v20.c -Ltarget/release -loriginai -o build/transactions_v20
 LD_LIBRARY_PATH="$PWD/target/release" build/transactions_v20 | tee reports/transactions_v20.json
 python3 tools/test-benchmark-app-parser.py

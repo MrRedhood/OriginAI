@@ -2202,6 +2202,74 @@ op!(originai_v20_view(request:*const ViewRequest20,rows:*mut ViewRow20,capacity:
     if records.next().is_none(){next=0;}
     unsafe{put(page,ViewPage20{next,count:count as u32,day:w.completed_day()})}
 });
+/// Read-only presentation extension: no private memories, reproductive
+/// roles, or writable state. Body is a visual selection, not biological sex.
+#[repr(C)]
+pub struct CitizenViewRow20 {
+    pub base: ViewRow20,
+    pub appearance_seed: u64,
+    pub founder: u32,
+    pub life_stage: u32,
+    pub presentation_body: u32,
+    pub name_len: u32,
+    pub name: [u8; 81],
+}
+impl CitizenViewRow20 {
+    fn record(w: &WorldV3, pos: Position, entity: Option<&Entity>) -> Result<Self, V3Error> {
+        let mut out = Self {
+            base: ViewRow20::record(w, pos, entity),
+            appearance_seed: 0,
+            founder: 0,
+            life_stage: 0,
+            presentation_body: 0,
+            name_len: 0,
+            name: [0; 81],
+        };
+        if let Some(e) = entity {
+            let name = w.display_name(e.id()).ok_or(V3Error::BadSave)?;
+            if name.len() > 80 || name.as_bytes().contains(&0) {
+                return Err(V3Error::BadSave);
+            }
+            out.name[..name.len()].copy_from_slice(name.as_bytes());
+            out.name_len = name.len() as u32;
+            if let Some(g) = w.genome_v5(e.id()) {
+                out.appearance_seed = g.appearance_seed;
+                out.life_stage = match life_stage_v5(e.age_years()) {
+                    LifeStageV5::Infant => 1,
+                    LifeStageV5::YoungChild => 2,
+                    LifeStageV5::Child => 3,
+                    LifeStageV5::Adolescent => 4,
+                    LifeStageV5::Adult => 5,
+                    LifeStageV5::Elder => 6,
+                };
+                if w.founder_bottleneck_unresolved_v5() == Some(true) && (1..=5).contains(&e.id()) {
+                    out.founder = e.id() as u32;
+                    out.presentation_body = if e.id() == 1 { 1 } else { 2 };
+                } else {
+                    // Stable non-biological rendering choice; never infer from reproductive role.
+                    out.presentation_body = 1 + (g.appearance_seed & 1) as u32;
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+op!(originai_v20_citizen_view(request:*const ViewRequest20,rows:*mut CitizenViewRow20,capacity:u32,page:*mut ViewPage20)|w|{
+    check(request)?; check(rows)?; check(page)?;
+    if !(1..=1024).contains(&capacity){return Err(V3Error::Invalid)}
+    let q=unsafe{*request};
+    let mut records=w.visible_records(Position{x:q.x,y:q.y},q.width,q.height,q.cursor)?;
+    let mut output=Vec::with_capacity(capacity as usize);
+    let mut next=0;
+    for (key,pos,e) in records.by_ref().take(capacity as usize){
+        output.push(CitizenViewRow20::record(w,pos,e)?);
+        next=key+1;
+    }
+    if records.next().is_none(){next=0;}
+    let count=output.len() as u32;
+    for (i,row) in output.into_iter().enumerate(){unsafe{rows.add(i).write(row)}}
+    unsafe{put(page,ViewPage20{next,count,day:w.completed_day()})}
+});
 op!(originai_v20_purpose_continuity(id:u64,enabled:u32)|w|{
     match enabled{0=>w.set_purpose_continuity(id,false),1=>w.set_purpose_continuity(id,true),_=>Err(V3Error::Invalid)}
 });

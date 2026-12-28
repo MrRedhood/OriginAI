@@ -139,6 +139,22 @@ static int landscape_probe(void){
     CHECK(originai_v20_display_name(w,1,name,1,&len)==4);
     CHECK(originai_v20_display_name(w,1,name,sizeof name,&len)==0);
     CHECK(strlen((char*)name)==len && len>0 && !strchr((char*)name,'-'));
+    OriginAIViewRequestV20 q={0,0,0,2,1};
+    OriginAICitizenViewRowV20 view[7];
+    OriginAIViewPageV20 page;
+    CHECK(originai_v20_citizen_view(w,&q,view,7,&page)==0 && page.count==7);
+    CHECK(view[0].base.id==0 && view[0].presentation_body==0 && view[0].name_len==0);
+    uint32_t residents=0;
+    for(uint32_t i=1;i<page.count;i++){
+        uint64_t id=view[i].base.id;
+        CHECK(view[i].founder==0);
+        if(!id){CHECK(!view[i].presentation_body && !view[i].name_len);continue;}
+        residents++;
+        CHECK(view[i].presentation_body==1+(view[i].appearance_seed&1));
+        CHECK(originai_v20_display_name(w,id,name,sizeof name,&len)==0);
+        CHECK(view[i].name_len==len && !memcmp(view[i].name,name,len));
+    }
+    CHECK(residents==5);
     OriginAIProgressV20 progress;
     CHECK(originai_v20_advance(w,1,1000,&progress)==0);
     CHECK(originai_v20_plot(w,1,0,&p)==0 && p.plant==155);
@@ -164,6 +180,34 @@ static int view_probe(void){
     OriginAIViewRequestV20 q={0,0,0,1,1};
     OriginAIViewRowV20 rows[2];
     OriginAIViewPageV20 page;
+    OriginAICitizenViewRowV20 citizens[2];
+    OriginAIViewPageV20 citizen_page;
+    CHECK(originai_v20_citizen_view(w,&q,citizens,0,&citizen_page)==1);
+    CHECK(originai_v20_citizen_view(w,NULL,citizens,2,&citizen_page)==1);
+    uint8_t before_view[64],after_view[64];
+    CHECK(originai_v20_hash(w,before_view)==0);
+    const char *founders[]={"","Om","Mira","Ananya","Kavya","Ishita"};
+    for(uint32_t i=0;i<3;i++){
+        CHECK(originai_v20_citizen_view(w,&q,citizens,2,&citizen_page)==0);
+        CHECK(citizen_page.count==2 && citizen_page.day==0);
+        for(uint32_t j=0;j<2;j++){
+            uint32_t id=2*i+j;
+            CHECK(citizens[j].base.id==id);
+            CHECK(citizens[j].founder==id);
+            CHECK(strcmp((const char*)citizens[j].name,founders[id])==0);
+            CHECK(citizens[j].name_len==strlen(founders[id]));
+            CHECK(citizens[j].presentation_body==(id==0?0:id==1?1:2));
+            CHECK(citizens[j].life_stage==(id?ORIGINAI_V20_ADULT:0));
+            if(id){
+                OriginAIHumanGenomeV20 genome;
+                CHECK(originai_v20_genome(w,id,&genome)==0);
+                CHECK(genome.appearance_seed==citizens[j].appearance_seed);
+            }
+        }
+        q.cursor=citizen_page.next;
+    }
+    CHECK(originai_v20_hash(w,after_view)==0 && !memcmp(before_view,after_view,64));
+    CHECK(q.cursor==0);
     CHECK(originai_v20_view(w,&q,rows,0,&page)==1);
     CHECK(originai_v20_view(w,NULL,rows,2,&page)==1);
     for(uint32_t i=0;i<3;i++){
@@ -182,6 +226,7 @@ static int view_probe(void){
     OriginAIProgressV20 progress;
     CHECK(originai_v20_advance(w,1,1,&progress)==0);
     CHECK(originai_v20_view(w,&q,rows,2,&page)==3);
+    CHECK(originai_v20_citizen_view(w,&q,citizens,2,&citizen_page)==3);
     CHECK(originai_v20_overview(w,&area,cells,4,&day)==3 && day==0);
     CHECK(originai_v20_advance(w,0,1000,&progress)==0);
     q.x=0;

@@ -155,3 +155,26 @@ The CLI flag `--waste-pressure 0|1` applies at spatial20 creation. JSON and OAI2
 `originai_v20_set_camp_reserves(world, enabled)` accepts 0 or 1 with no pending days. Enabling requires settlement autonomy. `originai_v20_camp_reserves(world, out)` copies the setting. Disabling settlement autonomy also clears provisioning. Older saves default to off. The optional serialized field is omitted when off. Builds predating the extension cannot read enabled saves.
 
 Use `--settlement-autonomy 1 --camp-reserves 1` on spatial20 creation. The command permits larger voluntary Supplies batches. It never instructs a specific person to found a settlement.
+
+### ABI20 citizen presentation page
+
+The additive `originai_v20_citizen_view` consumes the existing bounded
+`OriginAIViewRequestV20` and produces caller-owned `OriginAICitizenViewRowV20`
+records with the same cursor, completed-day, shape and capacity constraints as
+`originai_v20_view`. No existing record or symbol is changed. Each row adds
+the actual stable display name (UTF-8, at most 80 bytes plus NUL), human genome
+appearance seed, human life stage, canonical founder ordinal (zero otherwise),
+and a presentation-only body archetype. For the canonical founders use the
+established Om male-shaped and four female-shaped archetypes. Other human
+appearance selection is deterministic from the stored appearance seed, not
+reproductive role, gender or a new biological attribute. No inferred
+cross-species mapping: synthetic nonhuman IDs remain unbound. Plots have zero
+additional fields. Entity ID, not display name, is identity. No private
+memories or relationship details are exported. No state mutation occurs.
+
+The workforce Start JSON continues to accept previously valid
+`realistic`, `low_fantasy`, and `high_fantasy` values in the legacy
+`mode` field, but all sessions now use the single unified ruleset.
+Unknown values remain invalid. Legacy district magic migration validates
+old mode-specific capacities and prerequisites before clearing the mode and
+widening the rules; malformed legacy data is rejected.

@@ -180,3 +180,21 @@ Seed 1 with five founders, one camp and 50 gathered food units advanced 30 days.
 With seed 12345, 1,000 synthetic adults and empty starting inventories, a camp formed independently on day 29. The paired control had no camp by day 30. The simulation with reserves produced hash `9e4d5ea0b4aa8f6db3ea091f2674d59b21cd952e45f6d0b8328a44d0bd243d7a` after 30 days in Rust and the C consumer. The Rust test also resumed from a partial day. Prior-version rejection, disabled-mode identity and invalid CLI settings are covered. This is a reproducible instance of autonomous founding, with no general claim about survival balance.
 
 The updated local suite passed 259 Rust tests plus the separate 100,000-person regression. The deterministic C stress harness runs through 32 seeds, 3,200 inventory operations and 128 interrupted advancement checkpoints. Locally 865 operations succeeded and all 2,335 rejections preserved the entire state hash. Of 2,560 truncations and bit changes, 2,559 were rejected. One altered compressed representation decoded to the identical state. The compact format validates the decoded payload and world invariants. It does not promise unique compressed bytes. The harness fails on any changed decoded state, internal error, accepted truncation, budget overrun or divergence from uninterrupted execution.
+
+### Citizen presentation handoff
+The independent native C v20 consumer exercises canonical and synthetic
+paged citizen views, legacy symbols, stored appearance seed, display name,
+founder binding, invalid capacities, BUSY and unchanged state hash.
+The host-only `tools/integration/citizen_snapshot_fixture.c` emits a
+machine-readable fixture from real native calls: five founders and 32
+synthetic residents, paginated with seven records per call. CI checks its
+schema/count. This is presentation evidence, not a population benchmark
+or a native Godot integration test.
+
+Latest local host: 311 ordinary Rust tests passed (two existing ignored),
+22 C executables passed, three CTests passed, strict Clippy and exports
+comparison passed. Address/undefined behavior sanitizer tests passed;
+LeakSanitizer in this environment failed due to ptrace restriction, so
+local leak verification is unavailable and hosted leak checks remain
+required. Actual Android and physical-device results are not inferred
+from host checks.

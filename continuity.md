@@ -194,3 +194,29 @@ Actual local v0.21 full check passed and exact main 73f9c02a5ee04f5292c8559eca37
 Actual three focused soil tests pass after real material conservation repair. First crop yield14 both, second depleted13 vs default14 (same health97/day30); fertility85→79→73, actual OrganicWaste2→Compost2 and one used by independently willing onsite adult in one day, fertility73→79. Actual native and repeated paired benchmark hash ff01cca82bd3216836914415a273412d64924f441657b378002d8bf98c5945cf. Saved compact5509, exact split replay. Explicit optional spatial20/ABI20, default off. Next actual owned waste pressure on local existing habitat ledger. No real agronomic claims or full ecology. v0.19/v0.20 hosted all four CI passed; raw actual reports archived.
 
 Exact verified-local v0.22 committed 9ee27feedb06abc16c96c73f4d47602035f64170. Final full gate 248 regular Rust tests plus actual 100k reserve, all old/new C and three CTests, nine host APK and 35 parser. Hosted CI 52010561223, nightly 52010561165, private verification 52010561632 pending at this record.
+
+### Citizen presentation and unified magic compatibility (post 5700690)
+Actual exact baseline: 279 regular Rust library tests passed, 2 existing
+ignored. Unified-mode compatibility fixes: known old Start modes map to the
+same new session; invalid legacy magic states are rejected before any
+mode clearing, research widening or post remapping. Added a bounded,
+read-only ABI20 citizen page with actual names, stable IDs, appearance seeds,
+life stages and canonical founder presentation bindings. The existing ABI20
+view remains unchanged. Nonfounder body options are visual-only, never
+computed from reproductive roles. No OriginFall integration or canonical
+nonhuman biology is introduced. Coordinate/world/resource authority mapping
+and physical Android verification remain required.
+
+Host verification: 311 ordinary Rust tests (281 library + 30 integration),
+zero failures, two pre-existing ignored long-duration tests. Strict Clippy,
+rustfmt, all standalone C++20 public-header checks, native CTest 3/3,
+release build and exact exported-symbol comparison passed. 22 independent
+C executables covering ABI1–20, dictionary and transaction probes passed;
+transaction stress reported 865 accepted, 2335 rejected unchanged, 2560
+mutations. Native ASan/UBSan 3/3 passed with local leak checking disabled
+because this sandbox prevents LeakSanitizer operation (all three LSan
+runs failed with the ptrace environment error, not a detected leak).
+Hosted leak checking was not weakened. The compiled citizen JSON fixture
+produced actual pages for five canonical humans and 32 synthetic residents;
+no world state changed for view queries. Previous hosted CI was a runner
+pre-step failure; new hosted results and Android execution are pending.

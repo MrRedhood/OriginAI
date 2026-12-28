@@ -92,6 +92,30 @@ impl Magic {
     pub fn unlocked(&self, s: &Spell) -> bool {
         self.research >= s.research && self.technology >= s.technology
     }
+    // Validate the old schema before widening its limits or discarding its mode.
+    pub(super) fn valid_legacy(self, mode: Legacy) -> bool {
+        let (threshold, cap) = if mode == Legacy::HighFantasy {
+            (4, 240)
+        } else {
+            (16, 60)
+        };
+        self.research <= threshold
+            && self.mana <= cap
+            && self.strain < 60
+            && self.ward_days <= 7
+            && self.spirits <= 8
+            && self.elixirs <= 32
+            && self.technology == 0
+            && self.rift == 0
+            && self.cooldown.iter().flatten().all(|&c| c == 0)
+            && (mode != Legacy::Realistic || self.research == 0)
+            && ((mode != Legacy::Realistic && self.research >= threshold)
+                || (self.mana == 0
+                    && self.strain == 0
+                    && self.ward_days == 0
+                    && self.spirits == 0
+                    && self.elixirs == 0))
+    }
     pub(super) fn valid(self) -> bool {
         self.research <= 224
             && self.technology <= 80

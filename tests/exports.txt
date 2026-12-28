@@ -1436,6 +1436,7 @@ originai_v20_checkpoint_inspect
 originai_v20_checkpoint_load
 originai_v20_checkpoint_save
 originai_v20_chunk
+originai_v20_citizen_view
 originai_v20_clear_caches
 originai_v20_clear_science_agenda
 originai_v20_close

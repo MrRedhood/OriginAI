@@ -22,6 +22,13 @@ use std::{
 #[derive(Default)]
 pub struct Session(Option<RegionalWorld>);
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum LegacyStartMode {
+    Realistic,
+    LowFantasy,
+    HighFantasy,
+}
+#[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Catalog,
@@ -32,6 +39,9 @@ enum Request {
         count: u32,
         assets: Assets,
         stores: Stores,
+        // Old clients may send a known mode; all new sessions use unified rules.
+        #[serde(default, rename = "mode")]
+        _legacy_mode: Option<LegacyStartMode>,
     },
     Post {
         vacancy: Post,
@@ -66,6 +76,7 @@ impl Session {
                 count,
                 assets,
                 stores,
+                ..
             } => {
                 if self.0.is_some() || !(1..=100000).contains(&count) {
                     return Err(Stop::Invalid);
@@ -185,5 +196,33 @@ pub unsafe extern "C" fn originai_v20_workforce_free(s: *mut c_char) {
 pub unsafe extern "C" fn originai_v20_workforce_close(s: *mut Session) {
     if !s.is_null() {
         unsafe { drop(Box::from_raw(s)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn legacy_start_modes_use_identical_unified_sessions() {
+        let base = json!({"op":"start","seed":"42","region":4,"count":5,
+            "assets":{"farms":1,"wells":1,"workshops":1,"trees":1},
+            "stores":{"food":100,"water":100,"timber":10,"tools":10}});
+        let mut session = Session::default();
+        session
+            .execute(serde_json::from_value(base.clone()).unwrap())
+            .unwrap();
+        let expected = session.execute(Request::Save).unwrap();
+        for mode in ["realistic", "low_fantasy", "high_fantasy"] {
+            let mut input = base.clone();
+            input["mode"] = json!(mode);
+            let mut legacy = Session::default();
+            legacy
+                .execute(serde_json::from_value(input).unwrap())
+                .unwrap();
+            assert_eq!(legacy.execute(Request::Save).unwrap(), expected);
+        }
+        let mut invalid = base;
+        invalid["mode"] = json!("unknown");
+        assert!(serde_json::from_value::<Request>(invalid).is_err());
     }
 }

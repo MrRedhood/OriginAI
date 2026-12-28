@@ -75,11 +75,11 @@ fn is_legacy(m: &magic::Magic) -> bool {
 }
 impl Workforce {
     pub(super) fn migrate(&mut self) -> Result<(), Stop> {
-        let Some(old) = self.magic.old.take() else {
+        let Some(old) = self.magic.old else {
             return Ok(());
         };
-        if old == magic::Legacy::HighFantasy && self.magic.research == 4 {
-            self.magic.research = 16
+        if !self.magic.valid_legacy(old) {
+            return Err(Stop::Corrupt);
         }
         // Pre-campus jobs cannot stay in ordinary buildings. Preserve other post indices via remapping.
         if self.posts.len() > 4096 {
@@ -101,6 +101,10 @@ impl Workforce {
             .any(|c| usize::from(c.post) >= map.len())
         {
             return Err(Stop::Corrupt);
+        }
+        self.magic.old = None;
+        if old == magic::Legacy::HighFantasy && self.magic.research == 4 {
+            self.magic.research = 16;
         }
         self.contracts.retain(|_, c| {
             if let Some(j) = map[usize::from(c.post)] {
@@ -397,6 +401,62 @@ mod tests {
         assert_eq!(w.posts, vec![post()]);
         assert_eq!(w.contracts.len(), 1);
         assert_eq!(w.contracts[&1].post, 0);
+    }
+    #[test]
+    fn migration_rejects_old_capacity_and_unlock_violations_without_mutation() {
+        use magic::{Legacy, Magic};
+        let cases = [
+            Magic {
+                old: Some(Legacy::Realistic),
+                mana: 1,
+                ..Magic::default()
+            },
+            Magic {
+                old: Some(Legacy::Realistic),
+                research: 1,
+                ..Magic::default()
+            },
+            Magic {
+                old: Some(Legacy::LowFantasy),
+                research: 16,
+                mana: 61,
+                ..Magic::default()
+            },
+            Magic {
+                old: Some(Legacy::HighFantasy),
+                research: 3,
+                spirits: 1,
+                ..Magic::default()
+            },
+            Magic {
+                old: Some(Legacy::HighFantasy),
+                research: 4,
+                technology: 1,
+                ..Magic::default()
+            },
+        ];
+        for magic in cases {
+            let mut w = Workforce {
+                magic,
+                ..Workforce::default()
+            };
+            let before = w.clone();
+            assert!(matches!(w.migrate(), Err(Stop::Corrupt)));
+            assert_eq!(w, before);
+        }
+        let mut w = Workforce {
+            magic: Magic {
+                old: Some(Legacy::LowFantasy),
+                research: 16,
+                mana: 60,
+                ..Magic::default()
+            },
+            ..Workforce::default()
+        };
+        w.migrate().unwrap();
+        assert_eq!(w.magic.old, None);
+        assert_eq!(w.magic.mana, 60);
+        assert!(w.magic.valid());
     }
     #[test]
     fn roster() {

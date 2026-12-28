@@ -561,6 +561,24 @@ typedef struct {
 } OriginAIViewRowV20;
 uint32_t originai_v20_view(OriginAIWorldV20*,const OriginAIViewRequestV20*,
     OriginAIViewRowV20*,uint32_t capacity,OriginAIViewPageV20*);
+/* Additive, bounded, read-only presentation page with the same cursor and
+ * completed-day rules as view. A plot has all added fields zero.
+ * Human life_stage uses the constants above. Nonhuman synthetic species
+ * retain their existing species/detail and have no approved SPC mapping.
+ * founder=1..5 only for canonical founder identities; otherwise zero.
+ * presentation_body=1 male-shaped or 2 female-shaped strategy art, selected
+ * deterministically from appearance_seed for nonfounders, not biological sex,
+ * gender, consent or reproductive role; 0 unknown. Name is UTF-8, NUL-terminated,
+ * length excludes NUL. No unique-name guarantee; use entity IDs instead.
+ * Supply disjoint caller-owned output storage. Existing ABI unchanged. */
+typedef struct {
+    OriginAIViewRowV20 base;
+    uint64_t appearance_seed;
+    uint32_t founder,life_stage,presentation_body,name_len;
+    uint8_t name[81];
+} OriginAICitizenViewRowV20;
+uint32_t originai_v20_citizen_view(OriginAIWorldV20*,const OriginAIViewRequestV20*,
+    OriginAICitizenViewRowV20*,uint32_t capacity,OriginAIViewPageV20*);
 /* Adult living humans only. Enable (1) or disable (0) progress-based review
  * of an individual's own purpose at an idle day boundary. */
 uint32_t originai_v20_purpose_continuity(OriginAIWorldV20*,uint64_t id,uint32_t enabled);
