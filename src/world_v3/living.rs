@@ -642,8 +642,9 @@ mod tests {
     }
 }
 
-/// One small, mutually perceptible habitat. The host handles travel between
-/// habitats and supplies vetted diet links. An asset ID never implies proximity.
+/// One small, mutually perceptible habitat. For connected sites, call
+/// step_neighborhood instead of ticking each site separately. The host supplies
+/// vetted diet links, crossings and locality. Asset IDs do not imply proximity.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Habitat {
     animals: Vec<Animal>,
@@ -817,5 +818,295 @@ mod habitat_tests {
         let moved = h.take_animal(3).unwrap();
         assert!(h.animal(3).is_none());
         assert_eq!(moved.action(), Action::HuntPrey);
+    }
+}
+
+/// A directed, perceptible one-interval crossing. The host admits only
+/// species able to traverse it and live at the destination.
+pub struct Crossing {
+    pub from: usize,
+    pub to: usize,
+    pub species: std::collections::BTreeSet<u16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Movement {
+    pub animal: u64,
+    pub from: usize,
+    pub to: usize,
+    pub reason: Action,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct NeighborhoodStep {
+    pub local: Vec<Reactions>,
+    pub movements: Vec<Movement>,
+}
+
+impl Habitat {
+    fn dangerous_for(&self, a: &Animal, c: &Conditions) -> bool {
+        c.events.get(&a.id) == Some(&Stimulus::Threat)
+            || self
+                .animals
+                .iter()
+                .any(|b| b.id != a.id && b.health > 0 && c.prey.contains(&(b.species, a.species)))
+    }
+
+    fn attraction(&self, a: &Animal, c: &Conditions) -> u32 {
+        let herd = self
+            .animals
+            .iter()
+            .filter(|b| b.health > 0 && b.id != a.id && b.species == a.species)
+            .count()
+            .min(6) as u32;
+        let water = a.thirst >= 45 && c.drinks.contains(&a.species) && self.stock.water > 0;
+        let diet = feeding(a.species);
+        let plant = || {
+            self.plants.iter().any(|p| {
+                !p.fallen
+                    && p.biomass > 0
+                    && c.forage.contains(&(a.species, p.species))
+                    && (diet != Some(Pollinate) || p.nectar > 0)
+            })
+        };
+        let prey = || {
+            self.animals
+                .iter()
+                .any(|b| b.id != a.id && b.health > 0 && c.prey.contains(&(a.species, b.species)))
+        };
+        let food = a.hunger >= 35
+            && match diet {
+                Some(Filter) => self.stock.plankton > 0,
+                Some(Special) => self.stock.specialist_food > 0,
+                Some(Scavenge) => self.stock.carrion > 0,
+                Some(Browse | Pollinate) => plant(),
+                Some(Hunt) => prey(),
+                Some(Mixed) => plant() || prey() || self.stock.carrion > 0,
+                None => false,
+            };
+        herd + u32::from(water) * u32::from(a.thirst) + u32::from(food) * u32::from(a.hunger)
+    }
+}
+
+/// Run a bounded neighborhood in stable slot order. All local encounters
+/// finish before moves are chosen. Arrivals cannot act or consume twice.
+/// Returns None without mutating any cell on invalid input.
+pub fn step_neighborhood(
+    cells: &mut [Habitat],
+    environment: &[(Climate, Conditions)],
+    crossings: &[Crossing],
+) -> Option<NeighborhoodStep> {
+    if cells.is_empty()
+        || cells.len() > 64
+        || cells.len() != environment.len()
+        || crossings.len() > 512
+    {
+        return None;
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    let mut plants = std::collections::BTreeSet::new();
+    for h in cells.iter() {
+        if h.animals.len() > 64
+            || h.plants.len() > 128
+            || h.animals.iter().any(|a| !ids.insert(a.id))
+            || h.plants.iter().any(|p| !plants.insert(p.id))
+        {
+            return None;
+        }
+    }
+    let mut neighbors = vec![Vec::new(); cells.len()];
+    for e in crossings {
+        if e.from >= cells.len()
+            || e.to >= cells.len()
+            || e.from == e.to
+            || e.species.len() > 400
+            || e.species.iter().any(|s| feeding(*s).is_none())
+        {
+            return None;
+        }
+        neighbors[e.from].push(e);
+    }
+    let mut next = cells.to_vec();
+    let local = next
+        .iter_mut()
+        .zip(environment)
+        .map(|(h, (weather, c))| h.step(*weather, c))
+        .collect::<Option<Vec<_>>>()?;
+    let mut proposals = Vec::new();
+    for (i, h) in next.iter().enumerate() {
+        for a in &h.animals {
+            if a.health == 0
+                || immobile(a.species)
+                || !matches!(a.action, Action::Flee | Action::Follow | Action::Seek)
+            {
+                continue;
+            }
+            let here = &environment[i].1;
+            let fleeing = a.action == Action::Flee;
+            // Fear persists after escape, but do not bounce back across a safe border.
+            if fleeing && !h.dangerous_for(a, here) {
+                continue;
+            }
+            let current = h.attraction(a, here);
+            let mut best = None;
+            for edge in &neighbors[i] {
+                let to = edge.to;
+                let dest = &next[to];
+                let c = &environment[to].1;
+                if !edge.species.contains(&a.species)
+                    || dest.animals.len() >= 64
+                    || dest.dangerous_for(a, c)
+                {
+                    continue;
+                }
+                let score = dest.attraction(a, c);
+                if !fleeing && score <= current {
+                    continue;
+                }
+                let rank = (
+                    score,
+                    mix(a.temperament ^ (to as u64).rotate_left(13) ^ a.turn),
+                    to,
+                );
+                best = Some(best.map_or(rank, |old| std::cmp::max(old, rank)));
+            }
+            if let Some((_, _, to)) = best {
+                let m = Movement {
+                    animal: a.id,
+                    from: i,
+                    to,
+                    reason: a.action,
+                };
+                proposals.push((!fleeing, mix(a.id ^ h.tick), m));
+            }
+        }
+    }
+    proposals.sort_unstable_by_key(|(routine, order, m)| (*routine, *order, m.animal));
+    let mut movements = Vec::new();
+    for (_, _, m) in proposals {
+        if next[m.to].animals.len() >= 64 {
+            continue;
+        }
+        let a = next[m.from].take_animal(m.animal)?;
+        next[m.to].add_animal(a).ok()?;
+        movements.push(m);
+    }
+    cells.clone_from_slice(&next);
+    Some(NeighborhoodStep { local, movements })
+}
+
+#[cfg(test)]
+mod neighborhood_tests {
+    use super::*;
+    fn env() -> (Climate, Conditions) {
+        let mut c = Conditions::default();
+        c.prey.insert((6, 30));
+        c.drinks.insert(30);
+        (
+            Climate {
+                moist: true,
+                warm_enough: true,
+                daylight: true,
+                wind: 0,
+            },
+            c,
+        )
+    }
+    fn trail(from: usize, to: usize) -> Crossing {
+        Crossing {
+            from,
+            to,
+            species: [30].into(),
+        }
+    }
+    #[test]
+    fn escape_preserves_identity_and_does_not_repeat_on_a_safe_tile() {
+        let mut h = [Habitat::default(), Habitat::default(), Habitat::default()];
+        h[0].add_animal(Animal::new(2, 1, 30).unwrap()).unwrap();
+        h[0].add_animal(Animal::new(2, 2, 6).unwrap()).unwrap();
+        h[2].add_animal(Animal::new(2, 3, 6).unwrap()).unwrap();
+        let e = [env(), env(), env()];
+        let r = step_neighborhood(&mut h, &e, &[trail(0, 2), trail(0, 1)]).unwrap();
+        assert_eq!(
+            r.movements,
+            vec![Movement {
+                animal: 1,
+                from: 0,
+                to: 1,
+                reason: Action::Flee
+            }]
+        );
+        assert_eq!(h[1].animal(1).unwrap().turn, 1);
+        assert!(h[0].animal(1).is_none());
+        let mut copy: [Habitat; 3] =
+            serde_json::from_slice(&serde_json::to_vec(&h).unwrap()).unwrap();
+        for world in [&mut h, &mut copy] {
+            let r = step_neighborhood(world, &e, &[trail(1, 0), trail(1, 2)]).unwrap();
+            assert!(r.movements.is_empty());
+        }
+        assert_eq!(h, copy);
+    }
+    #[test]
+    fn thirsty_deer_finds_water_and_drinks_only_after_arriving() {
+        let mut h = [Habitat::default(), Habitat::default()];
+        let mut deer = Animal::new(2, 1, 30).unwrap();
+        deer.thirst = 55;
+        h[0].add_animal(deer).unwrap();
+        h[1].stock.water = 1;
+        let e = [env(), env()];
+        let closed = Crossing {
+            from: 0,
+            to: 1,
+            species: [6].into(),
+        };
+        assert!(step_neighborhood(&mut h, &e, &[closed])
+            .unwrap()
+            .movements
+            .is_empty());
+        let r = step_neighborhood(&mut h, &e, &[trail(0, 1)]).unwrap();
+        assert_eq!(r.movements[0].to, 1);
+        assert_eq!(h[1].stock.water, 1);
+        step_neighborhood(&mut h, &e, &[]).unwrap();
+        assert_eq!(h[1].stock.water, 0);
+        assert_eq!(h[1].animal(1).unwrap().action(), Action::Drink);
+    }
+    #[test]
+    fn evacuation_wins_last_space_without_losing_the_other_animal() {
+        let mut h = [Habitat::default(), Habitat::default(), Habitat::default()];
+        for id in 10..73 {
+            h[2].add_animal(Animal::new(5, id, 30).unwrap()).unwrap();
+        }
+        let mut thirsty = Animal::new(2, 1, 30).unwrap();
+        thirsty.thirst = 60;
+        h[0].add_animal(thirsty).unwrap();
+        h[1].add_animal(Animal::new(2, 2, 30).unwrap()).unwrap();
+        h[1].add_animal(Animal::new(2, 3, 6).unwrap()).unwrap();
+        h[2].stock.water = 10;
+        let e = [env(), env(), env()];
+        let mut reversed = h.clone();
+        let result = step_neighborhood(&mut h, &e, &[trail(0, 2), trail(1, 2)]).unwrap();
+        let other = step_neighborhood(&mut reversed, &e, &[trail(1, 2), trail(0, 2)]).unwrap();
+        assert_eq!(result, other);
+        assert_eq!(h, reversed);
+        assert_eq!(result.movements.len(), 1);
+        assert_eq!(result.movements[0].animal, 2);
+        assert_eq!(h[2].animals.len(), 64);
+        assert_eq!(h[0].animal(1).unwrap().turn, 1);
+        assert_eq!(h[2].animal(2).unwrap().turn, 1);
+    }
+    #[test]
+    fn invalid_or_duplicate_neighborhood_is_atomic() {
+        let mut h = [Habitat::default(), Habitat::default()];
+        let a = Animal::new(1, 4, 30).unwrap();
+        h[0].add_animal(a.clone()).unwrap();
+        h[1].add_animal(a).unwrap();
+        let before = h.clone();
+        assert!(step_neighborhood(&mut h, &[env(), env()], &[]).is_none());
+        assert_eq!(h, before);
+        h[1].take_animal(4);
+        h[1].tick = u64::MAX;
+        let before = h.clone();
+        assert!(step_neighborhood(&mut h, &[env(), env()], &[trail(0, 1)]).is_none());
+        assert_eq!(h, before);
     }
 }
