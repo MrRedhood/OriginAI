@@ -333,6 +333,73 @@ op!(originai_v20_entity(id:u64,out:*mut EntityV3)|w|{
     unsafe{put(out,EntityV3{id,species_kind:k,species_detail:d,life:life(e.life()),age_years:e.age_years(),x:p.x,y:p.y,has_destination:u32::from(e.destination().is_some()),destination_x:dest.x,destination_y:dest.y,
         health:u32::from(e.health()),fatigue:u32::from(e.fatigue()),lod:e.cognition_v4().ok_or(V3Error::BadSave)?.tier as u32,skill:u32::from(e.mind().skill()),name_len:e.name().len() as u32,inventory:RES.map(|r|e.inventory(r)),name_utf8:named(e.name())?})}
 });
+/// Fixed-size additive receipt, caller-owned. No route calculation or storage.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct RouteCellV1 {
+    pub x: i32,
+    pub y: i32,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PlannedRouteV1 {
+    pub id: u64,
+    pub day: u32,
+    pub count: u32,
+    pub has_destination: u32,
+    pub reserved: u32,
+    pub current_x: i32,
+    pub current_y: i32,
+    pub destination_x: i32,
+    pub destination_y: i32,
+    pub cells: [RouteCellV1; ROUTE_LIMIT],
+}
+op!(originai_v20_planned_route_v1(id:u64,out:*mut PlannedRouteV1)|w|{
+    check(out)?;
+    if w.pending_days()!=0{return Err(V3Error::Busy)}
+    let e=w.entity(id).filter(|e|e.life()==Life::Alive).ok_or(V3Error::Invalid)?;
+    let route=e.planned_route_cells();let count=route.len();let current=e.position();
+    let dest=e.destination();
+    if count>ROUTE_LIMIT||!current.valid()||(count==0)!=dest.is_none(){return Err(V3Error::BadSave)}
+    let mut cells=[RouteCellV1::default();ROUTE_LIMIT];let mut previous=current;
+    for (i,p) in route.enumerate(){
+        if !p.valid()||p.x.abs_diff(previous.x)+p.y.abs_diff(previous.y)!=1{return Err(V3Error::BadSave)}
+        cells[i]=RouteCellV1{x:p.x,y:p.y};previous=p;
+    }
+    if let Some(p)=dest{if p!=previous{return Err(V3Error::BadSave)}}
+    let end=dest.unwrap_or(Position::ORIGIN);
+    unsafe{put(out,PlannedRouteV1{id,day:w.completed_day(),count:count as u32,has_destination:u32::from(dest.is_some()),reserved:0,current_x:current.x,current_y:current.y,destination_x:end.x,destination_y:end.y,cells})}
+});
+#[cfg(test)]
+mod planned_route_v1_tests {
+    use super::*;
+    use std::mem::MaybeUninit;
+
+    #[test]
+    fn exact_stored_native_path_and_no_hash_mutation() {
+        let mut w = Box::new(WorldV3::canonical_v20(20261227));
+        // Accepted routing primitive is used only in this exact internal
+        // fixture; the independent C consumer exercises voluntary offers.
+        w.request_destination(1, Position { x: 12, y: 0 }).unwrap();
+        let expected: Vec<_> = w.entity(1).unwrap().planned_route_cells().collect();
+        assert!(expected.len() >= 12);
+        let mut before = [0; 64];
+        let mut after = [0; 64];
+        let mut r = MaybeUninit::<PlannedRouteV1>::uninit();
+        unsafe {
+            assert_eq!(originai_v20_hash(&mut *w, before.as_mut_ptr()), 0);
+            assert_eq!(originai_v20_planned_route_v1(&mut *w, 1, r.as_mut_ptr()), 0);
+            assert_eq!(originai_v20_hash(&mut *w, after.as_mut_ptr()), 0);
+            let out = r.assume_init();
+            assert_eq!(out.count as usize, expected.len());
+            for (cell, actual) in out.cells.iter().zip(expected) {
+                assert_eq!((cell.x, cell.y), (actual.x, actual.y));
+            }
+            assert_eq!(before, after);
+        }
+        assert_eq!(std::mem::size_of::<PlannedRouteV1>(), 808);
+    }
+}
 op!(originai_v20_human(id:u64,out:*mut HumanV20)|w|{
     let e=w.entity(id).ok_or(V3Error::Invalid)?;let p=w.human_profile_v5(id).ok_or(V3Error::Invalid)?;
     let mut guardians=[0;2];for(i,&g)in p.guardians.iter().enumerate(){guardians[i]=g;}

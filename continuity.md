@@ -328,3 +328,22 @@ OriginFall prepares a separate, explicit bounded mapped prototype pinned to
 the exact verified native dependency; ordinary five-founder and independent
 world paths remain separate. Generalized seed-selected mapping and physical
 mobile startup latency remain open. No founder-loss/genetics canon changes.
+
+## 2026-12-29 — additive v20 planned route receipt
+Base 233b8c8 terrain-source API verified all four CI jobs incl API24/API30.
+New read-only planned-route receipt exposes exactly the existing validated
+Rust queued cardinal route for one public NPC, at most 96 cells, caller-owned
+808-byte versioned C structure. Invalid or incomplete-day query leaves
+output unchanged, no recomputed route, no new state fields/serialized
+history, no simulated position or resource changes, no private goal exposure.
+The receipt is a future plan, NOT a traveled route or guarantee of arrival.
+Native default state hashes, old ABI and save compatibility remain unchanged.
+Actual independent native C consumer: Om accepted exact 20-cell plan; day1 at
+(-11,0) with 9 remaining cells, repeated 128 queries unchanged native hash,
+work budgets1/512 and compact checkpoint exact. Actual native host official
+tools/check.sh gate exit0: 319 Rust passed, 2 prior ignored, C++3/3, formatting/
+strict Clippy/public headers, all C consumers and exact 2,062 exports, complete
+release benchmark and 200-module traceability assertions. Android CI separate.
+See docs/planned-route-v1.md. A future separate optional transient observer
+may report actual committed positions, but queued route receipt must never
+be repurposed as traveled animation history.

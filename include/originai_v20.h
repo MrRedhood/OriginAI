@@ -97,6 +97,26 @@ uint32_t originai_v20_establish(OriginAIWorldV20 *world,uint64_t actor,const uin
 uint32_t originai_v20_invite(OriginAIWorldV20 *world,uint64_t settlement,uint64_t actor,uint32_t *accepted);
 uint32_t originai_v20_leave(OriginAIWorldV20 *world,uint64_t actor);
 uint32_t originai_v20_offer_travel(OriginAIWorldV20 *world,uint64_t actor,int32_t x,int32_t y,uint32_t *reply);
+/* Additive current local-plan receipt, only for a living resident at a
+ * completed-day boundary. Actual stored queued cardinal cells (excluding
+ * current), not a route computation or past occupied path. Long-distance
+ * migration may have further legs not in this receipt. Replanning, hazards,
+ * refusal or arrival may change the next receipt. Zero count means no
+ * currently queued local route; destination fields and unused cells are zero.
+ * BUSY with pending days, INVALID for missing/nonliving actor/null output.
+ * Errors leave output unchanged; no state/hash/cache mutation. Caller owns
+ * fixed-size output and must serialize access to the existing world handle. */
+#define ORIGINAI_PLANNED_ROUTE_V1 1
+#define ORIGINAI_PLANNED_ROUTE_V1_MAX_CELLS 96u
+typedef struct { int32_t x,y; } OriginAIRouteCellV1;
+typedef struct {
+    uint64_t id;
+    uint32_t day,count,has_destination,reserved;
+    int32_t current_x,current_y,destination_x,destination_y;
+    OriginAIRouteCellV1 cells[ORIGINAI_PLANNED_ROUTE_V1_MAX_CELLS];
+} OriginAIPlannedRouteV1;
+uint32_t originai_v20_planned_route_v1(OriginAIWorldV20*,uint64_t id,OriginAIPlannedRouteV1 *out);
+
 uint32_t originai_v20_offer_migration(OriginAIWorldV20 *world,uint64_t actor,uint64_t destination,uint32_t *reply);
 uint32_t originai_v20_post_supply(OriginAIWorldV20 *world,uint64_t actor,uint64_t settlement,uint32_t r,uint32_t amount,uint32_t priority,uint64_t *out);
 uint32_t originai_v20_cancel_supply(OriginAIWorldV20 *world,uint64_t actor,uint64_t task);

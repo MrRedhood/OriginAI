@@ -140,3 +140,8 @@ canonical simulation and legacy ABI are preserved. The implementation
 supports only a trusted bounded local class receipt, not an allocated
 planet, actual geophysical slope, shared resource ledger or physical
 Android performance guarantee.
+
+### Additive planned route receipt (v20)
+See [native planned-route v1](docs/planned-route-v1.md): exact bounded
+existing queued route for a public NPC, read-only, no new saved state or
+movement authority. Planned cells are never a record of past travel.

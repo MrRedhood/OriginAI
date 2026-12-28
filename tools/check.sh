@@ -58,6 +58,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/session_v20.c -Ltarget/release
 LD_LIBRARY_PATH="$PWD/target/release" build/session_v20
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/c_local_terrain_v1.c -Ltarget/release -loriginai -o build/c_local_terrain_v1
 LD_LIBRARY_PATH="$PWD/target/release" build/c_local_terrain_v1 tests/fixtures/local_terrain_actual_v1.json tests/fixtures/local_terrain_actual_ocean_v1.json tests/fixtures/local_terrain_actual_shoreline_v1.json
+cc -std=c11 -Wall -Wextra -Werror -Iinclude tests/c_planned_route_v1.c -Ltarget/release -loriginai -o build/c_planned_route_v1
+LD_LIBRARY_PATH="$PWD/target/release" build/c_planned_route_v1
 cc -std=c11 -Wall -Wextra -Werror -Iinclude tools/integration/citizen_snapshot_fixture.c -Ltarget/release -loriginai -o build/citizen_snapshot_fixture
 LD_LIBRARY_PATH="$PWD/target/release" build/citizen_snapshot_fixture > reports/citizen-view.json
 python3 -c 'import json; d=json.load(open("reports/citizen-view.json")); assert d["schema"]==1 and [len(s["rows"]) for s in d["scenes"]]==[5,32]'

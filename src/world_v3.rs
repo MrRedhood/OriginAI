@@ -194,7 +194,7 @@ pub const MAX_POPULATION: usize = 100_000;
 pub const MAX_CACHED_CHUNKS: usize = 128;
 pub const MAX_MODIFIED_CHUNKS: usize = 100_000;
 pub const MAX_SAVE_BYTES: usize = 96 * 1024 * 1024;
-const ROUTE_LIMIT: usize = 96;
+pub(crate) const ROUTE_LIMIT: usize = 96;
 const PATH_NODES: usize = 4096;
 const INVENTORY_CAPACITY: u32 = 100;
 const YEAR32: u32 = crate::ASCENSION_DAY;
@@ -547,6 +547,11 @@ impl Entity {
     }
     pub fn destination(&self) -> Option<Position> {
         self.destination
+    }
+    /// Existing authoritative queued cells, excluding the current position.
+    /// A local planned leg is not an occupied travel history.
+    pub(crate) fn planned_route_cells(&self) -> impl ExactSizeIterator<Item = Position> + '_ {
+        self.route.iter().copied()
     }
     pub fn inventory(&self, r: Resource) -> u32 {
         self.inventory[r.index()]
