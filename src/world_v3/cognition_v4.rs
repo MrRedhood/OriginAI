@@ -489,7 +489,7 @@ impl WorldV3 {
         }
         let before = &self.entities[&actor];
         let pos = before.position;
-        let weather = weather_for(self.seed, pos.chunk(), day);
+        let weather = self.weather_chunk(pos.chunk(), day);
         let home = self
             .memberships
             .get(&actor)
@@ -921,7 +921,7 @@ impl WorldV3 {
         let start = (mix(self.seed ^ actor ^ pos.chunk().key()) % 4) as usize;
         (0..4)
             .map(|i| exits[(start + i) % 4])
-            .filter(|t| t.valid() && terrain_for(self.seed, t.chunk()).travel_cost().is_some())
+            .filter(|t| t.valid() && self.terrain_at(t.chunk()).travel_cost().is_some())
             .min_by_key(|t| pos.distance(*t))
     }
     fn explore_target_v4(&self, actor: u64, day: u32) -> Option<Position> {
@@ -938,8 +938,8 @@ impl WorldV3 {
                 x: e.position.x + (n.x - e.position.x) * step,
                 y: e.position.y + (n.y - e.position.y) * step,
             })
-            .filter(|t| t.valid() && terrain_for(self.seed, t.chunk()).travel_cost().is_some())
-            .find(|t| !weather_for(self.seed, t.chunk(), day).storm || p.risk_tolerance >= 70)
+            .filter(|t| t.valid() && self.terrain_at(t.chunk()).travel_cost().is_some())
+            .find(|t| !self.weather_chunk(t.chunk(), day).storm || p.risk_tolerance >= 70)
     }
     fn install_v4_route(&mut self, actor: u64, target: Position) -> bool {
         let e = &self.entities[&actor];

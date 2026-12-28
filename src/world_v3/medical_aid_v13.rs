@@ -307,7 +307,8 @@ impl WorldV3 {
                 || event.day > latest
                 || event.donor == event.patient
                 || !event.position.valid()
-                || terrain_for(self.seed, event.position.chunk())
+                || self
+                    .terrain_at(event.position.chunk())
                     .travel_cost()
                     .is_none()
                 || !(2..=INVENTORY_CAPACITY).contains(&event.donor_before)

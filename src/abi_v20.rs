@@ -100,6 +100,7 @@ fn terrain(t: Terrain) -> u32 {
         Terrain::Wetlands => 7,
         Terrain::Desert => 8,
         Terrain::Coast => 9,
+        Terrain::Unmapped => 0,
     }
 }
 fn named(s: &str) -> Result<[u8; 80], V3Error> {
@@ -248,6 +249,51 @@ pub unsafe extern "C" fn originai_v20_create(
             _ => return Err(V3Error::Invalid),
         };
         unsafe { put(out, Box::into_raw(Box::new(w))) }
+    })
+}
+/// Opt-in version-1 terrain contract; default create remains unchanged.
+/// # Safety
+/// bytes readable len, out fresh aligned disjoint caller handle storage.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v20_create_local_terrain_v1(
+    seed: u64,
+    bytes: *const u8,
+    len: u32,
+    out: *mut *mut WorldV3,
+) -> u32 {
+    guarded(|| {
+        check(bytes)?;
+        check(out)?;
+        if len == 0 || len as usize > MAX_LOCAL_TERRAIN_BYTES {
+            return Err(V3Error::Capacity);
+        }
+        let contract = LocalTerrainContractV1::parse(unsafe {
+            std::slice::from_raw_parts(bytes, len as usize)
+        })?;
+        if contract.native_seed_u64 != seed.to_string() {
+            return Err(V3Error::Invalid);
+        }
+        let w = WorldV3::canonical_local_terrain_v1(contract)?;
+        unsafe { put(out, Box::into_raw(Box::new(w))) }
+    })
+}
+/// Returns the immutable contract digest; Invalid for ordinary v20 worlds.
+/// # Safety
+/// Live exclusive v20 handle and writable 64-byte disjoint output.
+#[no_mangle]
+pub unsafe extern "C" fn originai_v20_local_terrain_hash_v1(
+    handle: *mut WorldV3,
+    out: *mut u8,
+) -> u32 {
+    guarded(|| {
+        check(out)?;
+        let w = unsafe { world(handle)? };
+        let c = w.local_terrain_contract_v1().ok_or(V3Error::Invalid)?;
+        let h = hash_bytes(&c.source_hash()?)?;
+        unsafe {
+            ptr::copy_nonoverlapping(h.as_ptr(), out, 64);
+        }
+        Ok(())
     })
 }
 /// # Safety

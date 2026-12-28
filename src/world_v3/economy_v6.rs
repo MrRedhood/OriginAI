@@ -988,7 +988,13 @@ impl WorldV3 {
         };
         let settlement = &self.settlements[&id];
         let food = settlement.stock(Resource::Food);
-        let weather = weather_for(self.seed, settlement.position().chunk(), day);
+        let chunk = settlement.position().chunk();
+        let weather = weather_for_terrain(
+            self.seed,
+            chunk,
+            day,
+            local_terrain_v1::terrain_from(self.seed, self.local_terrain_v1.as_ref(), chunk),
+        );
         if food == 0 && !e.stores.contains_key(&id) {
             return Ok(());
         }

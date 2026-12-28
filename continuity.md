@@ -300,3 +300,31 @@ chunk-only terrain cannot represent 100 m-scale narrow rivers), exact
 resource ID/unit authority and atomic transactions, canonical species/stages,
 clock and save ownership; continue dependency-ready implementation rather
 than silently equating native/separate world state. No founder canon changes.
+
+## 2026-12-29 — bounded local terrain authority (experimental additive v20)
+Baseline verified on main 755e27c80d099bd76c646f42335fc87c7633245d.
+An opt-in v20 constructor accepts one immutable trusted sampled OriginFall
+source receipt; 100 m native cells, 32×32 centres per chunk, at most nine
+chunks. Procedural canonical default and legacy save/ABI paths unchanged.
+All terrain-dependent native movement, stock, ecology and weather sites use
+the same selected source; unmapped/mixed/unsupported/saline/ocean chunks
+are blocked and create no resources, freshwater remains impassable. Native
+stock and climate are native balancing models, not spherical physical
+quantities. Actual fixed OriginFall seed 42891 sampling and native seed
+20261227: 9,216 Forest centres, real native Om voluntarily crossed into
+the adjacent mapped chunk; save/replay and nonmapped rejection verified.
+Ordinary canonical calibrated seed day30 hash
+cf54057880b9eecdd8309d5bb32d5ff70582cf2911eddf0d2a15c5c576d720a5 unchanged.
+The approved single-source experiment is not a full shared globe, an
+independent/native stock conversion, or authorization to merge saves.
+
+Exact final hardened host tools/check.sh completed exit 0: 318 Rust tests
+passed, two pre-existing ignored, C++ 3/3, strict formatting/Clippy,
+all existing C consumers and new local terrain C consumer, exact public
+export list, complete prescribed release benchmark gate and 200-module
+traceability audit. Android CI is separate; do not claim physical-device
+validation. See [source contract](docs/local-terrain-contract-v1.md).
+OriginFall prepares a separate, explicit bounded mapped prototype pinned to
+the exact verified native dependency; ordinary five-founder and independent
+world paths remain separate. Generalized seed-selected mapping and physical
+mobile startup latency remain open. No founder-loss/genetics canon changes.

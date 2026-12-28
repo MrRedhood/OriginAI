@@ -40,6 +40,7 @@ fn drought_pattern(seed: u64, c: ChunkCoord, terrain: Terrain) -> (u32, u32) {
         Terrain::Plains | Terrain::Hills | Terrain::Mountains => WEATHER_PERIOD,
         Terrain::Forest | Terrain::Coast => WEATHER_PERIOD / 2,
         Terrain::Rivers | Terrain::Lakes | Terrain::Wetlands => WEATHER_PERIOD / 4,
+        Terrain::Unmapped => 0,
     };
     (phase, span)
 }
@@ -54,17 +55,34 @@ fn dry_prefix(day_exclusive: u32, phase: u32, span: u32) -> u64 {
     prefix(u64::from(day_exclusive) + p, u64::from(span)) - prefix(p, u64::from(span))
 }
 pub fn drought_days(seed: u64, c: ChunkCoord, start_inclusive: u32, end_exclusive: u32) -> u64 {
+    drought_days_for_terrain(
+        seed,
+        c,
+        terrain_for(seed, c),
+        start_inclusive,
+        end_exclusive,
+    )
+}
+pub(crate) fn drought_days_for_terrain(
+    seed: u64,
+    c: ChunkCoord,
+    terrain: Terrain,
+    start_inclusive: u32,
+    end_exclusive: u32,
+) -> u64 {
     if end_exclusive <= start_inclusive {
         return 0;
     }
-    let (phase, span) = drought_pattern(seed, c, terrain_for(seed, c));
+    let (phase, span) = drought_pattern(seed, c, terrain);
     dry_prefix(end_exclusive, phase, span) - dry_prefix(start_inclusive, phase, span)
 }
 
 /// Weather generated on demand for each region/day; local terrain modifies exposure.
 /// Days begin at 1 during simulation. Day 0 is also queryable.
 pub fn weather_for(seed: u64, c: ChunkCoord, day: u32) -> Weather {
-    let terrain = terrain_for(seed, c);
+    weather_for_terrain(seed, c, day, terrain_for(seed, c))
+}
+pub(crate) fn weather_for_terrain(seed: u64, c: ChunkCoord, day: u32, terrain: Terrain) -> Weather {
     let region = regional(seed, c);
     let local_day = mix(region ^ u64::from(day) ^ 0x1104_2c7d_71bd_9ba8);
     let (phase, span) = drought_pattern(seed, c, terrain);

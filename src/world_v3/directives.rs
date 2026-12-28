@@ -56,6 +56,9 @@ impl WorldV3 {
         if !target.valid() {
             return Err(V3Error::Invalid);
         }
+        if self.terrain_at(target.chunk()) == Terrain::Unmapped {
+            return Err(V3Error::NoRoute);
+        }
         let e = self.entities.get(&actor).ok_or(V3Error::Invalid)?;
         if e.life != Life::Alive {
             return Err(V3Error::Invalid);
@@ -69,7 +72,7 @@ impl WorldV3 {
             .filter(|s| self.shelter_destination_v16(s.id(), day))
             .map(Settlement::position);
         let urgent_shelter = home == Some(target) && e.position != target;
-        let weather = weather_for(self.seed, target.chunk(), day);
+        let weather = self.weather_chunk(target.chunk(), day);
         let current = e.position;
         let mut route = None;
         let reply = if e.health < 35 || e.medical.injury() >= 70 || e.medical.illness() >= 70 {
@@ -125,7 +128,7 @@ impl WorldV3 {
         else {
             return false;
         };
-        let weather = weather_for(self.seed, e.position.chunk(), day);
+        let weather = self.weather_chunk(e.position.chunk(), day);
         let unsafe_now = e.health < 60
             || e.medical.injury() >= 45
             || e.medical.illness() >= 45
@@ -156,8 +159,11 @@ impl WorldV3 {
 
     pub(super) fn valid_travel_offers(&self, latest: u32) -> bool {
         self.entities.values().all(|e| {
-            e.last_travel_offer
-                .is_none_or(|d| d.day <= latest && d.target.valid())
+            e.last_travel_offer.is_none_or(|d| {
+                d.day <= latest
+                    && d.target.valid()
+                    && self.terrain_at(d.target.chunk()) != Terrain::Unmapped
+            })
         })
     }
 }

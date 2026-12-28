@@ -603,9 +603,7 @@ impl WorldV3 {
                 || s.name.len() > 80
                 || !positions.insert(s.position)
                 || !s.position.valid()
-                || terrain_for(self.seed, s.position.chunk())
-                    .travel_cost()
-                    .is_none()
+                || self.terrain_at(s.position.chunk()).travel_cost().is_none()
                 || !self.entities.contains_key(&s.founder)
             {
                 return false;

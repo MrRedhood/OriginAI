@@ -277,7 +277,7 @@ impl WorldV3 {
         if self.pending_days != 0 {
             return Err(V3Error::Busy);
         }
-        if self.spatial_version() != 20 {
+        if self.spatial_version() != 20 || self.local_terrain_v1.is_some() {
             return Err(V3Error::Invalid);
         }
         if self.plots.len() >= MAX_PLOTS {
@@ -297,7 +297,7 @@ impl WorldV3 {
         if self.pending_days != 0 {
             return Err(V3Error::Busy);
         }
-        if self.spatial_version() != 20 || rows.is_empty() {
+        if self.spatial_version() != 20 || self.local_terrain_v1.is_some() || rows.is_empty() {
             return Err(V3Error::Invalid);
         }
         if rows.len() > MAX_PLOTS - self.plots.len() {
@@ -327,6 +327,7 @@ impl WorldV3 {
     pub(super) fn valid_plots(&self) -> bool {
         self.plots.is_empty()
             || (self.spatial_version() == 20
+                && self.local_terrain_v1.is_none()
                 && self.plots.len() <= MAX_PLOTS
                 && self.plots.windows(2).all(|w| w[0].position < w[1].position)
                 && self.plots.iter().all(|p| {
@@ -359,12 +360,18 @@ impl WorldV3 {
     }
     pub(super) fn evolve_plots(&mut self, day: u32) {
         let mut cached = None;
+        let source = self.local_terrain_v1.as_ref();
         for p in &mut self.plots {
             let chunk = p.position.chunk();
             let w = match cached {
                 Some((k, w)) if k == chunk => w,
                 _ => {
-                    let w = weather_for(self.seed, chunk, day);
+                    let w = weather_for_terrain(
+                        self.seed,
+                        chunk,
+                        day,
+                        local_terrain_v1::terrain_from(self.seed, source, chunk),
+                    );
                     cached = Some((chunk, w));
                     w
                 }

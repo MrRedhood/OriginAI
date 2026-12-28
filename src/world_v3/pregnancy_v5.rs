@@ -262,7 +262,7 @@ impl WorldV3 {
                 .parenthood_day,
         ];
         let ages = [x.age_years, y.age_years];
-        let weather = weather_for(self.seed, x.position.chunk(), day);
+        let weather = self.weather_chunk(x.position.chunk(), day);
         let reserve = if x.inventory(Resource::Food) > 1 && x.inventory(Resource::Water) > 1 {
             15
         } else {

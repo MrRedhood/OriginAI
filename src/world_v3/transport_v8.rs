@@ -56,12 +56,12 @@ fn edge_key(a: Position, b: Position) -> Option<(u64, Position, Position)> {
 impl TrailNetworkV8 {
     pub(super) fn travel_cost(
         &self,
-        seed: u64,
+        terrain: Terrain,
         from: Position,
         to: Position,
         day: u32,
     ) -> Option<u8> {
-        let base = terrain_for(seed, to.chunk()).travel_cost()?;
+        let base = terrain.travel_cost()?;
         let (key, _, _) = edge_key(from, to)?;
         let mature = self
             .edges
@@ -96,13 +96,13 @@ impl TrailNetworkV8 {
         edge.traversals = edge.traversals.saturating_add(1);
         before < TRAIL_THRESHOLD && edge.wear >= TRAIL_THRESHOLD
     }
-    pub(super) fn valid(&self, seed: u64, latest: u32) -> bool {
+    pub(super) fn valid(&self, world: &WorldV3, latest: u32) -> bool {
         self.edges.len() <= MAX_TRAIL_EDGES
             && self.omitted_steps <= self.total_steps
             && self.edges.iter().all(|(&key, t)| {
                 edge_key(t.from, t.to).is_some_and(|(k, a, b)| k == key && a == t.from && b == t.to)
-                    && terrain_for(seed, t.from.chunk()).travel_cost().is_some()
-                    && terrain_for(seed, t.to.chunk()).travel_cost().is_some()
+                    && world.terrain_at(t.from.chunk()).travel_cost().is_some()
+                    && world.terrain_at(t.to.chunk()).travel_cost().is_some()
                     && (1..=MAX_TRAIL_WEAR).contains(&t.wear)
                     && t.last_day > 0
                     && t.last_day <= latest
@@ -148,7 +148,7 @@ impl WorldV3 {
     }
     pub fn footpath_travel_cost_v8(&self, a: Position, b: Position) -> Result<u8, V3Error> {
         let day = self.day + u32::from(self.cursor.is_some());
-        if edge_key(a, b).is_none() || terrain_for(self.seed, a.chunk()).travel_cost().is_none() {
+        if edge_key(a, b).is_none() || self.terrain_at(a.chunk()).travel_cost().is_none() {
             return Err(V3Error::Invalid);
         }
         self.movement_edge_cost_v8(a, b, day)
@@ -156,8 +156,8 @@ impl WorldV3 {
     }
     pub(super) fn movement_edge_cost_v8(&self, a: Position, b: Position, day: u32) -> Option<u8> {
         self.transport_v8.as_ref().map_or_else(
-            || terrain_for(self.seed, b.chunk()).travel_cost(),
-            |t| t.travel_cost(self.seed, a, b, day),
+            || self.terrain_at(b.chunk()).travel_cost(),
+            |t| t.travel_cost(self.terrain_at(b.chunk()), a, b, day),
         )
     }
     pub(super) fn record_footpath_steps_v8(&mut self, edges: &[(Position, Position)], day: u32) {
@@ -240,12 +240,18 @@ mod tests {
         for _ in 0..8 {
             t.record(from, to, 1);
         }
-        assert!(t.valid(seed, 1));
+        assert!(t.valid(&WorldV3::canonical(seed), 1));
         let base = terrain_for(seed, to.chunk()).travel_cost().unwrap();
-        assert_eq!(t.travel_cost(seed, from, to, 1), Some(base - 1));
-        assert_eq!(t.travel_cost(seed, from, to, 6), Some(base));
+        assert_eq!(
+            t.travel_cost(terrain_for(seed, to.chunk()), from, to, 1),
+            Some(base - 1)
+        );
+        assert_eq!(
+            t.travel_cost(terrain_for(seed, to.chunk()), from, to, 6),
+            Some(base)
+        );
         assert_eq!(t.edges.values().next().unwrap().traversals, 8);
-        assert!(t.valid(seed, 1000));
+        assert!(t.valid(&WorldV3::canonical(seed), 1000));
         let mut capped = TrailNetworkV8::default();
         for y in 0..256 {
             for x in 0..128 {

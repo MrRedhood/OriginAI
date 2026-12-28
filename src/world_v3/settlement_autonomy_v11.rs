@@ -301,8 +301,8 @@ impl WorldV3 {
         if !known {
             return false;
         }
-        let terrain = terrain_for(self.seed, pos.chunk());
-        let weather = weather_for(self.seed, pos.chunk(), day);
+        let terrain = self.terrain_at(pos.chunk());
+        let weather = self.weather_chunk(pos.chunk(), day);
         matches!(
             terrain,
             Terrain::Plains | Terrain::Forest | Terrain::Hills | Terrain::Coast

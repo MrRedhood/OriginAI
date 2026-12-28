@@ -91,6 +91,7 @@ fn terrain(t: Terrain) -> u32 {
         Terrain::Wetlands => 7,
         Terrain::Desert => 8,
         Terrain::Coast => 9,
+        Terrain::Unmapped => 0,
     }
 }
 fn life(l: Life) -> u32 {

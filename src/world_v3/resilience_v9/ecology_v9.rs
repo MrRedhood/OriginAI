@@ -116,6 +116,7 @@ impl EcologyCellV9 {
     fn refresh(
         &mut self,
         seed: u64,
+        terrain: Terrain,
         c: &mut ChunkState,
         day: u32,
         renewal: bool,
@@ -131,8 +132,15 @@ impl EcologyCellV9 {
             days
         };
         let post = days - pre;
-        let dry_pre = drought_days(seed, c.coord, self.last_day + 1, self.last_day + 1 + pre);
-        let dry_post = drought_days(seed, c.coord, self.last_day + 1 + pre, day + 1);
+        let dry_pre = drought_days_for_terrain(
+            seed,
+            c.coord,
+            terrain,
+            self.last_day + 1,
+            self.last_day + 1 + pre,
+        );
+        let dry_post =
+            drought_days_for_terrain(seed, c.coord, terrain, self.last_day + 1 + pre, day + 1);
         self.wet_period(c, u64::from(pre) - dry_pre, 1)?;
         self.wet_period(c, u64::from(post) - dry_post, if renewal { 2 } else { 1 })?;
         self.last_day = day;
@@ -185,7 +193,13 @@ impl EcologyCellV9 {
             }
         }
         let wet = u64::from(self.last_day - start)
-            - drought_days(w.seed, c.coord, start + 1, self.last_day + 1);
+            - drought_days_for_terrain(
+                w.seed,
+                c.coord,
+                w.terrain_at(c.coord),
+                start + 1,
+                self.last_day + 1,
+            );
         for (h, factors) in PRESSURE.iter().enumerate() {
             let recovery_rate = [VEGETATION_RECOVERY, WILDLIFE_RECOVERY][h];
             if u64::from(HEALTH_MAX).checked_add(self.recovery[h])
@@ -227,7 +241,7 @@ impl WorldV3 {
         day: u32,
     ) -> Result<Option<EcologyCellV9>, V3Error> {
         let Some(s) = &self.resilience_v9 else {
-            c.refresh(self.seed, day, self.renewal)?;
+            c.refresh(self.seed, self.terrain_at(c.coord), day, self.renewal)?;
             return Ok(None);
         };
         let mut e = if let Some(cell) = s.ecology.get(&c.coord.key()) {
@@ -238,12 +252,13 @@ impl WorldV3 {
             }
             c.refresh(
                 self.seed,
+                self.terrain_at(c.coord),
                 s.started_day,
                 self.renewal && s.started_day >= YEAR32,
             )?;
             EcologyCellV9::new(c, s.started_day)
         };
-        e.refresh(self.seed, c, day, self.renewal)?;
+        e.refresh(self.seed, self.terrain_at(c.coord), c, day, self.renewal)?;
         Ok(Some(e))
     }
     pub(in crate::world_v3) fn commit_ecology_v9(&mut self, key: u64, cell: Option<EcologyCellV9>) {
@@ -257,7 +272,7 @@ impl WorldV3 {
     }
     pub fn ecology_snapshot_v9(&self, coord: ChunkCoord) -> Result<EcologySnapshotV9, V3Error> {
         let s = self.resilience_v9.as_ref().ok_or(V3Error::Invalid)?;
-        if !coord.valid() {
+        if !coord.valid() || self.terrain_at(coord) == Terrain::Unmapped {
             return Err(V3Error::Invalid);
         }
         let known = s.ecology.contains_key(&coord.key());
@@ -265,7 +280,7 @@ impl WorldV3 {
             .chunks
             .get(&coord.key())
             .cloned()
-            .unwrap_or_else(|| ChunkState::new(self.seed, coord));
+            .unwrap_or_else(|| ChunkState::new(self.terrain_at(coord), coord));
         let day = self.cursor.as_ref().map_or(self.day, |c| c.day);
         let e = self
             .refresh_chunk_ecology_v9(&mut c, day)?
@@ -369,9 +384,12 @@ mod tests {
         let mut split = cell.clone();
         let mut chunk = a.chunks[&key].clone();
         let mut other = chunk.clone();
-        cell.refresh(a.seed, &mut chunk, 80, false).unwrap();
+        cell.refresh(a.seed, a.terrain_at(chunk.coord), &mut chunk, 80, false)
+            .unwrap();
         for d in [17, 41, 80] {
-            split.refresh(a.seed, &mut other, d, false).unwrap();
+            split
+                .refresh(a.seed, a.terrain_at(other.coord), &mut other, d, false)
+                .unwrap();
         }
         assert_eq!(cell, split);
         assert_eq!(chunk, other);
@@ -380,12 +398,28 @@ mod tests {
         // conservation, and the doubled canonical natural capacity remains.
         let mut pre = cell.clone();
         let mut state = chunk.clone();
-        pre.refresh(a.seed, &mut state, YEAR32 - 2, false).unwrap();
+        pre.refresh(
+            a.seed,
+            a.terrain_at(state.coord),
+            &mut state,
+            YEAR32 - 2,
+            false,
+        )
+        .unwrap();
         let mut p2 = pre.clone();
         let mut s2 = state.clone();
-        pre.refresh(a.seed, &mut state, YEAR32 + 5, true).unwrap();
-        p2.refresh(a.seed, &mut s2, YEAR32 - 1, true).unwrap();
-        p2.refresh(a.seed, &mut s2, YEAR32 + 5, true).unwrap();
+        pre.refresh(
+            a.seed,
+            a.terrain_at(state.coord),
+            &mut state,
+            YEAR32 + 5,
+            true,
+        )
+        .unwrap();
+        p2.refresh(a.seed, a.terrain_at(s2.coord), &mut s2, YEAR32 - 1, true)
+            .unwrap();
+        p2.refresh(a.seed, a.terrain_at(s2.coord), &mut s2, YEAR32 + 5, true)
+            .unwrap();
         assert_eq!(pre, p2);
         assert_eq!(state, s2);
     }
@@ -404,7 +438,7 @@ mod tests {
         .into_iter()
         .find(|p| {
             matches!(
-                terrain_for(w.seed, p.chunk()),
+                w.terrain_at(p.chunk()),
                 Terrain::Plains | Terrain::Forest | Terrain::Hills | Terrain::Coast
             )
         })

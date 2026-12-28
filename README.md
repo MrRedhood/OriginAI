@@ -132,3 +132,11 @@ Explicit spatial19/ABI19 adds optional processing experience in five real recipe
 
 ## v0.23 development candidate — soil fertility
 Explicit spatial20/ABI20 optional bounded soil history makes subsequent harvests respond to actual past crop removal. Existing fallow recovery is gradual; actual independently accepted amendment consumes privately accounted free manufactured Compost. The provisional fictional rates are not real agricultural advice.
+
+### Experimental OriginFall local terrain source (additive ABI v20)
+The optional bounded immutable sampled terrain constructor is documented in
+[local-terrain-contract-v1](docs/local-terrain-contract-v1.md). The default
+canonical simulation and legacy ABI are preserved. The implementation
+supports only a trusted bounded local class receipt, not an allocated
+planet, actual geophysical slope, shared resource ledger or physical
+Android performance guarantee.

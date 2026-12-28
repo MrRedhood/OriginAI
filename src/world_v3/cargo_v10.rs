@@ -468,7 +468,7 @@ impl WorldV3 {
         let j = self.cargo_v10(id).unwrap().clone();
         let a = &self.entities[&actor];
         let target = self.settlements[&j.destination].position();
-        let local = weather_for(self.seed, a.position.chunk(), day);
+        let local = self.weather_chunk(a.position.chunk(), day);
         if day > j.posted_day.saturating_add(MAX_DAYS)
             || a.health < 45
             || a.fatigue > 85

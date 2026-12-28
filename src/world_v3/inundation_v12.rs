@@ -94,7 +94,11 @@ impl WorldV3 {
         Ok(w)
     }
     pub fn inundation_at_v12(&self, pos: Position, day: u32) -> Result<u8, V3Error> {
-        if !pos.valid() || self.inundation_v12.is_none() || day > self.max_day() {
+        if !pos.valid()
+            || self.inundation_v12.is_none()
+            || day > self.max_day()
+            || self.terrain_at(pos.chunk()) == Terrain::Unmapped
+        {
             return Err(V3Error::Invalid);
         }
         Ok(self.inundation_level_v12(pos, day))
@@ -108,8 +112,8 @@ impl WorldV3 {
             return 0;
         }
         inundation_severity_v12(
-            terrain_for(self.seed, pos.chunk()),
-            weather_for(self.seed, pos.chunk(), day),
+            self.terrain_at(pos.chunk()),
+            self.weather_chunk(pos.chunk(), day),
         )
     }
     pub fn inundation_record_v12(&self, id: u64) -> Option<&InundationRecordV12> {

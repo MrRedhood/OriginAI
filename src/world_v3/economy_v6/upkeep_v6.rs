@@ -160,7 +160,13 @@ impl WorldV3 {
         let Some(buildings) = e.conditions.get_mut(&id) else {
             return;
         };
-        let weather = weather_for(self.seed, self.settlements[&id].position().chunk(), day);
+        let chunk = self.settlements[&id].position().chunk();
+        let weather = weather_for_terrain(
+            self.seed,
+            chunk,
+            day,
+            local_terrain_v1::terrain_from(self.seed, self.local_terrain_v1.as_ref(), chunk),
+        );
         for (kind, c) in [
             (StructureKind::BasicShelter, &mut buildings.shelter),
             (StructureKind::BasicStorage, &mut buildings.storage),

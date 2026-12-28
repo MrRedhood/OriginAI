@@ -130,9 +130,7 @@ impl WorldV3 {
         }
         let a = start.chunk();
         let b = end.chunk();
-        if chunk_distance(a, b) > MAX_LEGS as u32
-            || terrain_for(self.seed, b).travel_cost().is_none()
-        {
+        if chunk_distance(a, b) > MAX_LEGS as u32 || self.terrain_at(b).travel_cost().is_none() {
             return Err(V3Error::NoRoute);
         }
         if a == b {
@@ -171,7 +169,7 @@ impl WorldV3 {
                 if !n.valid() || chunk_distance(a, n) > MAX_LEGS as u32 {
                     continue;
                 }
-                let Some(travel) = terrain_for(self.seed, n).travel_cost() else {
+                let Some(travel) = self.terrain_at(n).travel_cost() else {
                     continue;
                 };
                 let nc = cost + u32::from(travel);
@@ -485,7 +483,7 @@ impl WorldV3 {
             }
             if m.remaining
                 .iter()
-                .any(|p| !p.valid() || terrain_for(self.seed, p.chunk()).travel_cost().is_none())
+                .any(|p| !p.valid() || self.terrain_at(p.chunk()).travel_cost().is_none())
                 || m.remaining.back().is_some_and(|p| *p != m.target)
                 || m.remaining
                     .iter()
@@ -523,7 +521,7 @@ mod tests {
         let mut distant = None;
         for x in [-288, 288, -320, 320] {
             let p = Position { x, y: 0 };
-            if terrain_for(w.seed, p.chunk()).travel_cost().is_some() {
+            if w.terrain_at(p.chunk()).travel_cost().is_some() {
                 distant = Some(p);
                 break;
             }

@@ -159,7 +159,7 @@ impl WorldV3 {
                     + o.maker % u64::from(OFFER_INTERVAL))
                 .is_multiple_of(u64::from(OFFER_INTERVAL))
                 || !p.valid()
-                || terrain_for(self.seed, p.chunk()).travel_cost().is_none()
+                || self.terrain_at(p.chunk()).travel_cost().is_none()
                 || !raw_one(o.offered)
                 || !raw_one(o.requested)
                 || self.entities.get(&o.maker).is_none_or(|a| {

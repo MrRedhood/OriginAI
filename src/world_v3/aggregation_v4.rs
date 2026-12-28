@@ -469,8 +469,9 @@ impl WorldV3 {
                         .map(|p| (p.completed_work(), p.required_work()))
                         .unwrap_or((0, 0));
                     let sheltered = self.usable_shelter_v6(id);
-                    let danger =
-                        weather_for(self.seed, pos.chunk(), day).exposure_damage(!sheltered);
+                    let danger = self
+                        .weather_chunk(pos.chunk(), day)
+                        .exposure_damage(!sheltered);
                     let s = self
                         .aggregation_v4
                         .as_mut()
@@ -523,7 +524,7 @@ impl WorldV3 {
             Phase::Chunks => {
                 if let Some(key) = next_key(&self.chunks, after) {
                     let mut c = self.chunks[&key].clone();
-                    c.refresh(self.seed, day, self.renewal)?;
+                    c.refresh(self.seed, self.terrain_at(c.coord), day, self.renewal)?;
                     let p = Position {
                         x: c.coord.x * CHUNK_SIDE,
                         y: c.coord.y * CHUNK_SIDE,
@@ -933,7 +934,7 @@ mod tests {
             })
             .filter(|p| {
                 (lo..=hi).contains(&p.distance(Position::ORIGIN))
-                    && terrain_for(w.seed, p.chunk()).travel_cost().is_some()
+                    && w.terrain_at(p.chunk()).travel_cost().is_some()
             })
             .min_by_key(|p| p.distance(Position::ORIGIN))
             .expect("passable fixture")
@@ -1026,7 +1027,8 @@ mod tests {
         let mut available = [0u64; 6];
         for chunk in one.chunks.values() {
             let mut c = chunk.clone();
-            c.refresh(one.seed, one.day, one.renewal).unwrap();
+            c.refresh(one.seed, one.terrain_at(c.coord), one.day, one.renewal)
+                .unwrap();
             for i in 0..6 {
                 capacity[i] += c.original[i];
                 available[i] += c.available[i];

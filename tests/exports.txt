@@ -1450,6 +1450,7 @@ originai_v20_council_event
 originai_v20_council_events
 originai_v20_council_member
 originai_v20_create
+originai_v20_create_local_terrain_v1
 originai_v20_create_reserved
 originai_v20_crop
 originai_v20_demand_cargo_link
@@ -1502,6 +1503,7 @@ originai_v20_inundation_record_count
 originai_v20_invite
 originai_v20_leave
 originai_v20_load
+originai_v20_local_terrain_hash_v1
 originai_v20_medical_aid_event
 originai_v20_medical_aid_summary
 originai_v20_medical_donor

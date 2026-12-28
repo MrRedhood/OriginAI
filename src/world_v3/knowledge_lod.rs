@@ -281,14 +281,14 @@ impl SpatialMind {
             self.emotions.react(Kind::Discovery, &self.personality);
         }
     }
-    fn observe_terrain(&mut self, seed: u64, pos: Position, id: u64, day: u32) {
+    fn observe_terrain(&mut self, terrain: Terrain, pos: Position, id: u64, day: u32) {
         let c = pos.chunk();
         let anchor = Position {
             x: c.x * CHUNK_SIDE,
             y: c.y * CHUNK_SIDE,
         };
         if self.record(KnowledgeFact {
-            kind: FactKind::Terrain(terrain_for(seed, c)),
+            kind: FactKind::Terrain(terrain),
             position: anchor,
             confidence: 100,
             first_day: day,
@@ -315,6 +315,7 @@ impl SpatialMind {
         }
         for (i, f) in self.facts.iter().enumerate() {
             if !f.position.valid()
+                || world.terrain_at(f.position.chunk()) == Terrain::Unmapped
                 || f.confidence > 100
                 || f.first_day > f.last_day
                 || f.last_day > latest
@@ -325,7 +326,7 @@ impl SpatialMind {
                 return false;
             }
             if let FactKind::Terrain(t) = f.kind {
-                if terrain_for(world.seed, f.position.chunk()) != t {
+                if world.terrain_at(f.position.chunk()) != t {
                     return false;
                 }
             }
@@ -609,7 +610,16 @@ impl WorldV3 {
             .morning(&e.mind.personality, missing.is_some(), guardians.is_empty());
         if due {
             e.mind.cognition_steps += 1;
-            e.mind.observe_terrain(self.seed, e.position, actor, day);
+            e.mind.observe_terrain(
+                local_terrain_v1::terrain_from(
+                    self.seed,
+                    self.local_terrain_v1.as_ref(),
+                    e.position.chunk(),
+                ),
+                e.position,
+                actor,
+                day,
+            );
             let pos = e.position;
             if let Some(g) = guardians.into_iter().find(|&g| {
                 self.entities[&g].life == Life::Alive && self.entities[&g].position == pos
@@ -659,7 +669,16 @@ impl WorldV3 {
             );
             if due {
                 e.mind.cognition_steps += 1;
-                e.mind.observe_terrain(self.seed, e.position, actor, day);
+                e.mind.observe_terrain(
+                    local_terrain_v1::terrain_from(
+                        self.seed,
+                        self.local_terrain_v1.as_ref(),
+                        e.position.chunk(),
+                    ),
+                    e.position,
+                    actor,
+                    day,
+                );
             }
             (
                 due,
@@ -710,9 +729,7 @@ impl WorldV3 {
                     let start = (mix(self.seed ^ actor ^ u64::from(day)) % 4) as usize;
                     (0..4)
                         .map(|k| candidates[(start + k) % 4])
-                        .find(|&p| {
-                            p.valid() && terrain_for(self.seed, p.chunk()).travel_cost().is_some()
-                        })
+                        .find(|&p| p.valid() && self.terrain_at(p.chunk()).travel_cost().is_some())
                         .map(|p| VecDeque::from([p]))
                 });
             if let Some(route) = path {

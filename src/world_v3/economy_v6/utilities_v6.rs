@@ -46,8 +46,8 @@ impl WorldV3 {
             return 0;
         }
         let c = self.entities[&id].position.chunk();
-        let weather = weather_for(self.seed, c, day);
-        let terrain = terrain_for(self.seed, c);
+        let weather = self.weather_chunk(c, day);
+        let terrain = self.terrain_at(c);
         u8::from(matches!(
             terrain,
             Terrain::Wetlands | Terrain::Rivers | Terrain::Coast

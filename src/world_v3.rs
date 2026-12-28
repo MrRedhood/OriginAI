@@ -1,6 +1,10 @@
 //! Version 3 spatial-foundation candidate. Independent from legacy World/ABI.
 //! Rust owns all mutable state; caches are derived, not part of snapshots.
-use crate::environment_v3::{drought_days, weather_for, Weather};
+#[cfg(test)]
+use crate::environment_v3::weather_for;
+use crate::environment_v3::{drought_days_for_terrain, weather_for_terrain, Weather};
+mod local_terrain_v1;
+pub use local_terrain_v1::{LocalTerrainChunkV1, LocalTerrainContractV1, MAX_LOCAL_TERRAIN_BYTES};
 mod aggregation_v4;
 mod cognition_v4;
 mod family_v5;
@@ -275,11 +279,13 @@ pub enum Terrain {
     Wetlands,
     Desert,
     Coast,
+    /// In opt-in local mode only: blocked, no terrain or stock assertion.
+    Unmapped,
 }
 impl Terrain {
     pub fn travel_cost(self) -> Option<u8> {
         match self {
-            Self::Lakes | Self::Rivers => None,
+            Self::Lakes | Self::Rivers | Self::Unmapped => None,
             Self::Plains | Self::Coast => Some(1),
             Self::Forest | Self::Hills | Self::Desert => Some(2),
             Self::Mountains | Self::Wetlands => Some(3),
@@ -297,6 +303,7 @@ impl Terrain {
             Self::Wetlands => [3000, 7000, 2000, 200, 5000, 2500],
             Self::Desert => [200, 500, 80, 2000, 500, 200],
             Self::Coast => [4500, 2000, 500, 1000, 1200, 600],
+            Self::Unmapped => [0; 6],
         }
     }
 }
@@ -355,8 +362,8 @@ struct ChunkState {
     last_regen_day: u32,
 }
 impl ChunkState {
-    fn new(seed: u64, c: ChunkCoord) -> Self {
-        let original = terrain_for(seed, c).capacities();
+    fn new(terrain: Terrain, c: ChunkCoord) -> Self {
+        let original = terrain.capacities();
         Self {
             coord: c,
             original,
@@ -367,7 +374,13 @@ impl ChunkState {
         }
     }
     // Explicit renewable rates per completed day; stone never regenerates.
-    fn refresh(&mut self, seed: u64, day: u32, renewal: bool) -> Result<(), V3Error> {
+    fn refresh(
+        &mut self,
+        seed: u64,
+        terrain: Terrain,
+        day: u32,
+        renewal: bool,
+    ) -> Result<(), V3Error> {
         let days = day
             .checked_sub(self.last_regen_day)
             .ok_or(V3Error::BadSave)?;
@@ -378,15 +391,17 @@ impl ChunkState {
             days
         };
         let post_days = days - pre_days;
-        let pre_dry = drought_days(
+        let pre_dry = drought_days_for_terrain(
             seed,
             self.coord,
+            terrain,
             self.last_regen_day + 1,
             self.last_regen_day + 1 + pre_days,
         );
-        let post_dry = drought_days(
+        let post_dry = drought_days_for_terrain(
             seed,
             self.coord,
+            terrain,
             self.last_regen_day + 1 + pre_days,
             day + 1,
         );
@@ -411,11 +426,11 @@ impl ChunkState {
         self.last_regen_day = day;
         Ok(())
     }
-    fn valid(&self, seed: u64, day: u32, renewal: bool) -> bool {
+    fn valid(&self, seed: u64, terrain: Terrain, day: u32, renewal: bool) -> bool {
         if self.last_regen_day > day {
             return false;
         }
-        let dry = drought_days(seed, self.coord, 1, self.last_regen_day + 1);
+        let dry = drought_days_for_terrain(seed, self.coord, terrain, 1, self.last_regen_day + 1);
         let wet = u64::from(self.last_regen_day) - dry;
         if (0..6).any(|i| {
             self.regenerated[i]
@@ -429,7 +444,8 @@ impl ChunkState {
             return false;
         }
         self.coord.valid()
-            && self.original == terrain_for(seed, self.coord).capacities()
+            && terrain != Terrain::Unmapped
+            && self.original == terrain.capacities()
             && self.last_regen_day <= day
             && (0..6).all(|i| {
                 self.available[i] <= self.original[i] * if renewal { 2 } else { 1 }
@@ -454,12 +470,11 @@ struct Cache {
     fifo: VecDeque<u64>,
 }
 impl Cache {
-    fn query(&mut self, seed: u64, c: ChunkCoord) -> Terrain {
+    fn query(&mut self, c: ChunkCoord, v: Terrain) -> Terrain {
         let key = c.key();
         if let Some(v) = self.terrain.get(&key) {
             return *v;
         }
-        let v = terrain_for(seed, c);
         if self.terrain.len() == MAX_CACHED_CHUNKS {
             if let Some(old) = self.fifo.pop_front() {
                 self.terrain.remove(&old);
@@ -572,6 +587,8 @@ pub struct ProgressV3 {
 pub struct WorldV3 {
     seed: u64,
     scenario: ScenarioV3,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    local_terrain_v1: Option<LocalTerrainContractV1>,
     day: u32,
     next_id: u64,
     entities: BTreeMap<u64, Entity>,
@@ -747,6 +764,7 @@ impl WorldV3 {
         Self {
             seed,
             scenario,
+            local_terrain_v1: None,
             day: 0,
             next_id: 1,
             entities: BTreeMap::new(),
@@ -815,7 +833,7 @@ impl WorldV3 {
             || age > 150
             || !p.valid()
             || matches!(species, SpeciesId::SyntheticOther(0))
-            || terrain_for(self.seed, p.chunk()).travel_cost().is_none()
+            || self.terrain_at(p.chunk()).travel_cost().is_none()
         {
             return Err(V3Error::Invalid);
         }
@@ -947,12 +965,16 @@ impl WorldV3 {
         if !c.valid() {
             return Err(V3Error::Invalid);
         }
-        let terrain = self.cache.query(self.seed, c);
+        let terrain = self.terrain_at(c);
+        if terrain == Terrain::Unmapped {
+            return Err(V3Error::Invalid);
+        }
+        self.cache.query(c, terrain);
         let mut state = self
             .chunks
             .get(&c.key())
             .cloned()
-            .unwrap_or_else(|| ChunkState::new(self.seed, c));
+            .unwrap_or_else(|| ChunkState::new(terrain, c));
         let effective_day = self.cursor.as_ref().map_or(self.day, |c| c.day);
         self.refresh_chunk_ecology_v9(&mut state, effective_day)?;
         Ok(ChunkInfo {
@@ -964,10 +986,13 @@ impl WorldV3 {
         })
     }
     pub fn weather_at(&self, position: Position, day: u32) -> Result<Weather, V3Error> {
-        if !position.valid() || day > self.max_day() {
+        if !position.valid()
+            || day > self.max_day()
+            || self.terrain_at(position.chunk()) == Terrain::Unmapped
+        {
             return Err(V3Error::Invalid);
         }
-        Ok(weather_for(self.seed, position.chunk(), day))
+        Ok(self.weather_chunk(position.chunk(), day))
     }
     pub fn unload_cached_chunks(&mut self) {
         self.cache = Cache::default();
@@ -986,7 +1011,7 @@ impl WorldV3 {
     fn compute_route(&self, start: Position, end: Position) -> Result<VecDeque<Position>, V3Error> {
         if !end.valid()
             || start.distance(end) as usize > ROUTE_LIMIT
-            || terrain_for(self.seed, end.chunk()).travel_cost().is_none()
+            || self.terrain_at(end.chunk()).travel_cost().is_none()
         {
             return Err(V3Error::NoRoute);
         }
@@ -1084,7 +1109,11 @@ impl WorldV3 {
             return Err(V3Error::Capacity);
         }
         let c = e.position.chunk();
-        self.cache.query(self.seed, c);
+        let terrain = self.terrain_at(c);
+        if terrain.travel_cost().is_none() {
+            return Err(V3Error::Invalid);
+        }
+        self.cache.query(c, terrain);
         let key = c.key();
         if !self.chunks.contains_key(&key) && self.chunks.len() >= MAX_MODIFIED_CHUNKS {
             return Err(V3Error::Capacity);
@@ -1093,7 +1122,7 @@ impl WorldV3 {
             .chunks
             .get(&key)
             .cloned()
-            .unwrap_or_else(|| ChunkState::new(self.seed, c));
+            .unwrap_or_else(|| ChunkState::new(terrain, c));
         let mut ecology = self.refresh_chunk_ecology_v9(&mut chunk, day)?;
         let i = r.index();
         if chunk.available[i] < u64::from(amount) {
@@ -1244,7 +1273,7 @@ impl WorldV3 {
             self.cognition_step(id, day, missing);
         }
         let old_position = self.entities[&id].position;
-        let mut local_weather = weather_for(self.seed, old_position.chunk(), day);
+        let mut local_weather = self.weather_chunk(old_position.chunk(), day);
         if self.heated_member_v6(id, day) {
             local_weather.cold_exposure = local_weather.cold_exposure.saturating_sub(8);
         }
@@ -1331,7 +1360,7 @@ impl WorldV3 {
             thirst: e.thirst,
             fatigue: e.fatigue,
             skill: e.mind.skill(),
-            terrain: terrain_for(self.seed, old_position.chunk()),
+            terrain: self.terrain_at(old_position.chunk()),
             weather: local_weather,
             sheltered,
             has_medicine: e.inventory[Resource::Medicine.index()] > 0 || prepared_aid.is_some(),
@@ -1366,6 +1395,7 @@ impl WorldV3 {
             self.social_event_v4(aid.donor, aid.patient, day, SocialOutcome::Aid);
             self.social_event_v4(aid.patient, aid.donor, day, SocialOutcome::Aid);
         }
+        let source = self.local_terrain_v1.as_ref();
         let e = self.entities.get_mut(&id).expect("validated patient");
         // Daily movement capacity accounts for health, fatigue, injuries and illness.
         let mut allowance = (12u8.saturating_sub(e.fatigue / 12))
@@ -1377,15 +1407,24 @@ impl WorldV3 {
         let mut footpath_edges = Vec::new();
         while let Some(p) = e.route.front().copied() {
             let Some(cost) = self.transport_v8.as_ref().map_or_else(
-                || terrain_for(self.seed, p.chunk()).travel_cost(),
-                |t| t.travel_cost(self.seed, e.position, p, day),
+                || local_terrain_v1::terrain_from(self.seed, source, p.chunk()).travel_cost(),
+                |t| {
+                    t.travel_cost(
+                        local_terrain_v1::terrain_from(self.seed, source, p.chunk()),
+                        e.position,
+                        p,
+                        day,
+                    )
+                },
             ) else {
                 e.route.clear();
                 break;
             };
-            let destination_weather = weather_for(self.seed, p.chunk(), day);
+            let destination_terrain = local_terrain_v1::terrain_from(self.seed, source, p.chunk());
+            let destination_weather =
+                weather_for_terrain(self.seed, p.chunk(), day, destination_terrain);
             let flood_penalty = if inundation_active {
-                inundation_severity_v12(terrain_for(self.seed, p.chunk()), destination_weather)
+                inundation_severity_v12(destination_terrain, destination_weather)
             } else {
                 0
             };
@@ -1672,7 +1711,11 @@ impl WorldV3 {
     }
     // Identity tombstones are retained: all issued IDs must be present.
     fn valid(&self) -> bool {
-        if !self.valid_plots()
+        if self.local_terrain_v1.as_ref().is_some_and(|c| {
+            self.spatial_version() != 20
+                || self.scenario != ScenarioV3::Canonical
+                || !c.valid(self.seed)
+        }) || !self.valid_plots()
             || self.next_id != self.entities.len() as u64 + 1
             || (self.game_over() && self.cursor.is_none() && self.pending_days != 0)
             || self.cursor.as_ref().is_some_and(|c| {
@@ -1777,9 +1820,7 @@ impl WorldV3 {
                 || e.fatigue > 100
                 || e.route.len() > ROUTE_LIMIT
                 || !e.position.valid()
-                || terrain_for(self.seed, e.position.chunk())
-                    .travel_cost()
-                    .is_none()
+                || self.terrain_at(e.position.chunk()).travel_cost().is_none()
                 || e.inventory.iter().map(|&q| u64::from(q)).sum::<u64>()
                     > u64::from(INVENTORY_CAPACITY)
                 || (e.life != Life::Alive && (!e.route.is_empty() || e.destination.is_some()))
@@ -1801,7 +1842,7 @@ impl WorldV3 {
             for &q in &e.route {
                 if !q.valid()
                     || p.distance(q) != 1
-                    || terrain_for(self.seed, q.chunk()).travel_cost().is_none()
+                    || self.terrain_at(q.chunk()).travel_cost().is_none()
                 {
                     return false;
                 }
@@ -1813,7 +1854,14 @@ impl WorldV3 {
         }
         let mut chunks = [0u64; 6];
         for (&key, state) in &self.chunks {
-            if state.coord.key() != key || !state.valid(self.seed, latest, self.renewal) {
+            if state.coord.key() != key
+                || !state.valid(
+                    self.seed,
+                    self.terrain_at(state.coord),
+                    latest,
+                    self.renewal,
+                )
+            {
                 return false;
             }
             for (i, &v) in state.gathered.iter().enumerate() {
@@ -1843,7 +1891,7 @@ impl WorldV3 {
             && self
                 .transport_v8
                 .as_ref()
-                .is_none_or(|t| self.spatial_version() >= 8 && t.valid(self.seed, latest))
+                .is_none_or(|t| self.spatial_version() >= 8 && t.valid(self, latest))
             && self.valid_cognition(latest)
             && self.valid_travel_offers(latest)
             && self.validate_v4(latest)
@@ -2000,16 +2048,22 @@ mod tests {
     fn weather_aware_resource_refresh_is_partition_invariant() {
         let seed = 7;
         let c = ChunkCoord { x: 0, y: 0 };
-        let mut initial = ChunkState::new(seed, c);
+        let mut initial = ChunkState::new(terrain_for(seed, c), c);
         initial.available[1] = 0;
         initial.gathered[1] = initial.original[1];
         let mut split = initial.clone();
-        initial.refresh(seed, 365, false).unwrap();
-        split.refresh(seed, 25, false).unwrap();
-        split.refresh(seed, 365, false).unwrap();
+        initial
+            .refresh(seed, terrain_for(seed, c), 365, false)
+            .unwrap();
+        split
+            .refresh(seed, terrain_for(seed, c), 25, false)
+            .unwrap();
+        split
+            .refresh(seed, terrain_for(seed, c), 365, false)
+            .unwrap();
         assert_eq!(initial, split);
         assert!(initial.available[1] < 365 * 4);
-        assert!(initial.valid(seed, 365, false));
+        assert!(initial.valid(seed, terrain_for(seed, c), 365, false));
     }
     #[test]
     fn corruption_and_budget_split() {

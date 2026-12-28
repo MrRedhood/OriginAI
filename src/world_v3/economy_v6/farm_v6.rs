@@ -51,7 +51,7 @@ impl WorldV3 {
         self.economy_v6.as_ref().map_or(0, |e| e.cultivated_food)
     }
     pub(in crate::world_v3) fn field_fertility_v6(&self, id: u64) -> Option<u8> {
-        match terrain_for(self.seed, self.settlements.get(&id)?.position().chunk()) {
+        match self.terrain_at(self.settlements.get(&id)?.position().chunk()) {
             Terrain::Plains => Some(85),
             Terrain::Forest => Some(70),
             Terrain::Hills => Some(60),
@@ -198,7 +198,7 @@ impl WorldV3 {
                 p.health = p.health.saturating_sub(2);
             }
         } else {
-            let wx = weather_for(self.seed, self.settlements[&id].position().chunk(), day);
+            let wx = self.weather_chunk(self.settlements[&id].position().chunk(), day);
             let loss = if wx.drought { 12 } else { 6 };
             p.moisture = p
                 .moisture

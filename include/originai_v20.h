@@ -1,5 +1,6 @@
 #ifndef ORIGINAI_V20_H
 #define ORIGINAI_V20_H
+#define ORIGINAI_LOCAL_TERRAIN_V1 1
 #include "originai_v4.h"
 #ifdef __cplusplus
 extern "C" {
@@ -50,6 +51,16 @@ typedef struct {
 } OriginAIUpgradeV20;
 uint32_t originai_v20_version(void);
 uint32_t originai_v20_create(uint64_t seed,uint32_t mode,uint32_t count,OriginAIWorldV20 **out);
+/* Additive opt-in local terrain contract schema 1. Caller supplies trusted
+ * OriginFall sampler's bounded UTF-8 JSON (<=256 KiB), never resource stocks.
+ * Creates canonical five founders with immutable checked local classes;
+ * unsurveyed/mixed/salt/ocean chunks fail closed. Legacy create unchanged.
+ * Local snapshots require a reader supporting this schema.
+ * out fresh/disjoint; source bytes readable for len; no callback ownership. */
+uint32_t originai_v20_create_local_terrain_v1(uint64_t seed,const uint8_t *bytes,uint32_t len,OriginAIWorldV20 **out);
+/* 64 non-NUL ASCII hex bytes; Invalid for normal procedural worlds. */
+uint32_t originai_v20_local_terrain_hash_v1(OriginAIWorldV20 *world,uint8_t *out);
+
 uint32_t originai_v20_close(OriginAIWorldV20 *world);
 uint32_t originai_v20_population(OriginAIWorldV20 *world,OriginAIPopulationV20 *out);
 uint32_t originai_v20_advance(OriginAIWorldV20 *world,uint32_t days,uint32_t budget,OriginAIProgressV20 *out);

@@ -293,7 +293,7 @@ impl WorldV3 {
             self.finish_expedition_v8(id, ExpeditionStatusV8::Abandoned, day);
             return Ok(());
         }
-        let local = weather_for(self.seed, a.position.chunk(), day);
+        let local = self.weather_chunk(a.position.chunk(), day);
         if e.status != ExpeditionStatusV8::Returning
             && (a.health < 45
                 || a.fatigue > 85
@@ -478,7 +478,7 @@ impl ScienceV8 {
                 return false;
             }
             if let Some(o) = &e.observation {
-                let expected = terrain_for(w.seed, o.position.chunk());
+                let expected = w.terrain_at(o.position.chunk());
                 let capacity = expected.capacities()[o.resource.index()]
                     * if w.renewal && o.day >= YEAR32 { 2 } else { 1 };
                 if o.expedition != id
