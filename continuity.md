@@ -220,3 +220,17 @@ Hosted leak checking was not weakened. The compiled citizen JSON fixture
 produced actual pages for five canonical humans and 32 synthetic residents;
 no world state changed for view queries. Previous hosted CI was a runner
 pre-step failure; new hosted results and Android execution are pending.
+
+Follow-up on exact 88001c2: complete existing tools/check.sh host gate exited
+0, including all benchmark smoke and the 200-module traceability audit.
+Official Android NDK r28c download matched Google's package SHA1. All three
+API24 native ABI release builds and exact exported symbols passed. Actual
+API24 x86_64 TCG shell runtime passed the v20 probe, transaction stress,
+exact cross-platform citizen fixture and 1,000-person/10-day benchmark
+including exact save/load and Linux host hash. See dated machine-readable
+report; physical Android, ARM runtime and API30 are still unverified for
+this candidate. Hosted CI failed before any step both attempts. Neither
+host nor emulator success resolves the separate coordinate/resource/time
+authority contracts, incomplete 200-module implementations, canonical
+blockers, missing visual age stages, or native game integration. Do not
+interpret this milestone as production v1.0.

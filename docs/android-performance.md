@@ -228,3 +228,23 @@ Local Linux x86-64 shared-world regression measurements used Rust 1.101.0 releas
 [Host measurements](benchmarks/v0240-host.json) use the actual ABI20 consumer on commit ce05a81, with settlement autonomy enabled and empty initial inventories. All five 30-day shared worlds matched across 1,024 and 4,096 work units per call. Annual results use 4,096 units. Every save reloaded with the same state hash. The 100,000-person case reserves space for up to 110,000 lifetime records without raising the live limit. The larger scenarios are synthetic.
 
 The annual 100,000-person case finished with 2,253 survivors and no settlements. It performed 9,723,568 actor steps, far fewer than a population of 100,000 sustained for a year. Simulation took 84.89 s and peak process memory reached 398,968 KiB. Saving took 36.21 s and loading took 20.00 s. These offline operations must stay off a game UI thread. This high attrition and the long save/load times are open issues. The annual runs preceded the optional camp reserves change. They do not establish whether it improves long-term survival.
+
+### 2026-12-28 integration candidate, source 88001c2
+
+Actual NDK r28c (28.2.13676358) API24 builds and exact export checks passed
+for arm64-v8a, armeabi-v7a and x86_64 using Rust 1.101.0. Actual Android 7
+API24 default x86_64 system image r08, emulator 37.3.10, software TCG CPU
+(no KVM), swangle graphics, 2 virtual cores, 3,079,136 KiB guest memory.
+Shell-native execution (not an APK): v20 probe, citizen fixture, 32-seed
+transaction stress and 1,000-person/10-day benchmark completed. Citizen JSON
+matched exact host output; transaction totals matched (865 accepted,
+2,335 rejected unchanged, 2,560 mutations). Benchmark state hash
+d7b6fdcac23f87bc6271fdfdea00b49f3e8892fda1bbee991a742dbd03968e08
+matched the Linux host and save/load. Simulation 421.923 ms total,
+median call 81.777 ms, p95/p99 104.317 ms (only five calls), peak process
+8,088 KiB; save size 311,458 bytes, save 2,356.306 ms and load 2,015.942 ms.
+These numbers are TCG guest diagnostics, not physical phone performance.
+The API24 linker emitted a nonfatal DT_FLAGS_1 warning; each executable
+actually completed. ARM builds are compile/exports only and API30 has not
+been rerun for this commit. No 3GB physical device or FPS claim.
+Machine-readable evidence: [citizen integration verification](benchmarks/citizen-integration-host-20261228.json).
